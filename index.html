@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171c19">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Янтарная долина</title>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="trail.js"></script>
+  <script defer src="sim.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="game" aria-label="Янтарная долина">
+    <section class="map" aria-label="Карта поселения">
+      <canvas width="432" height="360" id="world" aria-label="Карта долины"></canvas>
+    </section>
+    <div class="hud-top">
+      <button class="time glass" id="mission" aria-label="Время и цель экспедиции">
+        <i data-icon="sun"></i>
+        <span><b id="day">День 1</b><small id="hour">06:00 · Ясно</small></span>
+        <span class="track" aria-hidden="true"><span id="progress"></span></span>
+      </button>
+      <div class="top-actions">
+        <div class="supplies glass" aria-label="Припасы" role="group">
+          <div class="resource wood" role="img" aria-label="Древесина: 18"><i data-icon="wood"></i><strong id="wood">18</strong></div>
+          <button class="resource stone" id="materials" aria-label="Камень: 0. Открыть запасы материалов"><i data-icon="stone"></i><strong id="stone">0</strong></button>
+          <div class="resource food" role="img" aria-label="Пища: 16"><i data-icon="food"></i><strong id="food">16</strong></div>
+          <div class="resource meds" role="img" aria-label="Лекарства: 2"><i data-icon="meds"></i><strong id="meds">2</strong></div>
+        </div>
+        <button class="icon-button glass" id="menu" aria-label="Меню"><i data-icon="settings"></i></button>
+      </div>
+    </div>
+    <div class="map-tools">
+      <button class="icon-button glass" id="center" aria-label="Центрировать карту"><i data-icon="center"></i></button>
+      <button class="icon-button glass" id="immersive" aria-label="Скрыть интерфейс" aria-pressed="false"><i data-icon="expand"></i></button>
+    </div>
+    <div class="tip glass" id="map-tip" hidden></div>
+    <output class="glass" id="draft-total" aria-live="off" hidden></output>
+    <div class="hud-bottom">
+      <button class="notice glass" id="notice" hidden>
+        <i data-icon="quill"></i><span id="headline"></span>
+      </button>
+      <div class="quick-row">
+        <div class="people glass" id="people" aria-label="Поселенцы"></div>
+        <div class="clock-controls glass">
+          <button id="play" aria-label="Запустить время"><i data-icon="play"></i><span>Пуск</span></button>
+          <button id="speed" aria-label="Скорость 1×">1×</button>
+        </div>
+      </div>
+      <nav class="dock glass" aria-label="Разделы">
+        <button data-tab="crew"><i data-icon="camp"></i><span>Лагерь</span></button>
+        <button data-tab="build"><i data-icon="hammer"></i><span>Стройка</span></button>
+        <button data-tab="trails"><i data-icon="compass"></i><span>Походы</span><b class="badge trail-badge" id="trail-badge" aria-hidden="true" hidden></b></button>
+        <button data-tab="journal"><i data-icon="book"></i><span>Летопись</span><b class="badge" id="journal-badge" hidden></b></button>
+        <button data-tab="legacy"><i data-icon="mark"></i><span>Наследие</span></button>
+      </nav>
+      <section class="build-palette glass" id="build-palette" aria-label="Каталог стройки" hidden>
+        <div class="palette-header">
+          <strong>Стройка</strong>
+          <button id="build-queue">Очередь</button>
+          <button id="build-close" aria-label="Закрыть каталог стройки"><i data-icon="close"></i></button>
+        </div>
+        <div id="build-categories" class="build-categories" aria-label="Категории"></div>
+        <div id="build-tools" class="build-tools"></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-frame">
+      <div class="handle" aria-hidden="true"></div>
+      <header class="sheet-header"><h2 id="sheet-title"></h2><button class="icon-button" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></header>
+      <div class="sheet-body" id="sheet-body"></div>
+    </div>
+  </dialog>
+</body>
+</html>
