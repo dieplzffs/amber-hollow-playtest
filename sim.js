@@ -134,8 +134,10 @@
   const species = {
     rabbit: { name: 'Заяц', food: 5, interval: 3, time: 4 },
     deer: { name: 'Олень', food: 13, interval: 4, time: 6 },
-    goat: { name: 'Дикая коза', food: 9, interval: 5, time: 5 }
+    goat: { name: 'Дикая коза', food: 9, interval: 5, time: 5 },
+    boar: { name: 'Кабан', food: 16, interval: 4, hp: 16, damage: 8 }
   };
+  const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды', food: 'пищи' };
   const tameCost = 4, milkAmount = 5, milkInterval = 42;
   const mealMood = 4, mealHunger = 28;
   const landmarks = [
@@ -171,7 +173,7 @@
     return seed <= 0xffffffff ? seed : null;
   }
   const weather = { clear: 'Ясно', rain: 'Дождь', cold: 'Похолодание', fog: 'Туман' };
-  const ailments = { fever: 'Лихорадка', frost: 'Обморожение' };
+  const ailments = { fever: 'Лихорадка', frost: 'Обморожение', bruise: 'Ушиб' };
   const focusLabels = { balanced: 'Баланс', wood: 'Древесина', farm: 'Пища', build: 'Стройка' };
   const rations = {
     full: { name: 'Полный паёк', text: 'Три трапезы в день, четыре в мороз.' },
@@ -264,6 +266,7 @@
   })];
   function expandSave(s) {
     s.meals ??= 0;
+    s.piles ??= [];
     if (s.tiles.length === oldW * oldH) {
       s.tiles = expandTerrain(s.seed, s.tiles);
       const convert = pos => original(pos % oldW, Math.floor(pos / oldW));
@@ -277,6 +280,7 @@
         }
       }
       for (const site of s.trails?.locations ?? []) site.pos = convert(site.pos);
+      for (const pile of s.piles) pile.pos = convert(pile.pos);
       const trip = s.trails?.active;
       if (trip?.path) trip.path = trip.path.map(convert);
       connectEasternTrail(s);
@@ -284,6 +288,17 @@
     }
     for (const key of Object.keys(materials)) s.stock[key] ??= 0;
     if (!s.animals) addValleyLife(s);
+    if (!s.animals.some(animal => animal.kind === 'boar')) {
+      const occupied = new Set([...s.animals.map(animal => animal.pos), ...s.colonists.map(c => c.pos),
+        ...(s.trails?.locations ?? []).map(site => site.pos)]);
+      const reachable = paths(s, home);
+      const start = at(20, 15);
+      const spots = s.tiles.flatMap((tile, pos) => reachable[pos] >= 0 && bareGround(tile) && !tile.floor &&
+        !tile.order && !tile.stockpile && !occupied.has(pos) && distance(pos, home) >= 5 ? [pos] : []);
+      const pos = spots.sort((a, b) => distance(a, start) - distance(b, start))[0];
+      if (pos !== undefined) s.animals.push({ id: Math.max(-1, ...s.animals.map(animal => animal.id)) + 1,
+        kind: 'boar', pos, from: pos, origin: pos });
+    }
     if (!s.valleyAreas) addValleyAreas(s);
   }
   function create(seed, meta = emptyMeta(), options = {}) {
@@ -360,10 +375,10 @@
     s.log.length = Math.min(s.log.length, 84);
   }
   const effects = new WeakMap();
-  function effect(s, pos, kind, label, also) {
+  function effect(s, pos, kind, label, also, actor) {
     if (!effects.has(s)) effects.set(s, []);
     const pending = effects.get(s);
-    pending.push({ pos, kind, label, also });
+    pending.push({ pos, kind, label, also, actor });
     if (pending.length > 32) pending.shift();
   }
   function takeEffects(s) {
@@ -497,6 +512,7 @@
   }
   const activeAnimals = s => (s.animals ?? []).filter(animal => animal.returnAt === undefined);
   const animalName = animal => animal.pen === undefined ? species[animal.kind].name : 'Домашняя коза';
+  const animalHP = animal => animal.hp ?? species[animal.kind].hp;
   function penFor(s, animal) {
     const reachable = paths(s, home);
     return s.tiles.findIndex((tile, pos) => tile.type === 'pen' && tile.order !== 'dismantle' &&
@@ -550,6 +566,7 @@
         animal.pos = animal.from = spot;
         occupied.add(spot);
         delete animal.returnAt;
+        delete animal.hp;
         continue;
       }
       const interval = species[animal.kind].interval;
@@ -611,6 +628,7 @@
     const quote = journeyQuote(s, id, guide, plan);
     if (!quote || quote.reason || s.event || s.offers.length) return false;
     const { person, food, walk } = quote;
+    dropCarried(s, person);
     s.stock.food -= food;
     person.task = null;
     s.trails.active = { site: id, guide, plan, food, path: walk, stage: 'walking', departed: s.tick };
@@ -958,6 +976,12 @@
   function placementCells(s, cells, type) {
     if (type === 'cancel') return cells.filter(pos => blueprint(s.tiles[pos]));
     const pathsFromCamp = paths(s, home);
+    if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
+      const tile = s.tiles[pos];
+      if (!tile) return false;
+      return type === 'stockpile' ? bareGround(tile) && !tile.order && !tile.stockpile && pathsFromCamp[pos] >= 0 :
+        !!tile.stockpile;
+    });
     if (type === 'clearArea') return cells.filter(pos =>
       s.tiles[pos]?.type === 'tree' && !s.tiles[pos].order && neighbors(pos).some(n => pathsFromCamp[n] >= 0));
     if (type === 'mineArea') return cells.filter(pos => {
@@ -1008,6 +1032,8 @@
     for (const pos of placementCells(s, cells, type)) {
       const tile = s.tiles[pos];
       if (type === 'cancel') count += Number(setOrder(s, pos, null));
+      else if (type === 'stockpile') { tile.stockpile = true; count++; }
+      else if (type === 'removeStockpile') { delete tile.stockpile; count++; }
       else if (type === 'clearArea') count += Number(setOrder(s, pos, 'wood'));
       else if (type === 'mineArea') {
         if (!tile.order) { tile.order = miningJob(tile); count++; }
@@ -1130,8 +1156,107 @@
     return { job: 'heal', patient: patient.id, pos: place.pos, path: place.healerWalk, work: 0,
       clinic: place.clinic, hospital: place.bed, rendezvous: true };
   }
+  const storageCell = tile => tile.stockpile && bareGround(tile) && (!tile.order || floors.includes(tile.order));
+  const pileAt = (s, pos, key) => s.piles.find(pile => pile.pos === pos && pile.key === key);
+  function addPile(s, pos, key, amount) {
+    const existing = pileAt(s, pos, key);
+    if (existing) existing.amount += amount;
+    else s.piles.push({ pos, key, amount });
+  }
+  function dropCarried(s, person) {
+    if (!person.carry) return;
+    const { key, amount } = person.carry;
+    addPile(s, person.pos, key, amount);
+    delete person.carry;
+  }
+  function prioritizePile(s, pos) {
+    if (s.result) return false;
+    const piles = s.piles.filter(pile => pile.pos === pos);
+    for (const pile of piles) pile.urgent = true;
+    return piles.length > 0;
+  }
+  function gatherStock(s, pos, key, amount) {
+    if (s.tiles.some(storageCell)) addPile(s, pos, key, amount);
+    else s.stock[key] += amount;
+  }
+  function storageDestination(s, c, previous) {
+    const sites = s.tiles.flatMap((tile, pos) => storageCell(tile) && previous[pos] >= 0 ? [pos] : []);
+    if (sites.length) {
+      let best = null;
+      for (const pos of sites) {
+        const path = route(previous, c.pos, pos, false);
+        if (!best || path.length < best.path.length) best = { job: 'deliver', pos, path };
+      }
+      return best;
+    }
+    const path = route(previous, c.pos, home, false);
+    return path ? { job: 'deliver', pos: home, path } : null;
+  }
+  function haulWork(s, c, task) {
+    const { pos, key } = task;
+    if (task.job === 'deliver') {
+      if (c.carry && (pos === home || storageCell(s.tiles[pos]))) {
+        const { key, amount } = c.carry;
+        s.stock[key] += amount;
+        effect(s, pos, 'delivery', '+' + amount + ' ' + haulLabels[key]);
+        delete c.carry;
+      }
+      c.task = null;
+      return;
+    }
+    const pile = pileAt(s, pos, key);
+    if (pile) {
+      const amount = Math.min(8, pile.amount);
+      c.carry = { key, amount };
+      pile.amount -= amount;
+      if (!pile.amount) s.piles.splice(s.piles.indexOf(pile), 1);
+    }
+    c.task = null;
+  }
+  function huntFinished(s, c, animal) {
+    addPile(s, animal.pos, 'food', species[animal.kind].food);
+    animal.returnAt = s.tick + DAY * 2;
+    delete animal.order;
+    note(s, `${c.name} заканчивает охоту. Добычу ещё нужно отнести в лагерь.`, 'good', 'trails');
+  }
+  function fightBoar(s, c, task, animal) {
+    if (task.swingAt === undefined) {
+      task.swingAt = s.tick + 1;
+      effect(s, c.pos, 'windup', null, [animal.pos], c.id);
+      return;
+    }
+    if (s.tick < task.swingAt) return;
+    const damage = c.job === 'forage' ? 5 : 4;
+    animal.hp = Math.max(0, animalHP(animal) - damage);
+    c.energy = clamp(c.energy - 3);
+    effect(s, animal.pos, 'meleeHit', '−' + damage, [c.pos], animal.id);
+    if (!animal.hp) {
+      huntFinished(s, c, animal);
+      award(s, c, 'forage', 3);
+      c.task = null;
+      return;
+    }
+    delete task.swingAt;
+    if (animal.hp > species.boar.hp / 2) return;
+    c.hp = Math.max(1, c.hp - species.boar.damage);
+    if (!c.sick || c.ailment === 'bruise') {
+      c.ailment = 'bruise';
+      c.sick = Math.max(c.sick, 16);
+    }
+    effect(s, c.pos, 'counter', '−' + species.boar.damage, [animal.pos], c.id);
+    if (c.hp > 27 && c.energy > 16) return;
+    delete animal.order;
+    const retreat = route(paths(s, c.pos), c.pos, home, false);
+    c.task = retreat ? { job: 'retreat', pos: home, path: retreat } : null;
+    note(s, `${c.name} отступает от кабана. Охота остановлена.`, 'bad', 'people');
+  }
   function chooseTask(s, c) {
     const previous = paths(s, c.pos);
+    if (c.carry) {
+      const delivery = storageDestination(s, c, previous);
+      if (delivery) return delivery;
+      dropCarried(s, c);
+    }
     const night = s.tick % DAY >= 37 || s.tick % DAY < 5;
     const nearby = campCrew(s);
     if (c.energy < 24 || (night && c.energy < 72)) {
@@ -1153,6 +1278,15 @@
     const taken = new Set(others.filter(p => !['rest', 'heal', 'recover', 'clearSite'].includes(p.task.job)).map(p => p.task.pos));
     const foodTarget = protectedFood(s) + (s.focus === 'farm' ? 32 : 0);
     const candidates = [];
+    const suppliesReachable = s.piles.length ? paths(s, home) : null;
+    for (const pile of s.piles) {
+      if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
+      const adjacent = !passable(s.tiles[pile.pos]);
+      if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
+      const path = route(previous, c.pos, pile.pos, adjacent);
+      if (path) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, path,
+        score: (pile.urgent ? 47 : 34) - path.length * .5 });
+    }
     const demand = s.tiles.some(tile => tile.type === 'smelter') ? smeltingDemand(s) : [];
     const blocksNeeded = s.stock.stone >= 2 && s.tiles.some(tile => tile.type === 'stonecutter') &&
       s.tiles.reduce((sum, tile) => {
@@ -1161,6 +1295,7 @@
       }, 0) > s.stock.blocks;
     for (const animal of activeAnimals(s)) {
       if (!animal.order || others.some(other => other.task.animal === animal.id)) continue;
+      if (animal.kind === 'boar' && c.hp <= 27) continue;
       if (animal.order === 'tame' && (s.stock.food < tameCost || penFor(s, animal) < 0)) continue;
       const path = route(previous, c.pos, animal.pos, true);
       if (!path) continue;
@@ -1323,7 +1458,9 @@
       if (passable(s.tiles[task.path[0]])) { c.pos = task.path.shift(); return; }
       c.task = null; return;
     }
-    if (job === 'clearSite') { c.task = null; return; }
+    if (job === 'clearSite' || job === 'retreat') { c.task = null; return; }
+    if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
+    if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
     if (job === 'rest') {
       const sheltered = campCrew(s).indexOf(c) < shelters(s);
       c.energy = clamp(c.energy + (sheltered ? 9 : 6) * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
@@ -1356,10 +1493,7 @@
     if (task.work < required) return;
     if (animal) {
       if (job === 'hunt') {
-        const amount = species[animal.kind].food;
-        s.stock.food += amount;
-        animal.returnAt = s.tick + DAY * 2;
-        note(s, `${c.name} возвращается с охоты. В запасе на ${amount} порций больше.`, 'good', 'trails');
+        huntFinished(s, c, animal);
       } else {
         const pen = penFor(s, animal);
         s.stock.food -= tameCost;
@@ -1381,7 +1515,7 @@
       note(s, `${c.name} вырезает три каменных блока.`, 'construction');
     } else if (job === 'wood') {
       const bonus = (has(c, 'grain') ? 2 : 0) + (proc(s, c, 'timberCache', .30) ? 3 : 0);
-      s.stock.wood += 5 + bonus;
+      gatherStock(s, pos, 'wood', 5 + bonus);
       effect(s, pos, bonus ? 'bonus' : 'wood', bonus ? '+' + (5 + bonus) + ' древесины' : null);
       tile.type = 'stump'; tile.regrow = s.tick + (tile.biome === 'birch' ? 90 : 140);
       if (tile.afterCut) { tile.order = tile.afterCut; delete tile.afterCut; }
@@ -1390,7 +1524,7 @@
       finishCooking(s, c, pos);
     } else if (resource) {
       if (resource.stock) {
-        s.stock[resource.stock] += resource.amount;
+        gatherStock(s, pos, resource.stock, resource.amount);
         tile.type = 'grass';
       } else if (job === 'salvage') {
         s.stock.wood += 8; s.stock.food += 6; s.stock.stone += 4; s.stock.meds++;
@@ -1469,6 +1603,7 @@
         }
         if (tile.orderFloor && !tile.floor) { tile.floor = true; tile.floorCost = 0; }
         tile.type = restoring?.to ?? order;
+        delete tile.stockpile;
       }
       clearOrder(tile);
       if (crops.includes(tile.type)) tile.ready = s.tick + (tile.type === 'field' ? 23 : 18);
@@ -1622,6 +1757,7 @@
       c.hp = clamp(c.hp + (c.sick ? (c.trait === 'careful' ? -.29 : -.52) - (c.ailment === 'frost' ? .24 : 0) : .29) -
         exposure - (c.hunger >= 48 ? 1.85 : 0));
       if (c.hp <= 0) {
+        dropCarried(s, c);
         c.dead = true; c.task = null;
         group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
         note(s, `${c.name} больше не вернётся к костру.`, 'bad', 'people');
@@ -1682,7 +1818,7 @@
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, roomPlan, queueRoom, nearbyRoom, roomTemplates, roomCost,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
-    tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits };
+    tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits, haulLabels, prioritizePile, animalHP };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;
 })(globalThis);

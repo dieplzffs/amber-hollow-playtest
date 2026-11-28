@@ -34,6 +34,7 @@
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
+    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Отступает',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку' };
   const eventInfo = {
     traveler: ['Путник на переправе', 'Савва держит сумку с травами над водой. Ему нужна крыша, а в лагере пригодится лекарь.', 'Принять Савву', 'Принять 2 лекарства'],
@@ -310,7 +311,7 @@
   const wallPlacement = () => C.walls.includes(placing);
   const templatePlacement = () => Object.hasOwn(C.roomTemplates, placing);
   const batchPlacement = () => wallPlacement() || C.floors.includes(placing) ||
-    ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field'].includes(placing);
+    ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   function mapCell(p) {
     const x = Math.floor((p.x - view.x) / (A.T * view.scale));
     const y = Math.floor((p.y - view.y) / (A.T * view.scale));
@@ -400,7 +401,8 @@
     if (start !== null && batchPlacement()) {
       const count = C.queuePlacement(state, placementDraft(start, cell), placing);
       if (count) save();
-      message(count ? (placing === 'cancel' ? 'Отменено · ' : 'Добавлено в очередь · ') + count :
+      const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята' })[placing];
+      message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
         (placing === 'cancel' ? 'На участке нет чертежей' : 'Нет подходящих клеток'), true);
       return;
     }
@@ -465,6 +467,7 @@
     const person = C.campCrew(state).find(c => c.pos === pos);
     const animal = C.activeAnimals(state).find(entry => entry.pos === pos && entry.pen === undefined);
     if (trail) inspectRoute(trail.id);
+    else if (state.tiles[pos].stockpile || state.piles.some(pile => pile.pos === pos)) open('tile');
     else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
     else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
     else if (C.removable(state.tiles[pos])) open('tile');
@@ -474,7 +477,8 @@
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
   const toolName = type => C.roomTemplates[type]?.name ?? ({ cancel: 'Отмена чертежей', dismantle: 'Разобрать',
-    mineArea: 'Добыть руду и камень', clearArea: 'Расчистить деревья' })[type] ?? C.project(type).name;
+    mineArea: 'Добыть руду и камень', clearArea: 'Расчистить деревья', stockpile: 'Складская зона',
+    removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
   function placementHint() {
     const help = templatePlacement() ? 'верхний левый угол участка' :
       batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
@@ -494,9 +498,10 @@
     ['Каркас', ['wall', 'stoneWall', 'door', 'floor', 'ironWall', 'stoneFloor', 'blockWall', 'tileFloor']],
     ['Быт', ['bed', 'table', 'room', 'hut', 'stove', 'kitchen', 'lamp', 'hospitalBed', 'shelf', 'storeRoom', 'medicalRoom']],
     ['Хозяйство', ['field', 'plot', 'herbs', 'pantry', 'infirmary', 'beacon', 'smelter', 'pen', 'stonecutter']],
-    ['Работы', ['dismantle', 'cancel', 'mineArea', 'clearArea']]
+    ['Работы', ['stockpile', 'removeStockpile', 'dismantle', 'cancel', 'mineArea', 'clearArea']]
   ];
-  const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood' };
+  const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
+    stockpile: 'stockpile', removeStockpile: 'close' };
   function showCatalog() {
     if (state.result || saveConflict) return;
     if (!palette.hidden) { setCatalog(false); selectTab(); return; }
@@ -638,7 +643,7 @@
     section('Животные');
     for (const animal of C.activeAnimals(state)) {
       const detail = animal.pen !== undefined ? 'В загоне' : animal.order ? 'Есть задание' :
-        C.species[animal.kind].food + ' пищи с охоты';
+        C.species[animal.kind].food + ' пищи с охоты' + (animal.kind === 'boar' ? ' · может отбиться' : '');
       put(action(C.animalName(animal), detail, () => inspectAnimal(animal)));
     }
   }
@@ -646,6 +651,9 @@
     const animal = C.activeAnimals(state).find(entry => entry.id === selectedAnimal);
     if (!animal) { paintWildlife(); return; }
     title(C.animalName(animal));
+    if (animal.kind === 'boar') {
+      description('Здоровье ' + C.animalHP(animal) + ' из ' + C.species.boar.hp + '. Раненый кабан отвечает на удары.');
+    }
     if (animal.pen !== undefined) {
       description(state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
         'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
@@ -1077,8 +1085,24 @@
       paintAnimal();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
-      title(tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
+      title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
+      const piles = state.piles.filter(pile => pile.pos === target);
+      if (piles.length) {
+        section('Груз на земле');
+        for (const pile of piles) description(pile.amount + ' ' + C.haulLabels[pile.key] + (pile.urgent ? ' · срочно' : ''));
+        if (piles.some(pile => !pile.urgent)) put(action('Перенести в первую очередь', '', () => {
+          if (C.prioritizePile(state, target)) save();
+          paintSheet();
+        }, '', !!state.result));
+      }
+      if (tile.stockpile) {
+        description('Сюда носят древесину, камень, руду и добычу. Ресурсы поступают в общий запас после доставки.');
+        put(action('Снять складскую разметку', '', () => {
+          if (C.queuePlacement(state, [target], 'removeStockpile')) save();
+          paintSheet();
+        }, '', !!state.result));
+      }
       if (tile.order) {
         const plan = C.blueprint(tile);
         description('В очереди · ' + (C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? 'Рубка'));
@@ -1215,6 +1239,7 @@
       const trip = C.journeyOf(state, c);
       description(c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
         (c.sick ? condition(c) + ' · ' : '') + (taskLabels[c.task?.job] || 'Свободен'));
+      if (c.carry) description('Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.');
       if (!c.dead && !C.away(state, c)) put(action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
         recenter(c.pos);
@@ -1419,7 +1444,7 @@
       if (!C.advance(state, meta)) break;
       for (const event of C.takeEffects(state)) {
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
-        effects.push({ ...event, start: now, duration: event.label ? 1050 : 250, stack });
+        effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
       }
       hud();
       if (state.tick - savedAt >= 8 || state.offers.length || state.event || state.result || stage !== state.trails.active?.stage) save();

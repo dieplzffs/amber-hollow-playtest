@@ -517,13 +517,16 @@
       g.fillRect(x + 5, y + 9, 14, 1); g.fillRect(x + 5, y + 14, 14, 1);
     } else if (type === 'table') {
       outline(4, 6, 15, 7); outline(7, 16, 9, 2);
+    } else if (type === 'stockpile') {
+      outline(3, 5, 17, 13);
+      g.fillRect(x + 7, y + 9, 10, 1); g.fillRect(x + 11, y + 13, 2, 4);
     } else if (type === 'clearArea') {
       g.beginPath(); g.moveTo(x + 7, y + 20); g.lineTo(x + 17, y + 6); g.stroke();
       rect(g, color, x + 11, y + 5, 8, 4);
     } else if (type === 'mineArea') {
       g.beginPath(); g.moveTo(x + 7, y + 18); g.lineTo(x + 15, y + 8);
       g.moveTo(x + 9, y + 7); g.lineTo(x + 15, y + 8); g.lineTo(x + 19, y + 13); g.stroke();
-    } else if (type === 'dismantle' || type === 'cancel') {
+    } else if (type === 'dismantle' || type === 'cancel' || type === 'removeStockpile') {
       g.beginPath(); g.moveTo(x + 5, y + 5); g.lineTo(x + 19, y + 19);
       g.moveTo(x + 19, y + 5); g.lineTo(x + 5, y + 19); g.stroke();
     } else if (Object.hasOwn(Colony.builds, type)) {
@@ -545,7 +548,7 @@
   function landscape(s) {
     const snow = s.weather === 'cold';
     const key = s.seed + ':' + snow + ':' + s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
-      (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
+      (t.stockpile ? 'S' : '') + (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
       (s.tick >= t.ready ? '+' : '') + (s.tick < t.bareUntil ? '-' : '')).join('|');
     if (key === groundKey) return;
     groundKey = key;
@@ -587,6 +590,10 @@
         rect(ctx, '#3e553b', x + 15, y + 15, 7, 4);
         rect(ctx, '#b89172', x + 16, y + 15, 2, 2);
         rect(ctx, '#c5a17a', x + 20, y + 17, 2, 1);
+      }
+      if (tile.stockpile) {
+        rect(ctx, '#8dd6bd38', x + 1, y + 1, 22, 22);
+        planMark(ctx, x, y, 'stockpile', '#b5e2ccad');
       }
     });
     s.tiles.forEach((tile, index) => {
@@ -820,7 +827,16 @@
     g.translate(x, y);
     g.scale(face, 1);
     rect(g, '#26332870', -8, 2, 16, 3);
-    if (kind === 'rabbit') {
+    if (kind === 'boar') {
+      rect(g, '#47352b', -6, -1, 3, 5 + step);
+      rect(g, '#47352b', 3, -1, 3, 6 - step);
+      poly(g, '#50352e', 0, 0, [[-10,-2],[-10,-10],[-6,-13],[3,-13],[10,-7],[12,-3],[10,1],[-7,2]]);
+      poly(g, '#845d42', 0, 0, [[-9,-7],[-7,-11],[3,-11],[7,-7],[4,-3],[-7,-2]]);
+      rect(g, '#3e2d29', 2, -14, 3, 6);
+      rect(g, '#cca17b', 8, -6, 5, 4);
+      rect(g, '#f3dcb0', 9, -3, 2, 3);
+      rect(g, '#ffdc9a', 5, -7, 1, 1);
+    } else if (kind === 'rabbit') {
       rect(g, '#705b4f', -5, -4, 9, 6);
       rect(g, '#b9987a', -4, -5, 7, 5);
       rect(g, '#b9987a', 2, -7, 4, 5);
@@ -846,20 +862,54 @@
       } else rect(g, dark, 9, -7, 1, 3);
     }
     g.restore();
-    if (animal.order) {
+    if (kind === 'boar' && (animal.order || animal.hp !== undefined)) {
+      rect(g, '#302a24', x - 8, y - 19, 17, 4);
+      rect(g, '#dcb16f', x - 7, y - 18, Math.ceil(15 * Colony.animalHP(animal) / Colony.species.boar.hp), 2);
+    } else if (animal.order) {
       poly(g, '#323d30', x, y, [[-5,-18],[0,-23],[5,-18],[0,-13]]);
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
     }
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
     wood: '#bd9466', bowl: '#fff0bc', twoBowls: '#ffdc9d', ingredient: '#f5ca9d', aroma: '#efb18e',
-    harvest: '#cde48e', hammer: '#e8be89', heal: '#b4e9cd' };
+    harvest: '#cde48e', hammer: '#e8be89', heal: '#b4e9cd', delivery: '#b3e4bb',
+    windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
+  function drawCargo(g, item, x, y) {
+    const color = ({ food: '#c48070', wood: '#bd8a57', copperOre: '#ba8468', ironOre: '#a8a9a2' })[item.key] ?? '#abb297';
+    rect(g, '#382f27', x - 5, y - 4, 11, 7);
+    rect(g, color, x - 4, y - 3, 9, 4);
+    rect(g, '#e6c7a0', x - 2, y - 4, 5, 1);
+    rect(g, '#705748', x - 1, y - 3, 2, 5);
+    if (item.urgent) rect(g, '#f7d58e', x + 4, y - 7, 2, 3);
+  }
+  function recoil(actor, pos, kind, effects, timestamp, reduced) {
+    if (reduced || !effects.length) return [0, 0];
+    const impact = effects.find(event => event.actor === actor && event.pos === pos && event.kind === kind && timestamp - event.start < 200);
+    if (!impact?.also?.length) return [0, 0];
+    const origin = impact.also[0];
+    const power = (1 - (timestamp - impact.start) / 200) * (kind === 'windup' ? 3 : 5);
+    return [Math.sign(pos % W - origin % W) * power, Math.sign(Math.floor(pos / W) - Math.floor(origin / W)) * power];
+  }
   function drawWorkEffect(g, event, timestamp, reduced) {
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 11;
     const color = sparks[kind];
     g.save();
+    const combat = ['windup', 'meleeHit', 'counter'].includes(kind);
+    if (combat && age < 280) {
+      const t = age / 280;
+      const origin = also[0];
+      const angle = Math.atan2(Math.floor(pos / W) - Math.floor(origin / W), pos % W - origin % W);
+      g.globalAlpha = 1 - t;
+      g.strokeStyle = color;
+      g.lineWidth = kind === 'windup' ? 1.5 : 3;
+      g.beginPath(); g.arc(x, y, kind === 'counter' ? 8 : 11, angle - .9, angle + .9); g.stroke();
+      if (kind !== 'windup') {
+        rect(g, color, x - 2, y - 5, 4, 10);
+        rect(g, color, x - 5, y - 2, 10, 4);
+      }
+    }
     if (!reduced && ['hit', 'doubleHit', 'crit', 'fell'].includes(kind)) {
       for (const delay of kind === 'doubleHit' ? [0, 145] : [0]) {
         const t = (age - delay) / 185;
@@ -911,7 +961,7 @@
       }
     }
     g.globalAlpha = Math.max(0, 1 - age / 700);
-    if (also?.length) {
+    if (also?.length && !combat) {
       g.strokeStyle = color;
       for (const near of also) {
         const nx = near % W * T + 12, ny = Math.floor(near / W) * T + 11;
@@ -1028,9 +1078,11 @@
       rect(g, '#edb574', x + 1, y + 1, Math.ceil(tile.buildWork / duration * 16), 1);
     }
     const animals = Colony.activeAnimals(s);
+    for (const pile of s.piles) drawCargo(g, pile, pile.pos % W * T + 12, Math.floor(pile.pos / W) * T + 17);
     for (const animal of animals) {
-      const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12);
-      const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15);
+      const [dx, dy] = animal.kind === 'boar' ? recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced) : [0, 0];
+      const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
+      const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
       if (animal.pen === undefined) drawAnimal(g, animal, x, y, timestamp);
       else {
         const first = animals.find(other => other.pen === animal.pen) === animal;
@@ -1040,12 +1092,15 @@
       }
     }
     for (const c of Colony.campCrew(s).sort((a, b) => a.pos - b.pos)) {
-      const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12);
-      const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15);
+      const [rx, ry] = recoil(c.id, c.pos, 'counter', effects, timestamp, reduced);
+      const [wx, wy] = c.task?.job === 'hunt' ? recoil(c.id, c.pos, 'windup', effects, timestamp, reduced) : [0, 0];
+      const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + wx);
+      const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + wy);
       if (c.id === selected) {
         g.strokeStyle = '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
       person(g, c, x, y, c.pos === c.from ? 0 : Math.floor(timestamp / 90));
+      if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
     if (s.weather === 'fog' || s.weather === 'cold') {
@@ -1072,6 +1127,7 @@
     drawEffectLabels(g, canvas, view, effects, timestamp, reduced);
   }
   const icons = {
+    stockpile:'M4 4h16v16H4zM4 10h16m-9 0v10m-1-12h4',
     mark:'M12 2c.7 4.3-4 5.8-3 10.2 1.4-.8 2.3-1.8 2.8-3.3 1.3 3 4.4 4 4.4 7.4A4.5 4.5 0 0 1 12 21c-3.7 0-6.5-2.7-6.5-6.2C5.5 9.2 10.6 8 12 2Z M3 21h18',
     settings:'M4 7h16M4 12h16M4 17h16M8 4v6m8-1v6m-6-1v6',
     wood:'M4 14l8-9c3-3 8 2 6 5l-8 9M4 14c-3 3 2 8 6 5 2-2-2-7-6-5Z M6 16l1 1m5-7 2 2m1-5 2 2',
