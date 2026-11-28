@@ -32,17 +32,27 @@
     meadow: ['#6c7a48', '#73834d', '#687748'],
     marsh: ['#536d55', '#5c7357', '#526b52'],
     ridge: ['#766e59', '#716f5f', '#686954'],
-    heath: ['#727350', '#777854', '#6e7051']
+    heath: ['#727350', '#777854', '#6e7051'],
+    birch: ['#777c51', '#7f8254', '#73774e'],
+    amber: ['#8c7651', '#947d57', '#826e51'],
+    springbank: ['#547971', '#597e73', '#5b7568']
+  };
+  const biomeFlecks = {
+    birch: ['#8a8d5e', '#656a46', '#a09b69'],
+    amber: ['#a78a5f', '#736348', '#b28f59'],
+    springbank: ['#6d8a79', '#4c695e', '#7f9884'],
+    ridge: ['#87806c', '#5e604d', '#99917d']
   };
   function terrain(g, x, y, key, variant, type, snow, biome) {
     const surface = wet(type) ? 'water' : type === 'path' || type === 'fire' ? 'path' : snow ? 'frost' : 'grass';
     const palette = surface === 'water' ? water : surface === 'path' ? paths : snow ? frostedGrass : biomes[biome] ?? grass;
     rect(g, palette[variant % palette.length], x, y, T, T);
+    const details = surface === 'grass' ? biomeFlecks[biome] ?? flecks.grass : flecks[surface];
     for (let n = 0; n < 21; n++) {
       const roll = key + n * 31;
       const px = Math.floor(noise(roll) * 22);
       const py = Math.floor(noise(roll + 3) * 23);
-      rect(g, flecks[surface][n % 3], x + px, y + py, surface === 'water' ? 2 + n % 5 : n % 3 + 1, 1);
+      rect(g, details[n % 3], x + px, y + py, surface === 'water' ? 2 + n % 5 : n % 3 + 1, 1);
     }
   }
   function banks(g, x, y, left, right) {
@@ -93,7 +103,17 @@
   }
   function sprite(g, x, y, index, tile, tick, snow = false) {
     const v = tile.variant;
-    if (tile.type === 'tree') {
+    if (tile.type === 'tree' && ['birch', 'amber'].includes(tile.biome)) {
+      const birch = tile.biome === 'birch';
+      rect(g, '#353b2c70', x + 5, y + 19, 18, 4);
+      rect(g, birch ? '#b8ad8d' : '#6c4835', x + 10, y + 2, 4, 20);
+      rect(g, birch ? '#e4dcc2' : '#96704a', x + 11, y + 4, 2, 15);
+      for (const [dx, dy] of [[10,10],[12,14],[10,18]]) rect(g, '#605445', x + dx, y + dy, 2, 1);
+      poly(g, birch ? '#686d41' : '#674538', x, y, [[0,3],[1,-3],[6,-7],[10,-13],[17,-12],[21,-7],[24,-2],[22,6],[17,10],[7,10]]);
+      poly(g, birch ? '#ada457' : '#ba7446', x, y, [[2,1],[4,-4],[8,-7],[11,-12],[17,-11],[22,-4],[22,2],[16,7],[7,7]]);
+      poly(g, snow ? '#c8cdb4' : birch ? '#d6c772' : '#db9656', x, y, [[5,-3],[10,-11],[15,-11],[18,-7],[16,-3],[10,0],[6,3]]);
+      rect(g, birch ? '#cbc17a' : '#c7884e', x + 14, y + 3, 6, 2);
+    } else if (tile.type === 'tree') {
       const tall = (index * 17 % 9);
       const autumn = v === 1 || v === 5;
       const dark = autumn ? '#584932' : '#273f33';
@@ -181,6 +201,16 @@
       poly(g, '#635035', x, y, [[6,-12],[7,-17],[17,-17],[18,-12],[15,-9],[9,-9]]);
       poly(g, '#f2c877', x, y, [[9,-16],[15,-16],[17,-13],[15,-10],[9,-10],[7,-13]]);
       rect(g, '#fff0ac', x + 10, y - 15, 4, 3);
+    } else if (tile.type === 'field') {
+      const ripe = tick >= tile.ready;
+      rect(g, '#5c4634', x, y + 2, 24, 21);
+      for (let row = 4; row < 22; row += 6) {
+        rect(g, '#896747', x, y + row + 1, 24, 2);
+        for (let col = 3; col < 23; col += 5) {
+          rect(g, ripe ? '#cbaf61' : '#7f9857', x + col, y + row - (ripe ? 1 : 0), 2, ripe ? 4 : 2);
+          if (ripe) rect(g, '#ebcb79', x + col - 1, y + row - 1, 3, 1);
+        }
+      }
     } else if (tile.type === 'plot' || tile.type === 'herbs') {
       const herbs = tile.type === 'herbs';
       rect(g, '#353b2a', x, y + 3, 24, 20);
@@ -215,6 +245,37 @@
         rect(g, copper ? '#91af86' : '#9b7881', x + 11, y + 15, 5, 2);
         rect(g, copper ? '#edbb89' : '#ebe3de', x + 14, y + 8, 3, 1);
       }
+    } else if (tile.type === 'oldMill' || tile.type === 'clearedMill') {
+      rect(g, '#36362e', x + 1, y + 19, 23, 4);
+      if (tile.type === 'oldMill') {
+        rect(g, '#90694b', x + 2, y + 8, 14, 13);
+        poly(g, '#684536', x, y, [[0,9],[3,2],[8,-4],[16,4],[18,11],[12,11],[11,8]]);
+        poly(g, '#b98155', x, y, [[1,8],[8,-3],[14,3],[11,8]]);
+        rect(g, '#4c3b2f', x + 5, y + 11, 5, 10);
+      }
+      poly(g, '#684a33', x, y, [[13,9],[20,9],[23,13],[23,19],[19,22],[13,21],[10,17],[10,13]]);
+      poly(g, '#b99669', x, y, [[13,10],[20,10],[22,14],[22,18],[18,21],[13,20],[11,17],[11,13]]);
+      rect(g, '#604634', x + 13, y + 12, 7, 7);
+      rect(g, '#c1a073', x + 16, y + 10, 2, 11);
+      rect(g, '#c1a073', x + 11, y + 15, 11, 2);
+    } else if (tile.type === 'spring') {
+      poly(g, '#425c57', x, y, [[0,16],[1,9],[7,5],[17,4],[23,9],[24,16],[18,22],[6,22]]);
+      poly(g, '#698b7c', x, y, [[1,14],[4,8],[9,6],[17,6],[22,10],[21,16],[16,20],[7,19]]);
+      poly(g, '#518e8b', x, y, [[4,12],[9,8],[17,8],[20,11],[18,16],[13,19],[6,17]]);
+      rect(g, '#a9cbbc', x + 9, y + 10, 7, 1);
+      rect(g, '#8bc7b5', x + 7, y + 14, 10, 1);
+      rect(g, '#b3be8c', x + 2, y + 13, 2, 4);
+      rect(g, '#a4bd89', x + 19, y + 12, 2, 5);
+    } else if (tile.type === 'stonecutter') {
+      rect(g, '#3e4537', x + 2, y + 19, 21, 4);
+      rect(g, '#7a5e43', x + 3, y + 12, 17, 9);
+      rect(g, '#a6a28b', x + 2, y + 8, 20, 7);
+      rect(g, '#d3c8ab', x + 2, y + 8, 20, 2);
+      rect(g, '#6e7b75', x + 5, y + 3, 8, 7);
+      rect(g, '#b5bbaa', x + 6, y + 3, 7, 2);
+      poly(g, '#c9cbc2', x, y, [[12,10],[17,4],[19,5],[15,11]]);
+      rect(g, '#4f4d3d', x + 7, y + 17, 9, 2);
+      rect(g, '#9b9b86', x + 16, y + 17, 6, 4);
     } else if (tile.type === 'kitchen') {
       rect(g, '#29322a', x + 1, y + 20, 24, 4);
       rect(g, '#795642', x + 2, y + 13, 20, 9);
@@ -294,6 +355,7 @@
   let groundKey = '';
   function furniture(g, tile, x, y, index, tiles, snow) {
     const stone = tile.type === 'stoneWall';
+    const block = tile.type === 'blockWall';
     const iron = tile.type === 'ironWall';
     const wall = Colony.walls.includes(tile.type);
     if (wall || tile.type === 'door') {
@@ -305,12 +367,15 @@
       const [left, right, up, down] = connections;
       if (wall) {
         const timber = (dx, dy, w, h) => {
-          rect(g, iron ? '#353c45' : stone ? '#484c47' : '#48372a', x + dx, y + dy, w, h);
-          rect(g, iron ? '#647d8e' : stone ? '#8d8d7d' : '#a1734e', x + dx, y + dy, w, h - 3);
-          rect(g, iron ? '#abc1ca' : snow || stone ? '#c2c2ad' : '#dbad78', x + dx, y + dy, w, 2);
-          if (stone) {
+          rect(g, iron ? '#353c45' : block ? '#5b5247' : stone ? '#484c47' : '#48372a', x + dx, y + dy, w, h);
+          rect(g, iron ? '#647d8e' : block ? '#aa9981' : stone ? '#8d8d7d' : '#a1734e', x + dx, y + dy, w, h - 3);
+          rect(g, iron ? '#abc1ca' : block ? '#e0cbb0' : snow || stone ? '#c2c2ad' : '#dbad78', x + dx, y + dy, w, 2);
+          if (stone || block) {
             rect(g, '#626957', x + dx, y + dy + 5, w, 1);
-            for (let i = 4; i < w - 2; i += 7) rect(g, '#666c5e', x + dx + i, y + dy + 2, 1, 3);
+            for (let i = 4; i < w - 2; i += block ? 6 : 7) {
+              rect(g, '#666c5e', x + dx + i, y + dy + 2, 1, 3);
+              if (block) rect(g, '#7e7564', x + dx + i - 2, y + dy + 6, 1, 3);
+            }
           } else if (iron) {
             for (let i = 3; i < w - 2; i += 8) rect(g, '#c5d2d4', x + dx + i, y + dy + 4, 2, 2);
           } else {
@@ -320,7 +385,7 @@
         timber(left ? 0 : 6, 6, (right ? 24 : 18) - (left ? 0 : 6), 12);
         if (up) timber(6, 0, 12, 8);
         if (down) timber(6, 16, 12, 8);
-        rect(g, iron ? '#cad3c8' : stone ? '#666b63' : '#674a34', x + 11, y + 8, 2, iron ? 2 : 5);
+        if (!block) rect(g, iron ? '#cad3c8' : stone ? '#666b63' : '#674a34', x + 11, y + 8, 2, iron ? 2 : 5);
         return;
       }
       const vertical = (up || down) && !left && !right;
@@ -339,13 +404,34 @@
       rect(g, '#54382c', x + 6, y + 12, 12, 3);
       poly(g, '#f2ac69', x, y, [[8,12],[10,6],[12,8],[13,4],[16,12]]);
       rect(g, '#ffe1a0', x + 11, y + 9, 3, 3);
-    } else if (tile.type === 'bed') {
+    } else if (tile.type === 'lamp') {
+      rect(g, '#5e4732', x + 7, y + 19, 10, 3);
+      rect(g, '#a56a4a', x + 11, y + 12, 2, 8);
+      poly(g, '#b17f48', x, y, [[6,8],[9,4],[15,4],[18,8],[16,14],[8,14]]);
+      rect(g, '#624733', x + 8, y + 8, 8, 5);
+      rect(g, '#f2cd83', x + 10, y + 8, 4, 4);
+      rect(g, '#fff0ab', x + 11, y + 8, 2, 3);
+    } else if (tile.type === 'shelf') {
+      rect(g, '#4c392c', x + 2, y + 4, 20, 17);
+      rect(g, '#b88758', x + 3, y + 5, 18, 2);
+      rect(g, '#bd9260', x + 3, y + 12, 18, 2);
+      rect(g, '#d6ba85', x + 4, y + 9, 5, 3);
+      rect(g, '#be9c67', x + 13, y + 8, 5, 4);
+      rect(g, '#a9754d', x + 4, y + 15, 7, 4);
+      rect(g, '#a9754d', x + 13, y + 15, 5, 4);
+      rect(g, '#ceab76', x + 2, y + 5, 2, 17);
+      rect(g, '#ceab76', x + 20, y + 5, 2, 17);
+    } else if (tile.type === 'bed' || tile.type === 'hospitalBed') {
+      const medical = tile.type === 'hospitalBed';
       rect(g, '#544338', x + 4, y + 20, 16, 3);
       rect(g, '#b88c5b', x + 4, y + 2, 15, 19);
       rect(g, '#e9dac0', x + 6, y + 4, 11, 5);
-      rect(g, '#526f8b', x + 6, y + 10, 11, 9);
-      rect(g, '#9fbbcc', x + 6, y + 10, 11, 2);
-      rect(g, '#7799ad', x + 6, y + 16, 11, 1);
+      rect(g, medical ? '#a0b9a4' : '#526f8b', x + 6, y + 10, 11, 9);
+      rect(g, medical ? '#d6debf' : '#9fbbcc', x + 6, y + 10, 11, 2);
+      if (medical) {
+        rect(g, '#a2554c', x + 9, y + 14, 5, 1);
+        rect(g, '#a2554c', x + 11, y + 12, 1, 5);
+      } else rect(g, '#7799ad', x + 6, y + 16, 11, 1);
       rect(g, '#645445', x + 4, y + 1, 15, 2);
     } else if (tile.type === 'table') {
       rect(g, '#4f3a2a', x + 4, y + 13, 15, 5);
@@ -359,8 +445,14 @@
       rect(g, '#b5714d', x + 15, y + 9, 2, 1);
     }
   }
-  function floorArt(g, x, y, index, stone) {
-    if (stone) {
+  function floorArt(g, x, y, index, type) {
+    if (type === 'tileFloor') {
+      rect(g, '#5c564d', x, y, T, T);
+      for (let row = 0; row < T; row += 6) for (let col = 0; col < T; col += 6) {
+        rect(g, (row + col) % 12 ? '#a28f76' : '#c3b499', x + col, y + row, 5, 5);
+        rect(g, '#d2c3a9', x + col + 1, y + row, 3, 1);
+      }
+    } else if (type === 'stoneFloor') {
       rect(g, '#51564e', x, y, T, T);
       for (let row = 0; row < T; row += 8) for (let col = 0; col < T; col += 8) {
         rect(g, (row + col + index) % 3 === 0 ? '#929181' : '#797c70', x + col, y + row, 7, 7);
@@ -375,7 +467,7 @@
   const artTiles = {};
   function projectArt(g, x, y, type) {
     const tile = artTiles[type] ?? (artTiles[type] = { type, variant: 0, ready: 0 });
-    if (Colony.floors.includes(type)) floorArt(g, x, y, 0, type === 'stoneFloor');
+    if (Colony.floors.includes(type)) floorArt(g, x, y, 0, type);
     else {
       sprite(g, x, y, 0, tile, 0);
       const sides = Colony.walls.includes(type) ? { 0: tile, 2: tile } : {};
@@ -388,12 +480,15 @@
     canvas.width = 32; canvas.height = 34;
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
-    if (type === 'room') {
+    if (Object.hasOwn(Colony.roomTemplates, type)) {
       rect(g, '#b88a60', 2, 4, 28, 27);
       rect(g, '#5f4e3d', 5, 7, 22, 20);
-      for (const x of [7, 17]) {
-        rect(g, '#7593ac', x, 12, 7, 10);
-        rect(g, '#eadbbc', x, 9, 7, 3);
+      for (const [index, furniture] of Colony.roomTemplates[type].furniture.entries()) {
+        g.save();
+        g.translate(6 + 10 * index, 10);
+        g.scale(.38, .55);
+        projectArt(g, 0, 0, furniture);
+        g.restore();
       }
       rect(g, '#dfb17a', 11, 26, 8, 5);
     } else {
@@ -422,6 +517,9 @@
       g.fillRect(x + 5, y + 9, 14, 1); g.fillRect(x + 5, y + 14, 14, 1);
     } else if (type === 'table') {
       outline(4, 6, 15, 7); outline(7, 16, 9, 2);
+    } else if (type === 'clearArea') {
+      g.beginPath(); g.moveTo(x + 7, y + 20); g.lineTo(x + 17, y + 6); g.stroke();
+      rect(g, color, x + 11, y + 5, 8, 4);
     } else if (type === 'mineArea') {
       g.beginPath(); g.moveTo(x + 7, y + 18); g.lineTo(x + 15, y + 8);
       g.moveTo(x + 9, y + 7); g.lineTo(x + 15, y + 8); g.lineTo(x + 19, y + 13); g.stroke();
@@ -446,7 +544,7 @@
   }
   function landscape(s) {
     const snow = s.weather === 'cold';
-    const key = s.seed + ':' + snow + ':' + s.tiles.map(t => t.type + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
+    const key = s.seed + ':' + snow + ':' + s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
       (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
       (s.tick >= t.ready ? '+' : '') + (s.tick < t.bareUntil ? '-' : '')).join('|');
     if (key === groundKey) return;
@@ -458,7 +556,7 @@
       const variation = index * 199 + s.seed;
       terrain(ctx, x, y, variation, tile.variant, tile.type, snow, tile.biome);
       if (indoors[index]) rect(ctx, '#72614b', x, y, T, T);
-      if (tile.floor) floorArt(ctx, x, y, index, tile.floorKind === 'stoneFloor');
+      if (tile.floor) floorArt(ctx, x, y, index, tile.floorKind);
       else if (!indoors[index] && snow && ['grass', 'tree', 'rock', 'stump'].includes(tile.type)) groundSnow(ctx, x, y, variation);
       if (wet(tile.type)) {
         const left = index % W > 0 && wet(s.tiles[index - 1].type);
@@ -696,17 +794,23 @@
     rect(g, '#fff4b9', x - 2, y - 3, 4, 5);
     rect(g, '#edb776', x, y - 8 - Math.floor(now / 180) % 3, 1, 2);
   }
-  function siteLabels(canvas, view) {
+  function siteLabels(canvas, view, state) {
     if (view.scale > view.min * 1.2) return [];
-    return Colony.landmarks.flatMap(site => {
+    const labels = [];
+    for (const site of Colony.mapSites(state)) {
       const pos = Colony.landmarkPosition(site);
       const x = view.x + (pos % W * T + 12) * view.scale;
       const y = view.y + (Math.floor(pos / W) * T + 12) * view.scale;
-      if (x < 0 || x > canvas.width || y < 0 || y > canvas.height) return [];
+      if (x < 0 || x > canvas.width || y < 0 || y > canvas.height) continue;
       const width = site.name.length * 6 + 13;
-      return [{ pos, name: site.name, x: Math.max(4, Math.min(canvas.width - width - 4, x - width / 2)),
-        y: site.id === 'ruin' ? y + 8 : y - 25, width, height: 19 }];
-    });
+      const left = Math.max(4, Math.min(canvas.width - width - 4, x - width / 2));
+      const offsets = site.pos === undefined ? [site.id === 'ruin' ? 8 : -25] : [-25, 8, -47, 30];
+      const top = offsets.map(offset => y + offset).find(candidate => labels.every(label =>
+        left + width + 4 <= label.x || left >= label.x + label.width + 4 ||
+        candidate + 22 <= label.y || candidate >= label.y + 23));
+      if (top !== undefined) labels.push({ pos, name: site.name, x: left, y: top, width, height: 19 });
+    }
+    return labels;
   }
   function drawAnimal(g, animal, x, y, timestamp) {
     const { kind } = animal;
@@ -838,7 +942,8 @@
     }
     g.restore();
   }
-  function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [], reduced = false) {
+  function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
+    reduced = false, roomDraft = null) {
     forest(s);
     landscape(s);
     const g = canvas.getContext('2d');
@@ -880,22 +985,42 @@
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
       for (let y = 0; y <= HEIGHT; y += T) { g.beginPath(); g.moveTo(0, y); g.lineTo(WIDTH, y); g.stroke(); }
       const validCells = new Set(validDraft);
+      const furniture = roomDraft?.length ? new Map(roomDraft.map(item => [item.pos, item.type])) : null;
       for (const pos of draft) {
         const valid = validCells.has(pos);
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
-        planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
-          offset => validCells.has(pos + offset) || neighboringPlans(s.tiles, pos, offset));
+        planMark(g, x, y, valid ? furniture?.get(pos) ?? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
+          offset => (furniture ? ['wall', 'door'].includes(furniture.get(pos + offset)) : validCells.has(pos + offset)) ||
+            neighboringPlans(s.tiles, pos, offset));
       }
     }
     trailMarks(g, s);
-    for (const site of Colony.landmarks) {
+    for (const site of Colony.mapSites(s)) {
       const pos = Colony.landmarkPosition(site);
       const x = pos % W * T + 18, y = Math.floor(pos / W) * T + 4;
       poly(g, '#243c35', x, y, [[0,-5],[5,0],[0,5],[-5,0]]);
-      poly(g, site.id === 'pond' ? '#a4c5b6' : '#e5c17c', x, y, [[0,-3],[3,0],[0,3],[-3,0]]);
+      poly(g, ['pond', 'spring'].includes(site.id) ? '#a4c5b6' : '#e5c17c', x, y, [[0,-3],[3,0],[0,3],[-3,0]]);
     }
     for (const [pos, tile] of s.tiles.entries()) {
+      if (!reduced && ['water', 'pond', 'fishing'].includes(tile.type) && pos % 3 === 0) {
+        const x = pos % W * T, y = Math.floor(pos / W) * T;
+        const shimmer = (Math.floor(timestamp / 260) + pos * 3) % 12;
+        rect(g, '#afe0cf30', x + 5 + shimmer, y + 5 + pos % 11, 3 + pos % 4, 1);
+      }
+      if (tile.type === 'lamp' && daylight < .93) {
+        const lx = pos % W * T + 12, ly = Math.floor(pos / W) * T + 10;
+        const light = g.createRadialGradient(lx, ly, 2, lx, ly, 31);
+        light.addColorStop(0, `rgba(255, 197, 110, ${.64 * (1 - daylight)})`);
+        light.addColorStop(1, '#ffab5600');
+        rect(g, light, lx - 31, ly - 31, 62, 62);
+        rect(g, '#ffe7b0', lx - 1, ly - 2, 2, 3);
+      }
+      if (tile.type === 'spring' && !reduced) {
+        const x = pos % W * T + 8, y = Math.floor(pos / W) * T + 11;
+        const drift = Math.floor(timestamp / 140) % 7;
+        for (const dx of [0, 5]) rect(g, '#c5e0c773', x + dx, y - drift - dx % 2, 2, 1);
+      }
       if (!tile.buildWork) continue;
       const x = pos % W * T + 3, y = Math.floor(pos / W) * T + 19;
       const duration = Colony.project(tile.order).time;
@@ -928,7 +1053,7 @@
     }
     for (const event of effects) drawWorkEffect(g, event, timestamp, reduced);
     g.restore();
-    if (!placing) for (const label of siteLabels(canvas, view)) {
+    if (!placing) for (const label of siteLabels(canvas, view, s)) {
       rect(g, '#1d2a23eb', label.x, label.y, label.width, label.height);
       g.fillStyle = '#ebcf94';
       g.font = 'bold 10px system-ui';
