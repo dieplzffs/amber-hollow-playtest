@@ -132,9 +132,11 @@
   ].map(([id, name, rarity, text, job, unlock]) => ({ id, name, rarity, text, job, unlock }));
   const skillRanks = [
     ['pace', 'Отточенный приём', 'Обычная', 'Каждый ранг ускоряет эту работу на 5%.'],
+    ['focus', 'Собранность', 'Обычная', 'При настроении от 70 каждый ранг ускоряет эту работу на 10%.'],
     ['ease', 'Без лишних движений', 'Редкая', 'Каждый ранг снижает усталость от этой работы.'],
     ['rhythm', 'Пойманный ритм', 'Эпическая', 'Каждый ранг повышает шанс выполнить два рабочих действия за такт.']
   ];
+  const perkRarityWeights = { 'Обычная': 65, 'Редкая': 27, 'Эпическая': 8 };
   for (const [job, { name }] of Object.entries(workTypes)) {
     for (const [key, label, rarity, text] of skillRanks) {
       perks.push({ id: job + '.' + key, name: label + ' · ' + name, rarity, text, job, repeatable: true });
@@ -1955,7 +1957,7 @@
   const rank = (c, id) => c.perks.filter(perk => perk === id).length;
   const workPriority = (c, job) => c.work?.[job] ?? 2;
   const foodToTame = c => tameCost - Number(has(c, 'patientLure'));
-  const skillPace = (c, job) => 1 + rank(c, job + '.pace') * .05;
+  const skillPace = (c, job) => 1 + rank(c, job + '.pace') * .05 + (c.mood >= 70 ? rank(c, job + '.focus') * .10 : 0);
   const skillEase = (c, job) => 1 / (1 + rank(c, job + '.ease') * .12);
   const skillRhythm = (s, c, job) => {
     const mastery = rank(c, job + '.rhythm');
@@ -2673,6 +2675,26 @@
     return task;
   }
   const xpTarget = level => 18 + (level - 1) * 12;
+  function weightedIndex(s, items, weight) {
+    let roll = random(s) * items.reduce((total, item) => total + weight(item), 0);
+    return items.findIndex(item => (roll -= weight(item)) < 0);
+  }
+  function rollPerks(s, c, job) {
+    const owned = new Set([...c.perks, ...s.offers.filter(offer => offer.id === c.id).flatMap(offer => offer.cards)]);
+    const pool = perks.filter(perk => perk.job === job && (!perk.unlock || s.unlocked.includes(perk.unlock)) &&
+      (perk.repeatable || !owned.has(perk.id)));
+    const tiers = Object.entries(perkRarityWeights).map(([rarity, weight]) => ({
+      weight, perks: pool.filter(perk => perk.rarity === rarity)
+    }));
+    const cards = [];
+    for (let slot = 0; slot < 3; slot++) {
+      const available = tiers.filter(tier => tier.perks.length);
+      const tier = available[weightedIndex(s, available, entry => entry.weight)];
+      const index = weightedIndex(s, tier.perks, perk => perk.repeatable ? 1 : 4);
+      cards.push(tier.perks.splice(index, 1)[0].id);
+    }
+    return cards;
+  }
   function award(s, c, job, points) {
     if (points && job === 'forage' && proc(s, c, 'stash', .18)) s.stock.meds++;
     const skill = c.skills[job] ?? (c.skills[job] = { level: 1, xp: 0 });
@@ -2680,16 +2702,7 @@
     if (skill.xp < xpTarget(skill.level) || s.offers.some(offer => offer.id === c.id && offer.job === job)) return;
     skill.xp -= xpTarget(skill.level);
     skill.level++;
-    const owned = [...c.perks, ...s.offers.filter(o => o.id === c.id).flatMap(o => o.cards)];
-    const pool = perks.filter(p => p.job === job && !p.repeatable &&
-      (!p.unlock || s.unlocked.includes(p.unlock)) && !owned.includes(p.id));
-    const cards = skillRanks.map(([key, , rarity]) => {
-      const fallback = job + '.' + key;
-      const tier = pool.filter(p => p.rarity === rarity);
-      if (!tier.length) return fallback;
-      const draw = Math.floor(random(s) * (tier.length * 4 + 1));
-      return draw === tier.length * 4 ? fallback : tier[Math.floor(draw / 4)].id;
-    });
+    const cards = rollPerks(s, c, job);
     s.offers.push({ id: c.id, job, level: skill.level, cards });
     note(s, `${c.name} повышает уровень навыка «${workTypes[job].name}».`, 'good', 'people');
   }
@@ -3357,7 +3370,7 @@
     return true;
   }
   return { W, H, DAY, LAST_DAY, home, campPosition, settlerFacing, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
-    traits, perks, unlocks, builds, weather, ailments, focusLabels,
+    traits, perks, perkRarityWeights, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal,
