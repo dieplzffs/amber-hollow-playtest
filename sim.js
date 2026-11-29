@@ -2297,11 +2297,6 @@
     for (const pile of piles) pile.urgent = true;
     return piles.length > 0;
   }
-  function gatherStock(s, pos, key, amount) {
-    const storage = largeMap ? [...navigationGrid(s).stockpiles].some(cell => storageCell(s.tiles[cell])) : s.tiles.some(storageCell);
-    if (storage) addPile(s, pos, key, amount);
-    else s.stock[key] += amount;
-  }
   const campStorage = (s, pos) => pos === campPosition(s) || distance(pos, campPosition(s)) <= 3 &&
     bareGround(s.tiles[pos]) && !s.tiles[pos].order;
   function storagePlan(s, c, previous) {
@@ -2736,9 +2731,9 @@
   }
   const cropYield = (s, tile) => tile.type === 'field' ? (s.weather === 'cold' ? 3 : 4) : (s.weather === 'cold' ? 4 : 7);
   function extract(s, pos, resource, amount) {
-    gatherStock(s, pos, resource.stock, amount);
     changeTile(s, pos, 'grass');
-    delete s.tiles[pos].order;
+    addPile(s, pos, resource.stock, amount);
+    setTileOrder(s, pos);
   }
   function work(s, c, friend) {
     if (c.patrol !== undefined) {
@@ -2903,9 +2898,9 @@
       note(s, `${c.name} вырезает каменные блоки (+${amount}).`, 'construction');
     } else if (job === 'wood') {
       const bonus = (has(c, 'grain') ? 2 : 0) + (proc(s, c, 'timberCache', .30) ? 3 : 0);
-      gatherStock(s, pos, 'wood', 5 + bonus);
-      effect(s, pos, bonus ? 'bonus' : 'wood', bonus ? '+' + (5 + bonus) + ' древесины' : null);
       changeTile(s, pos, 'stump'); tile.regrow = s.tick + (tile.biome === 'birch' ? 90 : 140);
+      addPile(s, pos, 'wood', 5 + bonus);
+      effect(s, pos, bonus ? 'bonus' : 'wood', bonus ? '+' + (5 + bonus) + ' древесины' : null);
       setTileOrder(s, pos, tile.afterCut);
       delete tile.afterCut;
     } else if (job === 'cook') {
@@ -2936,7 +2931,7 @@
         s.stock[job === 'fish' ? 'food' : 'meds'] += job === 'fish' ? 8 : 2;
         tile.ready = s.tick + (job === 'fish' ? 64 : 88);
       }
-      setTileOrder(s, pos);
+      if (!resource.stock) setTileOrder(s, pos);
       if (resource.log) note(s, c.name + ' ' + resource.log, 'journey', 'trails');
     } else if (job === 'farm' || job === 'forage') {
       const yieldAmount = (job === 'farm' ? cropYield(s, tile) : 3 + (c.job === 'forage' ? 1 : 0) + (has(c, 'satchel') ? 2 : 0)) +
