@@ -2483,8 +2483,15 @@
         break;
       }
     }
+    const camp = campPosition(s), live = runtime.get(s);
+    live.sites ??= jobSites(s, camp, live.nav);
     const piles = workPriority(c, 'haul') ? s.piles : [];
-    const suppliesReachable = piles.length ? paths(s, campPosition(s)) : null;
+    const queuedWood = piles.some(pile => pile.key === 'wood') ? live.sites.reduce((total, pos) => {
+      const tile = s.tiles[pos], plan = blueprint(tile);
+      return total + (plan && material(plan) === 'wood' && tile.delivered === undefined ? project(plan).cost : 0);
+    }, 0) : 0;
+    const spareWood = queuedWood > 0 && s.stock.wood >= queuedWood;
+    const suppliesReachable = piles.length ? paths(s, camp) : null;
     const storage = piles.length ? storagePlan(s, c, previous) : null;
     const spaceFor = new Set();
     for (const key of new Set(piles.map(pile => pile.key))) {
@@ -2498,7 +2505,7 @@
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
       const end = routeEnd(previous, pile.pos, adjacent);
       if (end !== undefined) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, end,
-        score: (pile.urgent ? 47 : 34) - previous.steps[end] * .5 });
+        score: (pile.urgent ? 47 : pile.key === 'wood' && spareWood ? 8 : 34) - previous.steps[end] * .5 });
     }
     const demand = buildings(s, 'smelter') ? smeltingDemand(s) : [];
     const blocksNeeded = s.stock.stone >= 2 && buildings(s, 'stonecutter') &&
@@ -2515,8 +2522,6 @@
       candidates.push({ job: animal.order, animal: animal.id, pos: animal.pos, end, work: 0,
         score: 33 + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 });
     }
-    const camp = campPosition(s), live = runtime.get(s);
-    live.sites ??= jobSites(s, camp, live.nav);
     for (const pos of live.sites) {
       const tile = s.tiles[pos];
       if (taken.has(pos)) continue;
