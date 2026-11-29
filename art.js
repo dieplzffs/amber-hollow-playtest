@@ -755,6 +755,12 @@
           if (!s.tiles[index + W] || !wet(s.tiles[index + W].type)) rect(ctx, '#809378', x, y + 22, T, 2);
         }
         if (tile.type === 'bridge' || tile.type === 'wreck') drawBridge(ctx, x, y, tile.type);
+      } else if (!snow && !indoors[index] && C.berryBush(tile)) {
+        inkOval(ctx, '#3e553b', x + 18, y + 17, 4.2, 2.8);
+        if (!(s.tick < tile.bareUntil)) {
+          inkOval(ctx, '#ca9275', x + 17, y + 16, .9, 1);
+          inkOval(ctx, '#d2a77e', x + 20, y + 17, 1, .8);
+        }
       } else if (!snow && ['meadow', 'heath', 'upland'].includes(tile.biome) && tile.type === 'grass' && !tile.floor && !indoors[index]) {
         for (let n = 0; n < (tile.biome === 'upland' ? 2 : 4); n++) {
           const fx = x + Math.floor(noise(variation + n * 13) * 19);
@@ -762,10 +768,6 @@
           inkOval(ctx, '#76904f', fx, fy + 2, .65, 1.6);
           inkOval(ctx, tile.biome === 'heath' ? (n % 2 ? '#b8899c' : '#a27487') : (n % 2 ? '#e0bd67' : '#e0d0ac'), fx, fy, 1.2, .85);
         }
-      } else if (!tile.floor && !indoors[index] && !snow && tile.type === 'grass' && tile.variant === 5 && !(s.tick < tile.bareUntil)) {
-        inkOval(ctx, '#3e553b', x + 18, y + 17, 3.6, 2.2);
-        inkOval(ctx, '#ca9275', x + 17, y + 16, .9, 1);
-        inkOval(ctx, '#d2a77e', x + 20, y + 17, 1, .8);
       }
       if (tile.stockpile) {
         rect(ctx, '#8dd6bd38', x + 1, y + 1, 22, 22);
@@ -811,7 +813,8 @@
         ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
         ctx.strokeRect(x + 2.5, y + 3.5, 19, 17);
         ctx.setLineDash([]);
-        if (tile.order !== 'wood') {
+        if (tile.order === 'clearPlants') planMark(ctx, x, y, 'clearArea', '#f2c689');
+        else if (tile.order !== 'wood') {
           rect(ctx, '#c8a374', x + 6, y + 9, 12, 2);
           rect(ctx, '#917047', x + 8, y + 13, 11, 2);
         }

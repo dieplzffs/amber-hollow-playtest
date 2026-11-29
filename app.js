@@ -46,7 +46,8 @@
   const modalPanels = new Set(['event', 'result', 'saveConflict', 'restart']);
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
-  const taskLabels = { build: 'Строит', wood: 'Рубит дерево', farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
+  const taskLabels = { build: 'Строит', wood: 'Рубит дерево', clearPlants: 'Расчищает растения',
+    farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
@@ -605,7 +606,7 @@
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
   const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
-    mineArea: 'Добыть руду и камень', clearArea: 'Расчистить деревья', stockpile: 'Складская зона',
+    mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
   function placementHint(status) {
     const help = batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
@@ -1140,7 +1141,7 @@
       planted || forecast.fields >= 2 ? null : action('Разметить посевы', 'Протяните по свободным клеткам', () => selectTool('field')));
     const fuelReady = progress.wood >= progress.fuel;
     step('wood', 'Запасти дрова', progress.wood + ' в запасе · ' + progress.fuel + ' на морозную ночь', fuelReady,
-      fuelReady ? null : action('Отметить деревья', '', () => selectTool('clearArea')));
+      fuelReady ? null : action('Срезать растения', 'Деревья дадут древесину для топлива.', () => selectTool('clearArea')));
     put(plan);
     if (state.pause && !state.result) put(action('Запустить время', 'Поселенцы сами выполнят приказы', () => {
       state.pause = false;
@@ -1408,7 +1409,7 @@
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
       description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к костру.');
-      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — рубка.');
+      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — срезать растения.');
       description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
       description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
       description('Правый клик задаёт путь, Shift + правый клик добавляет точку. Esc отменяет инструмент или закрывает окно.');
@@ -1483,8 +1484,9 @@
       paintPatrol();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
+      const [, wing] = C.kitchenCells(state, target);
       const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation,
-        state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
+        tile.variant, state.tiles[wing]?.order, state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
       let progress, refreshKitchen;
@@ -1499,7 +1501,7 @@
         } else refreshKitchen?.();
       };
       title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
-        tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
+        tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : C.berryBush(tile) ? 'Ягодный куст' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
       const copy = buildCopySpec(target);
       if (copy) {
         const cost = C.builds[copy.type].cost;
@@ -1533,14 +1535,16 @@
       if (tile.order) {
         const plan = C.blueprint(tile);
         const job = C.project(tile.order) ? 'build' : tile.order;
-        description('В очереди · ' + (C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? 'Рубка'));
-        if (tile.afterCut) description('Сначала поселенец срубит дерево.');
+        const clearing = tile.afterCut || state.tiles[wing]?.order;
+        const orderName = C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? (job === 'clearPlants' ? 'Срезать растения' : 'Рубка');
+        description('В очереди · ' + orderName);
+        if (clearing) description('Сначала поселенцы расчистят место под постройку.');
         const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
         if (worker) description(worker.name + (worker.task.path.length ? ' идёт к клетке.' : ' уже работает.'));
-        else missingWorker(C.workType(job, tile.order));
+        else missingWorker(C.workType(state.tiles[wing]?.order ?? job, tile.order));
         if (plan) {
           const spec = C.project(plan);
-          if (!tile.afterCut) {
+          if (!clearing) {
             progress = el('p', 'Готовность ' + Math.floor((tile.buildWork ?? 0) / spec.time * 100) + '%');
             put(progress);
           }
@@ -1552,9 +1556,9 @@
             paintSheet();
           }));
         }
-        if (C.canPlace(state, target, 'door')) {
+        if (plan && C.canPlace(state, target, 'door'))
           put(action('Заменить чертёж дверью', '3 древесины', () => queueBuild(target, 'door')));
-        }
+        if (!plan && C.plantJob(tile) === tile.order) put(action('Выбрать постройку', 'После расчистки', () => open('build', target)));
         put(action('Снять задание', '', () => { C.setOrder(state, target, null); save(); close(); }));
       } else if (C.modular.includes(tile.type) || (tile.floor && ['grass', 'stump', 'path'].includes(tile.type))) {
         if (tile.type === 'bed' || tile.type === 'sleepSpot') {
@@ -1597,9 +1601,6 @@
         }, 'primary', waiting || !!state.result));
       } else if (tile.type === 'tree') {
         if (tile.biome === 'birch') description('Берёза отрастает после рубки быстрее хвойных деревьев.');
-        put(action('Пометить для рубки', 'Ближайший свободный поселенец возьмётся за дерево.', () => {
-          C.setOrder(state, target, 'wood'); save(); close();
-        }, 'primary'));
       } else if (['grass', 'stump', 'path'].includes(tile.type)) {
         put(action('Выбрать постройку', '', () => open('build', target)));
       } else if (tile.type === 'plot' || tile.type === 'field') {
@@ -1672,6 +1673,16 @@
           path: 'По тропе могут ходить поселенцы.', pond: 'Ищите рыбу у берега.', reeds: 'Камыши на мелководье.',
           clearedRuin: 'Поселенцы забрали припасы.' };
         description(details[tile.type]);
+      }
+      if (!tile.order && C.plantJob(tile)) {
+        const tree = tile.type === 'tree';
+        put(action(tree ? 'Пометить для рубки' : 'Срезать растение', 'Освободить клетку для стройки', () => {
+          const queued = C.queuePlacement(state, [target], 'clearArea');
+          close();
+          if (queued) save();
+          message(queued ? 'Расчистка добавлена в очередь' : 'К клетке нужен проход от лагеря.');
+        }, tree ? 'primary' : '', !!state.result));
+        if (tile.type !== 'grass') put(action('Выбрать постройку', 'Поселенцы расчистят место перед стройкой', () => open('build', target)));
       }
       if (C.canPlace(state, target, 'dismantle')) {
         put(action('Разобрать', 'Поселенец освободит место и вернёт часть материалов', () => queueBuild(target, 'dismantle')));
