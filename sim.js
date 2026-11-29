@@ -821,16 +821,20 @@
     s.log.length = Math.min(s.log.length, 84);
   }
   const effects = new WeakMap();
-  function effect(s, pos, kind, label, also, actor) {
+  function effect(s, pos, kind, label, also, actor, details) {
     if (!effects.has(s)) effects.set(s, []);
     const pending = effects.get(s);
-    pending.push({ pos, kind, label, also, actor });
+    pending.push({ pos, kind, label, also, actor, ...details });
     if (pending.length > 32) pending.shift();
   }
   function takeEffects(s) {
     const pending = effects.get(s) ?? [];
     effects.delete(s);
     return pending;
+  }
+  function animalHit(s, hunter, animal, label, defeated) {
+    const fallen = defeated ? { kind: animal.kind, facing: animal.facing ?? 1 } : undefined;
+    effect(s, animal.pos, 'meleeHit', label, [hunter.pos], animal.id, { attacker: hunter.id, fallen });
   }
   const adjacentCells = Array.from({ length: W * H }, (_, pos) => {
     const x = pos % W, y = Math.floor(pos / W);
@@ -1418,7 +1422,7 @@
     for (const [index, wolf] of hits.entries()) {
       const damage = index ? 3 : 6;
       wolf.hp = Math.max(0, animalHP(wolf) - damage);
-      effect(s, wolf.pos, 'meleeHit', (index ? 'Круговой удар! ' : '') + '−' + damage, [c.pos], wolf.id);
+      animalHit(s, c, wolf, (index ? 'Круговой удар! ' : '') + '−' + damage, !wolf.hp);
       if (!wolf.hp) defeatWolf(s, c, wolf);
     }
     award(s, c, 'combat', 3);
@@ -2191,7 +2195,7 @@
     const damage = ((c.job === 'forage' ? 5 : 4) + (first ? 2 : 0)) * (critical ? 2 : 1);
     animal.hp = Math.max(0, animalHP(animal) - damage);
     c.energy = clamp(c.energy - 3 * skillEase(c, 'hunt'));
-    effect(s, animal.pos, 'meleeHit', (critical ? 'Точный удар! ' : '') + '−' + damage, [c.pos], animal.id);
+    animalHit(s, c, animal, (critical ? 'Точный удар! ' : '') + '−' + damage, !animal.hp);
     if (!animal.hp) {
       huntFinished(s, c, animal);
       award(s, c, 'hunt', 3);
@@ -2468,6 +2472,7 @@
         task.pos = animal.pos;
         task.path = path;
         task.work = 0;
+        delete task.huntReady;
       }
     }
     const { pos } = task;
@@ -2544,7 +2549,13 @@
       speed += required / 2;
       effect(s, pos, 'heal', 'Знакомый зов!');
     }
-    if (!task.work && job === 'hunt' && has(c, 'firstLunge')) speed += required / 3;
+    if (job === 'hunt' && animal) {
+      if (!task.work && has(c, 'firstLunge')) speed += required / 3;
+      if (!task.huntReady && task.work + speed * 2 >= required) {
+        task.huntReady = true;
+        effect(s, c.pos, 'windup', null, [animal.pos], c.id);
+      }
+    }
     if (craft === 'farm' && job === 'build' && !task.work && has(c, 'seedbed')) {
       speed += required / 2;
       effect(s, pos, 'harvest', 'Рядок за рядком!');
@@ -2558,6 +2569,7 @@
     if (task.work < required) return;
     if (animal) {
       if (job === 'hunt') {
+        animalHit(s, c, animal, 'Добыча!', true);
         huntFinished(s, c, animal);
       } else {
         const pen = penFor(s, animal);

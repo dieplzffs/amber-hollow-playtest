@@ -719,11 +719,6 @@
     }
     settlerLayer(g, body.coat, c.color, ink);
     settlerLayer(g, body.trim, accent, ink, false);
-    if (ink && !face && c.task?.job === 'hunt') {
-      g.strokeStyle = '#322820'; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(4, -4); g.lineTo(10, -10); g.stroke();
-      poly(g, '#cbb8a0', 9, -9, [[-1,0],[4,-4],[2,2]]);
-    }
     g.translate(0, -11 + body.lift);
     if (hair.back) settlerLayer(g, hair.back, tint, ink);
     settlerLayer(g, heads[look.head], complexion[look.skin], ink);
@@ -1063,6 +1058,34 @@
     const power = (1 - (timestamp - impact.start) / 200) * (kind === 'windup' ? 3 : 5);
     return [Math.sign(pos % W - origin % W) * power, Math.sign(Math.floor(pos / W) - Math.floor(origin / W)) * power];
   }
+  function attackAngle(from, to) {
+    return to === undefined ? -.85 : Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
+  }
+  function drawCombatWeapon(g, x, y, angle, windup, thrust) {
+    g.save();
+    g.translate(x + Math.cos(angle) * 3, y - 6 + Math.sin(angle) * 2);
+    g.rotate(angle - .55 * windup);
+    const reach = 9 + thrust * 4;
+    rect(g, '#3d3028', -2, -1.3, reach + 2, 2.6);
+    rect(g, '#bd8b5d', -2, -.5, reach + 2, 1);
+    poly(g, '#d7d3bf', reach, 0, [[-2,-2],[4,0],[-2,2]]);
+    g.restore();
+  }
+  function drawFallenAnimal(g, event, timestamp, reduced, ink) {
+    const age = (timestamp - event.start) / 520;
+    if (reduced || age >= 1) return;
+    const { kind, facing } = event.fallen;
+    const angle = attackAngle(event.also[0], event.pos);
+    const offset = 4 * Math.min(1, age * 3);
+    g.save();
+    g.globalAlpha = Math.min(1, (1 - age) * 2);
+    g.translate(event.pos % W * T + 12 + Math.cos(angle) * offset,
+      Math.floor(event.pos / W) * T + 15 + Math.sin(angle) * offset);
+    g.rotate(facing * Math.min(1, age * 3) * 1.25);
+    g.scale(facing, 1);
+    animalShape(g, kind, 0, ink);
+    g.restore();
+  }
   function drawWorkEffect(g, event, timestamp, reduced) {
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
@@ -1073,7 +1096,7 @@
     if (combat && age < 280) {
       const t = age / 280;
       const origin = also[0];
-      const angle = Math.atan2(Math.floor(pos / W) - Math.floor(origin / W), pos % W - origin % W);
+      const angle = attackAngle(origin, pos);
       g.globalAlpha = 1 - t;
       g.strokeStyle = color;
       g.lineWidth = kind === 'windup' ? 1.5 : 3;
@@ -1274,7 +1297,7 @@
       }
     }
     for (const animal of animals) {
-      const [dx, dy] = Colony.species[animal.kind].hp ? recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced) : [0, 0];
+      const [dx, dy] = recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced);
       const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
       const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
       if (animal.pen === undefined) drawAnimal(g, animal, x, y, timestamp, ink);
@@ -1285,19 +1308,28 @@
         g.restore();
       }
     }
+    for (const event of effects) if (event.fallen) drawFallenAnimal(g, event, timestamp, reduced, ink);
     for (const c of Colony.campCrew(s).sort((a, b) => a.pos - b.pos)) {
       const [rx, ry] = recoil(c.id, c.pos, 'counter', effects, timestamp, reduced);
-      const [wx, wy] = c.defense || c.task?.job === 'hunt' ? recoil(c.id, c.pos, 'windup', effects, timestamp, reduced) : [0, 0];
-      const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + wx);
-      const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + wy);
+      const hunting = c.task?.job === 'hunt';
+      const windup = effects.find(event => event.kind === 'windup' && event.pos === c.pos && event.actor === c.id &&
+        timestamp - event.start < 280);
+      const hit = effects.find(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
+        timestamp - event.start < 240);
+      const wolf = c.defense && animals.find(animal => animal.kind === 'wolf' && Colony.distance(c.pos, animal.pos) <= 1);
+      const angle = attackAngle(c.pos, hit?.pos ?? windup?.also[0] ?? (hunting ? c.task.pos : wolf?.pos));
+      const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
+      const preparing = (hunting && !c.task.path.length && (c.task.huntReady || c.task.swingAt !== undefined)) ||
+        (wolf && c.defense.swingAt <= s.tick + 1);
+      const drawBack = !hit && !reduced && (windup || preparing) ? .5 + .5 * blend : 0;
+      const lean = thrust * 5 - drawBack * 3;
+      const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + Math.cos(angle) * lean);
+      const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + Math.sin(angle) * lean);
       if (c.id === selected) {
         g.strokeStyle = '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
       drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink);
-      if (c.defense || c.patrol !== undefined) {
-        poly(g, '#c7cfcd', x + 5, y - 5, [[-1,0],[5,-7],[6,-5],[1,2]]);
-        rect(g, '#946945', x + 4, y - 4, 3, 2);
-      }
+      if (hit || windup || hunting || c.defense || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust);
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2);
       if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
