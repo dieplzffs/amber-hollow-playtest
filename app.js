@@ -17,7 +17,8 @@
     graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
   const portraitFor = c => A.portrait(c, settings.graphics);
   const audio = window.ColonySound?.create(settings.sound, settings.music);
-  let state = stored?.state?.version === 1 ? stored.state : C.create(711, meta, { scenario: 'pioneers' });
+  const loadedState = stored?.state?.version === 1 ? stored.state : null;
+  let state = loadedState ?? C.create(randomSeed(), meta, { scenario: 'pioneers' });
   C.expandSave(state);
   C.prepareTrails(state);
   state.pause = true;
@@ -29,8 +30,8 @@
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const view = { x: 0, y: 0, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
-  let elapsed = 0, savedAt = state.tick, peopleKey = '', tipTimer, scenario = state.scenario ?? 'pioneers', profession = 'build';
-  let mode = 'valley', seedCode = '', report = null, kit = state.kit ?? 'balanced';
+  let elapsed = 0, savedAt = state.tick, peopleKey = '', tipTimer;
+  let scenario, profession, mode, seedCode, kit, report = null;
   let lastLog = state.log[0], unread = 0, noticeTimer;
   let routeId = null, routeGuide = null;
   let journalFilter = 'all';
@@ -73,6 +74,10 @@
     millSalvage: ['Разобрать мельницу', '10 древесины, 3 камня и 2 блока.'],
     springGather: ['Собрать кресс и травы', '5 порций и 1 лекарство.']
   };
+  function randomSeed(previous) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    return seed === previous ? (seed + 1) >>> 0 : seed;
+  }
   function save() {
     if (saveConflict) return;
     A.invalidateTerrain();
@@ -995,7 +1000,7 @@
       close(); hud(); save();
     }, 'primary'));
     if (state.tick === 0 && !state.tiles.some(tile => tile.order)) {
-      put(action('Выбрать старт и карту', '', () => open('new')));
+      put(action('Выбрать старт и карту', '', () => openNewExpedition()));
     }
   }
   function paintArchive() {
@@ -1062,19 +1067,21 @@
       section('Из летописи');
       put(...report.highlights.map(journalEntry));
     }
-    put(action('Повторить карту', state.result ? 'Загрузить условия этой экспедиции' : 'Доступно после завершения текущего забега', () => {
-      seedCode = C.codeFor(report.seed);
-      scenario = report.scenario;
-      profession = report.profession;
-      mode = report.mode;
-      kit = report.kit ?? 'balanced';
-      open('new');
-    }, 'primary', !state.result), action('К архиву', '', () => open('archive')));
+    put(action('Повторить карту', state.result ? 'Загрузить условия этой экспедиции' : 'Доступно после завершения текущего забега',
+      () => openNewExpedition(report), 'primary', !state.result), action('К архиву', '', () => open('archive')));
   }
-  function startRun(seed, options) {
-    state = C.create(seed, meta, options);
+  function openNewExpedition(replay) {
+    const options = replay ?? state;
+    scenario = options.scenario ?? 'pioneers';
+    profession = options.profession ?? 'build';
+    mode = options.mode ?? 'valley';
+    kit = options.kit ?? 'balanced';
+    seedCode = replay ? C.codeFor(replay.seed) : '';
+    open('new');
+  }
+  function startRun(options, seed) {
+    state = C.create(seed ?? randomSeed(state.seed), meta, options);
     effects = [];
-    seedCode = '';
     journalFilter = 'all';
     view.follow = null;
     peopleKey = ''; selected = null; selectedAnimal = null; target = null; placing = null; elapsed = 0;
@@ -1123,14 +1130,14 @@
     label.append(input);
     input.addEventListener('input', () => { seedCode = input.value; feedback.textContent = ''; input.removeAttribute('aria-invalid'); });
     put(label, feedback, action('Разжечь огонь', '', () => {
-      const seed = seedCode.trim() ? C.seedFromCode(seedCode) : crypto.getRandomValues(new Uint32Array(1))[0];
+      const seed = seedCode.trim() ? C.seedFromCode(seedCode) : undefined;
       if (seed === null) {
         input.setAttribute('aria-invalid', 'true');
         feedback.textContent = 'Введите код от 1 до 7 символов, например JR.';
         input.focus();
         return;
       }
-      startRun(seed, { scenario, profession, mode, kit });
+      startRun({ scenario, profession, mode, kit }, seed);
     }, 'primary'));
   }
   function paintSheet() {
@@ -1149,14 +1156,14 @@
       put(action('Загрузить сохранение', '', () => window.location.reload(), 'primary'));
     } else if (panel === 'menu') {
       title('Янтарная долина');
-      put(action('Перезапустить забег', 'Начать заново на той же карте', () => open('restart')));
+      put(action('Перезапустить забег', 'Начать заново на случайной карте', () => open('restart')));
       if (!state.result) {
         if (state.tick === 0 && !state.trails.active && !state.tiles.some(tile => tile.order) && state.log.length === 1) {
-          put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => open('new')));
+          put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => openNewExpedition()));
         }
         put(action('Назначить работы', 'Приоритеты поселенцев и уровень навыков', () => openWork()));
         put(action('Завершить экспедицию', 'Текущий забег закончится. Угли за пройденные дни сохранятся.', () => open('abandon')));
-      } else put(action('Подготовить экспедицию', '', () => open('new')));
+      } else put(action('Подготовить экспедицию', '', () => openNewExpedition()));
       put(action('Архив экспедиций', '', () => open('archive')));
       put(action('Графика', graphicsModes[settings.graphics].name, () => open('graphics')));
       if (audio?.supported) put(action(settings.sound ? 'Звук включён' : 'Звук выключен', 'Ветер, осадки и звуки событий', () => {
@@ -1245,10 +1252,10 @@
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
     } else if (panel === 'restart') {
       title('Перезапустить забег?');
-      description('Прогресс текущего забега будет сброшен. Карта, стартовые условия, наследие и настройки сохранятся.');
+      description('Начнётся новый забег на случайной карте. Стартовые условия, наследие и настройки сохранятся.');
       put(action('Начать заново', '', () => {
-        const { seed, scenario, profession, mode, kit } = state;
-        startRun(seed, { scenario, profession, mode, kit });
+        const { scenario, profession, mode, kit } = state;
+        startRun({ scenario, profession, mode, kit });
       }, 'primary'), action('Отмена', '', () => open('menu')));
     } else if (panel === 'abandon') {
       title('Свернуть лагерь?');
@@ -1650,7 +1657,7 @@
           () => { C.unlock(meta, item.id); save(); paintSheet(); }, owned ? 'chosen' : '', owned || meta.embers < item.cost || !state.result));
       }
       put(action('Архив экспедиций', '', () => open('archive')));
-      if (state.result) put(action('Подготовить экспедицию', '', () => open('new'), 'primary'));
+      if (state.result) put(action('Подготовить экспедицию', '', () => openNewExpedition(), 'primary'));
       else description('Наследие можно открыть после завершения экспедиции.');
     } else if (panel === 'result') {
       title(state.result.ending === 'rescue' ? 'Помощь пришла' : state.result.won ? 'Огонь уцелел' : 'Экспедиция завершена');
@@ -1661,7 +1668,7 @@
       if (fallen.length) description('Погибли в долине · ' + fallen.join(', '));
       if (state.trails.completed.length) description('Осмотрено мест · ' + state.trails.completed.length);
       put(action('Наследие', 'Потратить угли на новые возможности', () => open('legacy'), 'primary'),
-        action('Подготовить экспедицию', '', () => open('new')),
+        action('Подготовить экспедицию', '', () => openNewExpedition()),
         action('Прочитать летопись', '', () => open('journal')));
     } else if (panel === 'new') {
       paintNew();
@@ -1781,6 +1788,7 @@
     requestAnimationFrame(frame);
   }
   resize(); hud();
+  if (!loadedState) save();
   if (state.event || state.result) nextInterrupt();
   requestAnimationFrame(frame);
 })();
