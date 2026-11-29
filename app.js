@@ -355,6 +355,7 @@
     clampView();
   }
   const pointers = new Map();
+  let middlePan = null;
   let selecting = false, selectionBox = null;
   let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, copying = false, moveTargeting = false;
   const wallPlacement = () => C.walls.includes(placing);
@@ -415,24 +416,60 @@
     return { x: (event.clientX - b.left) * canvas.width / b.width, y: (event.clientY - b.top) * canvas.height / b.height };
   }
   const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  function stopMiddlePan() {
+    middlePan = null;
+    game.classList.remove('camera-panning');
+  }
+  canvas.addEventListener('mousedown', event => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    const p = point(event);
+    middlePan = { origin: p, previous: p, moved: false, rotate: event.buttons === 4 };
+    view.follow = null;
+    selectionBox = null;
+    selecting = false;
+    game.classList.add('camera-panning');
+    resetPlacementDrag();
+  });
+  window.addEventListener('mousemove', event => {
+    if (!middlePan) return;
+    if (!(event.buttons & 4)) { stopMiddlePan(); return; }
+    const p = point(event);
+    if (!middlePan.moved && gap(middlePan.origin, p) <= canvas.width / canvas.clientWidth) return;
+    middlePan.moved = true;
+    view.x += p.x - middlePan.previous.x;
+    view.y += p.y - middlePan.previous.y;
+    middlePan.previous = p;
+    clampView();
+  });
+  window.addEventListener('mouseup', event => {
+    if (event.button !== 1 || !middlePan) return;
+    const rotate = middlePan.rotate && !middlePan.moved;
+    stopMiddlePan();
+    if (placing && event.target === canvas) {
+      const cell = mapCell(point(event));
+      updateDraft(cell, cell);
+      if (rotate) rotatePlacement(1);
+    }
+  });
+  window.addEventListener('blur', stopMiddlePan);
   // The camera consumes touch gestures on the canvas. Suppress the browser's compatibility tap.
   canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   canvas.addEventListener('pointerdown', e => {
-    const middle = e.button === 1 && e.pointerType === 'mouse';
-    if (e.button !== 0 && !middle) return;
-    if (middle) e.preventDefault();
+    if (e.button !== 0 || middlePan) return;
     view.follow = null;
     const p = point(e);
     if (!pointers.size) {
       moved = false; origin = p;
-      selecting = e.pointerType === 'mouse' && !middle && !placing && !moveTargeting;
-      mark = placing && !middle ? mapCell(p) : null;
+      selecting = e.pointerType === 'mouse' && !placing && !moveTargeting;
+      mark = placing ? mapCell(p) : null;
       updateDraft(mark, mark);
     } else { moved = true; selecting = false; selectionBox = null; mark = null; updateDraft(); }
     pointers.set(e.pointerId, p);
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', e => {
+    if (middlePan) return;
     const previous = pointers.get(e.pointerId);
     if (!previous) {
       if (placing && e.pointerType === 'mouse') { const cell = mapCell(point(e)); updateDraft(cell, cell); }
@@ -466,6 +503,7 @@
   });
   canvas.addEventListener('pointerup', e => {
     if (!pointers.delete(e.pointerId)) return;
+    if (middlePan) return;
     const p = point(e);
     const cell = mapCell(p);
     const start = mark;
@@ -483,7 +521,6 @@
       return;
     }
     if (moved) return;
-    if (e.button === 1) { rotatePlacement(1); return; }
     if (addToSelection && !state.result) {
       const person = C.campCrew(state).find(person => person.pos === cell);
       if (person) { selectSettlers([person], true); return; }
@@ -1965,7 +2002,7 @@
   document.addEventListener('focusin', event => { if (isEditing(event.target)) heldCameraKeys.clear(); });
   window.addEventListener('blur', () => heldCameraKeys.clear());
   function panWithKeyboard(delta) {
-    if (!heldCameraKeys.size || pointers.size || (sheet.open && modalPanels.has(panel))) return;
+    if (!heldCameraKeys.size || pointers.size || middlePan || (sheet.open && modalPanels.has(panel))) return;
     const directions = new Set([...heldCameraKeys].map(code => cameraKeys[code]));
     const x = Number(directions.has('left')) - Number(directions.has('right'));
     const y = Number(directions.has('up')) - Number(directions.has('down'));

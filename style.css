@@ -24,7 +24,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .game{position:fixed;inset:0;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none}
 .map{position:absolute;inset:0;background:#26392e}
 #world{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-#world:active{cursor:grabbing}
+#world:active,.camera-panning #world{cursor:grabbing}
 .map::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,#11181256,transparent 17%,transparent 76%,#1118126b);
