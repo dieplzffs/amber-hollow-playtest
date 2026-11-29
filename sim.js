@@ -2,7 +2,8 @@
   'use strict';
   const T = typeof module !== 'undefined' ? require('./trail.js') : root.ColonyTrail;
   const oldW = 18, oldH = 15, west = 5, north = 5;
-  const W = 34, H = 25, DAY = 48, LAST_DAY = 14;
+  const coreW = 34, coreH = 25;
+  const W = 56, H = 42, DAY = 48, LAST_DAY = 14;
   const jobs = { wood: 'Лесоруб', farm: 'Фермер', build: 'Плотник', heal: 'Лекарь', forage: 'Следопыт', cook: 'Повар' };
   const workTypes = {
     wood: { name: 'Рубка', detail: 'Деревья и расчистка перед стройкой', icon: 'wood' },
@@ -203,6 +204,11 @@
     { id: 'spring', x: 19, y: 22, type: 'spring', biome: 'springbank', name: 'Тёплый родник',
       text: 'На берегу снова отрастает кресс и трава для лекарств.' }
   ];
+  const frontierAreas = [
+    { id: 'highpass', name: 'Сланцевый перевал', text: 'Каменные гребни прорезаны тропой. Возле перевала есть железо.' },
+    { id: 'willow', name: 'Ивовая заводь', text: 'Мелкие озёра, ивы и травы. В протоках можно ловить рыбу.' },
+    { id: 'pinefen', name: 'Сосновое урочище', text: 'Густой лес перемежается сухими полянами и медными жилами.' }
+  ];
   const signalFuel = 8, signalDay = 9;
   const modes = {
     valley: { name: 'Янтарная долина', text: 'Обычный ход зимы.', cold: [4, 8, 10, 11, 12, 13, 14], fuel: 5, chill: 1, food: 0, bonus: 0 },
@@ -286,7 +292,7 @@
       return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
     };
     const tiles = [];
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let y = 0; y < coreH; y++) for (let x = 0; x < coreW; x++) {
       if (x >= west && x < west + oldW && y >= north && y < north + oldH) {
         tiles.push(oldTiles[(y - north) * oldW + x - west]);
         continue;
@@ -297,7 +303,7 @@
       const rockland = x >= 23 && Math.hypot((x - 30) * .80, y - 8) < 4.1 + roll;
       const pond = Math.hypot((x - 28) * .72, y - 19);
       const river = y < north ? topRiver + Number(y < 2) :
-        y >= north + oldH ? bottomRiver - Number(y >= H - 2) : -3;
+        y >= north + oldH ? bottomRiver - Number(y >= coreH - 2) : -3;
       tile.biome = rockland ? 'ridge' : meadow ? 'meadow' : pond < 6.3 ? 'marsh' :
         x < west && Math.abs(y - 14) < 6 + roll ? 'heath' : 'forest';
       if (x === river || x === river + 1) tile.type = 'water';
@@ -310,9 +316,10 @@
       else if (roll < (tile.biome === 'forest' ? .55 : .12)) tile.type = 'tree';
       tiles.push(tile);
     }
-    const set = (x, y, type, biome) => Object.assign(tiles[at(x, y)], { type, biome });
+    const coreIndex = (x, y) => y * coreW + x;
+    const set = (x, y, type, biome) => Object.assign(tiles[coreIndex(x, y)], { type, biome });
     for (let y = 3; y <= 7; y++) for (let x = 23; x <= 27; x++) {
-      if (tiles[at(x, y)].type === 'tree') set(x, y, 'grass', 'meadow');
+      if (tiles[coreIndex(x, y)].type === 'tree') set(x, y, 'grass', 'meadow');
     }
     set(26, 5, 'wildHerbs', 'meadow');
     for (let x = 24; x <= 28; x++) set(x, 8, 'path', x === 28 ? 'ridge' : 'meadow');
@@ -324,9 +331,128 @@
     set(31, 19, 'fishing', 'marsh');
     return tiles;
   }
+  function valleySample(seed, x, y) {
+    let n = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ seed;
+    n = Math.imul(n ^ n >>> 15, 0x85ebca6b);
+    return ((n ^ n >>> 13) >>> 0) / 4294967296;
+  }
+  function valleyNoise(seed, x, y) {
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const smooth = t => t * t * (3 - 2 * t);
+    const tx = smooth(x - x0), ty = smooth(y - y0);
+    const a = valleySample(seed, x0, y0) * (1 - tx) + valleySample(seed, x0 + 1, y0) * tx;
+    const b = valleySample(seed, x0, y0 + 1) * (1 - tx) + valleySample(seed, x0 + 1, y0 + 1) * tx;
+    return a * (1 - ty) + b * ty;
+  }
+  function growValley(seed, core, decorateCore = false) {
+    const riverStart = core.slice(-coreW).findIndex(tile => tile.type === 'water');
+    const shift = Math.floor(valleyNoise(seed, 21, 11) * 8) - 4;
+    const hills = { x: 45 + shift, y: 9 };
+    const lake = { x: 35 + shift, y: 31 - Math.round(shift / 2) };
+    const tiles = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (x < coreW && y < coreH) {
+        const tile = core[y * coreW + x];
+        if (decorateCore && (!tile.biome || tile.biome === 'forest') &&
+            (tile.type === 'tree' || tile.type === 'grass')) {
+          const canopy = valleyNoise(seed ^ 0x219a01, x / 6, y / 5);
+          tile.biome = canopy > .61 ? 'pinewood' : canopy < .37 ? 'upland' : tile.biome;
+          if (!tile.biome) delete tile.biome;
+        }
+        tiles.push(tile);
+        continue;
+      }
+      const fine = valleySample(seed, x + 50, y + 34);
+      const forest = valleyNoise(seed, x / 6, y / 5);
+      const ridge = Math.hypot((x - hills.x - Math.sin(y / 4) * 3) * .83, (y - hills.y) * .62);
+      const basin = Math.hypot((x - lake.x + Math.sin(y / 3) * 2) * .64, (y - lake.y) * .86);
+      const river = riverStart + Math.round(Math.sin((y - coreH + 1) / 4) * 2);
+      let type = 'grass', biome;
+      if (riverStart >= 0 && y >= coreH && x >= river && x < river + 2) {
+        type = 'water'; biome = 'willow';
+      } else if (basin < 5.8 + forest * 3 || y >= coreH && Math.abs(x - river) <= 3) {
+        biome = 'willow';
+        if (basin < 3.6 + forest * 2.4) type = 'pond';
+        else if (fine < .34) type = 'reeds';
+        else if (fine < .50) type = 'wildHerbs';
+        else if (fine > .78) type = 'tree';
+      } else if (ridge < 7.2 + forest * 3.2) {
+        biome = 'slate';
+        if (ridge < 3.4 + forest * 3 && fine < .82) type = 'rock';
+        else if (fine < .40) type = 'boulder';
+        else if (fine < .49) type = forest > .50 ? 'ironVein' : 'copperVein';
+      } else if (forest > .50) {
+        biome = 'pinewood';
+        if (fine < .79) type = 'tree';
+        else if (fine > .97) type = 'copperVein';
+      } else {
+        biome = 'upland';
+        if (fine < .15) type = 'tree';
+        else if (fine > .86) type = 'wildHerbs';
+      }
+      tiles.push({ type, biome, variant: Math.floor(fine * 6) });
+    }
+    return tiles;
+  }
+  function connectFrontier(s) {
+    if (s.frontierSites) return;
+    s.frontierSites = {};
+    const reachable = paths(s, home);
+    const gate = at(coreW - 1, 12);
+    const edge = Array.from({ length: coreH }, (_, y) => at(coreW - 1, y))
+      .sort((a, b) => distance(a, gate) - distance(b, gate));
+    const entry = edge.find(pos => reachable[pos] >= 0) ?? edge.find(pos => passable(s.tiles[pos])) ?? gate;
+    const offset = Math.floor(valleyNoise(s.seed, 21, 11) * 8) - 4;
+    const points = [
+      [frontierAreas[0], 44 + offset, 9, 'ironVein', 'slate'],
+      [frontierAreas[2], 47 - offset, 33, 'copperVein', 'pinewood']
+    ];
+    const core = new Set(), obstacles = new Set();
+    for (const [pos, tile] of s.tiles.entries()) {
+      if (pos % W < coreW && Math.floor(pos / W) < coreH) core.add(pos);
+      else if (['tree', 'rock', 'boulder', 'copperVein', 'ironVein'].includes(tile.type)) obstacles.add(pos);
+    }
+    let cursor = at(coreW, Math.floor(entry / W));
+    function trail(goal, previous = paths(s, cursor, core, obstacles)) {
+      const walk = route(previous, cursor, goal, false);
+      if (!walk) return false;
+      for (const pos of [cursor, ...walk]) {
+        s.tiles[pos].type = 'path';
+        obstacles.delete(pos);
+      }
+      cursor = goal;
+      return true;
+    }
+    for (const [area, x, y, type, biome] of points) {
+      const anchor = at(x + 1, y);
+      const previous = paths(s, cursor, core, obstacles);
+      const pos = s.tiles.flatMap((tile, pos) => previous[pos] >= 0 && pos !== cursor && tile.type !== 'path' &&
+        distance(pos, anchor) <= 10 ? [pos] : [])
+        .sort((a, b) => distance(a, anchor) - distance(b, anchor))[0];
+      if (pos === undefined || !trail(previous[pos], previous)) continue;
+      Object.assign(s.tiles[pos], { type, biome });
+      obstacles.delete(pos);
+      core.add(pos);
+      s.frontierSites[area.id] = pos;
+    }
+    const basin = at(35 + offset, 36 - Math.round(offset / 2));
+    const previous = paths(s, cursor, core, obstacles);
+    const ponds = s.tiles.flatMap((tile, pos) => tile.type === 'pond' && !core.has(pos) && distance(pos, basin) <= 12
+      ? [pos] : []).sort((a, b) => distance(a, basin) - distance(b, basin));
+    for (const pond of ponds) {
+      const bank = neighbors(pond).find(pos => previous[pos] >= 0);
+      if (bank === undefined || !trail(bank, previous)) continue;
+      s.tiles[pond].type = 'fishing';
+      s.frontierSites.willow = pond;
+      break;
+    }
+  }
   const landmarkPosition = site => site.pos ?? at(site.x, site.y);
   const mapSites = s => [...landmarks, ...valleyAreas.flatMap(area => {
     const pos = s?.valleyAreas?.[area.id];
+    return pos === undefined ? [] : [{ ...area, pos }];
+  }), ...frontierAreas.flatMap(area => {
+    const pos = s?.frontierSites?.[area.id];
     return pos === undefined ? [] : [{ ...area, pos }];
   })];
   function expandSave(s) {
@@ -336,9 +462,12 @@
       c.appearance ??= settlerAppearance(s.seed, c.id);
       for (const job of Object.keys(workTypes)) c.skills[job] ??= { level: 1, xp: 0 };
     }
-    if (s.tiles.length === oldW * oldH) {
-      s.tiles = expandTerrain(s.seed, s.tiles);
-      const convert = pos => original(pos % oldW, Math.floor(pos / oldW));
+    const legacy = s.tiles.length === oldW * oldH;
+    if (legacy || s.tiles.length === coreW * coreH) {
+      const core = legacy ? expandTerrain(s.seed, s.tiles) : s.tiles;
+      s.tiles = growValley(s.seed, core);
+      const width = legacy ? oldW : coreW;
+      const convert = pos => legacy ? original(pos % width, Math.floor(pos / width)) : at(pos % width, Math.floor(pos / width));
       for (const c of s.colonists) {
         const from = c.from ?? c.pos;
         c.pos = convert(c.pos);
@@ -350,13 +479,28 @@
       }
       for (const site of s.trails?.locations ?? []) site.pos = convert(site.pos);
       for (const pile of s.piles) pile.pos = convert(pile.pos);
+      for (const animal of s.animals ?? []) {
+        for (const key of ['pos', 'from', 'origin', 'pen', 'waterSource']) {
+          if (animal[key] !== undefined) animal[key] = convert(animal[key]);
+        }
+      }
+      if (s.valleyAreas && !legacy) {
+        for (const id of Object.keys(s.valleyAreas)) s.valleyAreas[id] = convert(s.valleyAreas[id]);
+      }
       const trip = s.trails?.active;
       if (trip?.path) trip.path = trip.path.map(convert);
-      connectEasternTrail(s);
-      delete s.valleyAreas;
+      if (legacy) {
+        connectEasternTrail(s);
+        delete s.valleyAreas;
+      }
+      delete s.frontierSites;
     }
+    connectFrontier(s);
     for (const key of Object.keys(materials)) s.stock[key] ??= 0;
-    if (!s.animals) addValleyLife(s);
+    if (!s.animals) {
+      addValleyLife(s);
+      delete s.frontierWildlife;
+    }
     if (!s.animals.some(animal => animal.kind === 'boar')) {
       const occupied = new Set([...s.animals.map(animal => animal.pos), ...s.colonists.map(c => c.pos),
         ...(s.trails?.locations ?? []).map(site => site.pos)]);
@@ -369,6 +513,7 @@
         kind: 'boar', pos, from: pos, origin: pos });
     }
     if (!s.valleyAreas) addValleyAreas(s);
+    if (!s.frontierWildlife) addFrontierWildlife(s);
   }
   function create(seed, meta = emptyMeta(), options = {}) {
     const wantedMode = Object.hasOwn(modes, options.mode) ? options.mode : 'valley';
@@ -394,7 +539,7 @@
         s.tiles.push(tile);
       }
     }
-    s.tiles = expandTerrain(s.seed, s.tiles);
+    s.tiles = growValley(s.seed, expandTerrain(s.seed, s.tiles), true);
     for (let x = 18; x < 23; x++) s.tiles[at(x, 12)].type = 'path';
     for (let y = 8; y <= 11; y++) for (let x = 17; x <= 22; x++) {
       if (s.tiles[at(x, y)].type === 'grass') s.tiles[at(x, y)].biome = 'meadow';
@@ -455,12 +600,14 @@
     effects.delete(s);
     return pending;
   }
-  function neighbors(pos) {
+  const adjacentCells = Array.from({ length: W * H }, (_, pos) => {
     const x = pos % W, y = Math.floor(pos / W);
     return [x > 0 ? pos - 1 : -1, x < W - 1 ? pos + 1 : -1, y > 0 ? pos - W : -1, y < H - 1 ? pos + W : -1].filter(i => i >= 0);
-  }
-  function passable(tile) { return furniture.includes(tile.type) || ['grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump', 'fire',
-    'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill'].includes(tile.type); }
+  });
+  const neighbors = pos => adjacentCells[pos];
+  const walkable = new Set([...furniture, 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump', 'fire',
+    'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
+  const passable = tile => walkable.has(tile.type);
   function paths(s, start, blocked = -1, clearing) {
     const previous = Array(W * H).fill(-1);
     const blockedCells = blocked instanceof Set ? blocked : null;
@@ -579,9 +726,57 @@
       s.animals.push({ id: s.animals.length, kind, pos, from: pos, origin: pos });
     }
   }
+  function addFrontierWildlife(s) {
+    s.frontierWildlife = true;
+    const reachable = paths(s, home);
+    const occupied = new Set([...s.animals.map(animal => animal.pos), ...Object.values(s.frontierSites)]);
+    let id = Math.max(-1, ...s.animals.map(animal => animal.id)) + 1;
+    for (const [site, kinds] of [['highpass', ['goat', 'goat']], ['pinefen', ['deer', 'deer', 'deer', 'boar']],
+      ['willow', ['rabbit', 'rabbit', 'deer']]]) {
+      const anchor = s.frontierSites[site];
+      if (anchor === undefined) continue;
+      for (const kind of kinds) {
+        const pos = s.tiles.flatMap((tile, pos) => reachable[pos] >= 0 && distance(anchor, pos) <= 8 &&
+          bareGround(tile) && !tile.order && !tile.floor && !occupied.has(pos) ? [pos] : [])
+          .sort((a, b) => distance(a, anchor) - distance(b, anchor))[0];
+        if (pos === undefined) continue;
+        occupied.add(pos);
+        s.animals.push({ id: id++, kind, pos, from: pos, origin: pos });
+      }
+    }
+  }
   const activeAnimals = s => (s.animals ?? []).filter(animal => animal.returnAt === undefined);
+  function accessibleDeposits(s) {
+    const reachable = paths(s, home);
+    const result = { copperVein: [], ironVein: [], boulder: [] };
+    for (const [pos, tile] of s.tiles.entries()) {
+      if (Object.hasOwn(result, tile.type) && neighbors(pos).some(near => reachable[near] >= 0)) result[tile.type].push(pos);
+    }
+    for (const spots of Object.values(result)) spots.sort((a, b) => distance(a, home) - distance(b, home));
+    return result;
+  }
   const animalName = animal => animal.pen === undefined ? species[animal.kind].name : 'Домашняя коза';
   const animalHP = animal => animal.hp ?? species[animal.kind].hp;
+  const animalBehavior = {
+    resting: 'Отдыхает в укрытии', drinking: 'Ищет воду', grazing: 'Пасётся', browsing: 'Ищет корм у камней',
+    rooting: 'Роет землю в поисках корма', fleeing: 'Испугалось и убегает', guarding: 'Готовится отбиваться'
+  };
+  const wildlifeHabitat = {
+    rabbit: { range: 6, alert: 3, pace: 2, food: 'grazing' },
+    deer: { range: 11, alert: 4, pace: 3, food: 'grazing' },
+    goat: { range: 8, alert: 2, pace: 4, food: 'browsing' },
+    boar: { range: 8, alert: 0, pace: 4, food: 'rooting' }
+  };
+  function habitatScore(s, pos, state, kind) {
+    const tile = s.tiles[pos];
+    const edges = neighbors(pos).map(near => s.tiles[near].type);
+    const cover = Number(edges.includes('tree')) + Number(edges.includes('reeds'));
+    if (state === 'drinking') return edges.some(type => type === 'pond' || type === 'water' || type === 'fishing') ? 9 : 0;
+    if (state === 'resting' || kind === 'rabbit') return cover * 4;
+    if (state === 'browsing') return ['ridge', 'slate'].includes(tile.biome) || edges.includes('rock') ? 6 : 0;
+    if (state === 'rooting') return cover * 3 + (tile.biome === 'willow' ? 4 : 0);
+    return ['meadow', 'upland'].includes(tile.biome) ? 5 : 0;
+  }
   function penFor(s, animal) {
     const reachable = paths(s, home);
     return s.tiles.findIndex((tile, pos) => tile.type === 'pen' && tile.order !== 'dismantle' &&
@@ -614,13 +809,17 @@
     return true;
   }
   function moveAnimals(s) {
-    const occupied = new Set(activeAnimals(s).filter(animal => animal.pen === undefined).map(animal => animal.pos));
+    const wild = activeAnimals(s).filter(animal => animal.pen === undefined);
+    const occupied = new Set(wild.map(animal => animal.pos));
+    const crew = campCrew(s);
+    const peopleAt = new Set(crew.map(person => person.pos));
     for (const animal of s.animals ?? []) {
       animal.from = animal.pos;
       if (animal.pen !== undefined) {
         if (s.tiles[animal.pen].type !== 'pen') {
           delete animal.pen;
           animal.origin = animal.pos;
+          delete animal.behavior;
         } else if (s.tick >= animal.milkAt && s.stock.food < protectedFood(s)) {
           s.stock.food += milkAmount;
           animal.milkAt = s.tick + milkInterval;
@@ -631,23 +830,84 @@
         if (s.tick < animal.returnAt) continue;
         const reachable = paths(s, home);
         const spot = s.tiles.findIndex((tile, pos) => distance(pos, animal.origin) <= 4 && reachable[pos] >= 0 &&
-          bareGround(tile) && !tile.floor && !tile.order && !occupied.has(pos));
+          bareGround(tile) && !tile.floor && !tile.order && !occupied.has(pos) && !peopleAt.has(pos));
         if (spot < 0) continue;
         animal.pos = animal.from = spot;
         occupied.add(spot);
         delete animal.returnAt;
         delete animal.hp;
+        delete animal.behavior;
+        delete animal.waterSource;
+        delete animal.alarmUntil;
+        delete animal.alertAfter;
         continue;
       }
-      const interval = species[animal.kind].interval;
-      if ((s.tick + animal.id) % interval !== 0) continue;
-      const worker = s.colonists.find(c => !c.dead && c.task?.animal === animal.id);
-      if (worker && distance(worker.pos, animal.pos) === 1) continue;
-      const spots = [animal.pos, ...neighbors(animal.pos).filter(pos => distance(animal.origin, pos) <= 4 &&
-        bareGround(s.tiles[pos]) && !s.tiles[pos].floor && !s.tiles[pos].order && !occupied.has(pos))];
-      const choice = ((Math.imul(s.tick + animal.id * 17, 2654435761) ^ s.seed) >>> 0) % spots.length;
+      const { range, alert, pace, food } = wildlifeHabitat[animal.kind];
+      const worker = crew.find(c => c.task?.animal === animal.id);
+      if (worker && distance(worker.pos, animal.pos) <= 1) {
+        animal.behavior = animal.kind === 'boar' ? 'guarding' : food;
+        delete animal.waterSource;
+        continue;
+      }
+      const threat = crew.reduce((closest, person) => !closest || distance(person.pos, animal.pos) < distance(closest.pos, animal.pos) ?
+        person : closest, null);
+      const threatNear = threat && distance(threat.pos, animal.pos) <= alert;
+      const herd = animal.kind === 'deer' ? wild.filter(other => other !== animal && other.kind === 'deer' &&
+        distance(animal.pos, other.pos) <= 8) : [];
+      if (alert && s.tick >= (animal.alertAfter ?? 0) && (threatNear || herd.some(other =>
+        other.alarmUntil > s.tick && distance(other.pos, animal.pos) <= 3))) {
+        animal.alarmUntil = s.tick + (animal.kind === 'deer' ? 6 : 4);
+        animal.alertAfter = s.tick + 16;
+      }
+      const hour = (s.tick % DAY + 12) % DAY;
+      const nocturnal = animal.kind === 'boar';
+      const dark = hour >= 40 || hour < 12;
+      const behavior = s.tick < (animal.alarmUntil ?? 0) ? 'fleeing' :
+        hour >= 29 && hour < 37 ? 'drinking' : dark !== nocturnal ? 'resting' : food;
+      if (behavior !== animal.behavior) {
+        delete animal.waterSource;
+        if (behavior === 'drinking') {
+          const x = animal.pos % W, y = Math.floor(animal.pos / W);
+          let best = Infinity;
+          for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+            if (x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= H) continue;
+            const pos = at(x + dx, y + dy);
+            const steps = Math.abs(dx) + Math.abs(dy);
+            const type = s.tiles[pos].type;
+            if (steps < best && ['pond', 'water', 'fishing'].includes(type)) {
+              animal.waterSource = pos;
+              best = steps;
+            }
+          }
+        }
+      }
+      animal.behavior = behavior;
+      const fleeing = animal.behavior === 'fleeing';
+      const period = fleeing ? 2 : animal.behavior === 'resting' ? pace + 3 : pace;
+      if ((s.tick + animal.id) % period) continue;
+      const spots = [animal.pos, ...neighbors(animal.pos).filter(pos => {
+        const tile = s.tiles[pos];
+        return distance(animal.origin, pos) <= range + (fleeing ? 3 : 0) && !tile.floor && !tile.order && !tile.stockpile &&
+          (bareGround(tile) || tile.type === 'reeds' || tile.type === 'wildHerbs') && !occupied.has(pos) && !peopleAt.has(pos);
+      })];
+      const score = pos => {
+        const drift = valleySample(s.seed ^ animal.id, pos % W + s.tick * 3, Math.floor(pos / W));
+        const homePenalty = Math.max(0, distance(pos, animal.origin) - range + 2) * 4;
+        if (fleeing && threat) return distance(pos, threat.pos) * 9 + habitatScore(s, pos, 'resting', animal.kind) + drift;
+        const herdDistance = herd.length ? Math.min(...herd.map(other => distance(pos, other.pos))) : 0;
+        const water = animal.waterSource === undefined ? 0 : -distance(pos, animal.waterSource) * 4;
+        return habitatScore(s, pos, animal.behavior, animal.kind) + water +
+          (herdDistance ? -Math.abs(herdDistance - 2) * 2 : 0) +
+          drift * 5 - homePenalty + (pos === animal.pos && animal.behavior === 'resting' ? 2 : 0);
+      };
+      let choice = spots[0], best = score(choice);
+      for (let i = 1; i < spots.length; i++) {
+        const value = score(spots[i]);
+        if (value > best) { best = value; choice = spots[i]; }
+      }
       occupied.delete(animal.pos);
-      animal.pos = spots[choice];
+      if (choice % W !== animal.pos % W) animal.facing = choice % W > animal.pos % W ? 1 : -1;
+      animal.pos = choice;
       occupied.add(animal.pos);
     }
   }
@@ -1052,7 +1312,7 @@
     return true;
   }
   const cost = (tile, c) => Math.max(0, project(tile.order).cost - (material(tile.order) === 'wood' && has(c, 'frugal') ? 3 : 0));
-  const bareGround = tile => ['grass', 'stump', 'path'].includes(tile.type);
+  const bareGround = ({ type }) => type === 'grass' || type === 'stump' || type === 'path';
   const wallProject = type => walls.includes(type);
   const removable = tile => Object.hasOwn(builds, tile.type) || tile.type === 'damagedHut' || (bareGround(tile) && tile.floor);
   const blueprint = tile => {
@@ -2001,7 +2261,8 @@
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, roomPlan, queueRoom, nearbyRoom, roomTemplates, roomCost,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
-    tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits, haulLabels, prioritizePile, animalHP };
+    tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
+    accessibleDeposits, distance };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;
 })(globalThis);

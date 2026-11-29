@@ -709,10 +709,11 @@
   function paintWildlife() {
     title('Живность и рудники');
     section('Залежи');
+    const deposits = C.accessibleDeposits(state);
     for (const [type, label] of [['copperVein', 'Медные жилы'], ['ironVein', 'Железные жилы'], ['boulder', 'Каменные залежи']]) {
-      const spots = state.tiles.flatMap((tile, pos) => tile.type === type ? [pos] : []);
+      const spots = deposits[type];
       const next = spots.find(pos => !state.tiles[pos].order) ?? spots[0];
-      put(action(label, 'На карте · ' + spots.length, () => {
+      put(action(label, 'Доступно · ' + spots.length, () => {
         target = next;
         recenter(next, true);
         open('tile');
@@ -721,15 +722,17 @@
     section('Животные');
     for (const animal of C.activeAnimals(state)) {
       const detail = animal.pen !== undefined ? 'В загоне' : animal.order ? 'Есть задание' :
-        C.species[animal.kind].food + ' пищи с охоты' + (animal.kind === 'boar' ? ' · может отбиться' : '');
-      put(action(C.animalName(animal), detail, () => inspectAnimal(animal)));
+        C.animalBehavior[animal.behavior] ?? C.species[animal.kind].food + ' пищи с охоты' +
+        (animal.kind === 'boar' ? ' · может отбиться' : '');
+      put(action(C.animalName(animal), detail + ' · ' + C.distance(animal.pos, C.home) + ' кл. от лагеря', () => inspectAnimal(animal)));
     }
   }
   function paintAnimal() {
     const animal = state.animals.find(entry => entry.id === selectedAnimal);
     if (!animal) { title('Животное недоступно'); return; }
-    const health = el('p'), status = el('p'), controls = el('div', undefined, 'animal-controls');
-    put(health, status, controls);
+    const health = el('p'), behavior = el('p', undefined, 'animal-behavior'), status = el('p');
+    const controls = el('div', undefined, 'animal-controls');
+    put(health, behavior, status, controls);
     let phase = null, hunt, tame;
     function mark(order) {
       if (C.orderAnimal(state, animal.id, order)) { save(); close(); message('Задание добавлено в очередь'); }
@@ -761,6 +764,7 @@
       }
       setText(health, animal.kind === 'boar' && phase !== 'gone' ?
         'Здоровье ' + C.animalHP(animal) + ' из ' + C.species.boar.hp + '. Раненый кабан отвечает на удары.' : '');
+      setText(behavior, phase === 'gone' || phase === 'pen' ? '' : C.animalBehavior[animal.behavior] ?? '');
       if (phase === 'wild') {
         setText(status, '');
         const restriction = C.animalRestriction(state, animal, 'hunt');
