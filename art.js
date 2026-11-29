@@ -1074,10 +1074,10 @@
   }
   function siteLabels(canvas, view, state) {
     if (view.scale > view.min * 1.2) return [];
-    setMap(Colony.forMap(state.mapVersion));
+    const map = Colony.forMap(state?.mapVersion), { W } = map;
     const labels = [];
-    for (const site of Colony.mapSites(state)) {
-      const pos = Colony.landmarkPosition(site);
+    for (const site of map.mapSites(state)) {
+      const pos = map.landmarkPosition(site);
       const x = view.x + (pos % W * T + 12) * view.scale;
       const y = view.y + (Math.floor(pos / W) * T + 12) * view.scale;
       if (x < 0 || x > canvas.width || y < 0 || y > canvas.height) continue;
