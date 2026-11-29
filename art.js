@@ -129,7 +129,7 @@
   function sprite(g, x, y, index, tile, tick, snow, ink) {
     const type = tile.type;
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
-      drawProp(g, x, y, type, tick, tile.ready);
+      drawProp(g, x, y, type, tick, tile.ready, tile.rotation);
       return;
     }
     g.save();
@@ -342,11 +342,12 @@
   const pillowShape = roundedPath(-5, -8, 10, 4.5, 1.5);
   const quiltShape = roundedPath(-5, -3, 10, 9, 1.5);
   const medicalCross = new Path2D('M-1-1H1V1H3V3H1V5H-1V3H-3V1H-1Z');
-  function drawProp(g, x, y, type, tick, ready) {
+  function drawProp(g, x, y, type, tick, ready, rotation) {
     const art = propPaths[type], bed = type === 'bed' || type === 'hospitalBed';
     if ((!art && !bed) || type === 'fishing' && tick < ready) return;
     g.save();
     g.translate(x + 12, y + 14);
+    if (rotation) g.rotate(rotation * Math.PI / 2);
     if (bed) {
       const medical = type === 'hospitalBed';
       inkShape(g, bedShape, '#aa805d');
@@ -395,14 +396,14 @@
     g.fill(wallShapes[mask].rim);
     g.restore();
   }
-  function drawWallFace(g, type, x, y, mask, snow) {
+  function drawWallFace(g, type, x, y, mask, snow, rotation) {
     const [face, light, dark] = wallFinish[type];
     g.save();
     g.translate(x + T / 2, y + T / 2);
     g.fillStyle = face;
     g.fill(wallShapes[mask].face);
     if (type === 'door') {
-      if (doorVertical(mask)) g.rotate(Math.PI / 2);
+      g.rotate((rotation ?? Number(doorVertical(mask))) * Math.PI / 2);
       inkShape(g, doorPanel, '#c19465');
       inkShape(g, doorBoards, null, dark);
       inkOval(g, '#ead39a', 5.3, .3, 1.05, .95, true);
@@ -466,15 +467,15 @@
   }
   let groundKey = '';
   const artTiles = {};
-  function projectArt(g, x, y, type) {
+  function projectArt(g, x, y, type, rotation) {
     const tile = artTiles[type] ?? (artTiles[type] = { type, variant: 0, ready: 0 });
     if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
     else {
-      sprite(g, x, y, 0, tile, 0);
+      sprite(g, x, y, 0, rotation === undefined ? tile : { ...tile, rotation }, 0);
       if (wallType(type)) {
         const mask = type === 'door' ? 0 : wallLeft | wallRight;
         drawWallRim(g, x, y, mask);
-        drawWallFace(g, type, x, y, mask, false);
+        drawWallFace(g, type, x, y, mask, false, rotation);
       }
     }
   }
@@ -490,7 +491,7 @@
     projectArt(g, 0, 0, type);
     return canvas;
   }
-  function planMark(g, x, y, type, color, connected = () => false) {
+  function planMark(g, x, y, type, color, connected = () => false, rotation) {
     g.strokeStyle = color;
     g.fillStyle = color;
     const outline = (dx, dy, w, h) => g.strokeRect(x + dx + .5, y + dy + .5, w, h);
@@ -500,11 +501,17 @@
       g.translate(x + T / 2, y + T / 2);
       g.fill(wallShapes[mask].plan);
       if (type === 'door') {
-        if (doorVertical(mask)) g.rotate(Math.PI / 2);
+        g.rotate((rotation ?? Number(doorVertical(mask))) * Math.PI / 2);
         g.fillStyle = '#2c463c';
         g.fillRect(-1, -3, 2, 6);
       }
       g.restore();
+    } else if (rotation !== undefined && Colony.rotatableBuilds.includes(type)) {
+      g.save();
+      g.globalAlpha = .82;
+      projectArt(g, x, y, type, rotation);
+      g.restore();
+      outline(1, 1, 21, 21);
     } else if (type === 'bed') {
       outline(6, 3, 11, 17); outline(8, 5, 7, 4);
     } else if (Colony.floors.includes(type)) {
@@ -542,6 +549,9 @@
     const tile = tiles[wallNeighbor(pos, offset)];
     return wallType((planned ? Colony.blueprint(tile) : null) ?? tile?.type);
   }
+  function doorRotation(tiles, pos, planned) {
+    return Number(doorVertical(wallMask(offset => neighboringWalls(tiles, pos, offset, planned))));
+  }
   let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
   function invalidateTerrain() { landscapeState = null; }
   function landscape(s, ink, canvas, view) {
@@ -569,6 +579,7 @@
       visible.push(index);
       key += tile.type + (tile.biome ?? '') + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
         (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
+        (tile.rotation ?? '-') + (tile.orderRotation ?? '-') +
         (s.tick >= tile.ready ? '+' : '') + (s.tick < tile.bareUntil ? '-' : '') + '|';
     }
     // A wall outside the visible band can still enclose a room inside it.
@@ -637,13 +648,13 @@
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
         const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
-        wallsOnScreen.push({ type: tile.type, x, y, mask, snow: snow && !indoors[index] });
+        wallsOnScreen.push({ type: tile.type, x, y, mask, snow: snow && !indoors[index], rotation: tile.rotation });
       }
       if (tile.order) ordersOnScreen.push(index);
     }
     // Lay down the complete rim before any wall faces so no rim covers a joint.
     for (const { x, y, mask } of wallsOnScreen) drawWallRim(ctx, x, y, mask);
-    for (const wall of wallsOnScreen) drawWallFace(ctx, wall.type, wall.x, wall.y, wall.mask, wall.snow);
+    for (const wall of wallsOnScreen) drawWallFace(ctx, wall.type, wall.x, wall.y, wall.mask, wall.snow, wall.rotation);
     for (const index of ordersOnScreen) {
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
@@ -651,7 +662,7 @@
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
         rect(ctx, '#1e382ccf', x + 1, y + 1, T - 2, T - 2);
-        planMark(ctx, x, y, blueprint, color, offset => neighboringWalls(s.tiles, index, offset, true));
+        planMark(ctx, x, y, blueprint, color, offset => neighboringWalls(s.tiles, index, offset, true), tile.orderRotation);
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
       } else if (tile.order) {
         ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
@@ -1189,7 +1200,7 @@
     g.restore();
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel') {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox } = {}) {
     const ink = graphics === 'ink';
     landscape(s, ink, canvas, view);
     const g = canvas.getContext('2d');
@@ -1248,7 +1259,7 @@
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
         planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
-          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true));
+          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true), rotation);
       }
     }
     trailMarks(g, s);
@@ -1325,11 +1336,11 @@
       const lean = thrust * 5 - drawBack * 3;
       const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + Math.cos(angle) * lean);
       const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + Math.sin(angle) * lean);
-      if (c.id === selected) {
-        g.strokeStyle = '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
+      if (c.id === selected || group?.has(c.id) || c.drafted) {
+        g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
       drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink);
-      if (hit || windup || hunting || c.defense || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust);
+      if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust);
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2);
       if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
@@ -1352,6 +1363,13 @@
       g.font = 'bold 10px system-ui';
       g.textAlign = 'center';
       g.fillText(label.name, label.x + label.width / 2, label.y + 13, label.width - 7);
+    }
+    if (selectionBox) {
+      const { left, top, right, bottom } = selectionBox;
+      rect(g, '#f7c48126', left, top, right - left, bottom - top);
+      g.strokeStyle = '#f7c481';
+      g.lineWidth = 1;
+      g.strokeRect(left, top, right - left, bottom - top);
     }
     if (s.weather === 'rain' || s.weather === 'cold') {
       const rain = s.weather === 'rain';
@@ -1400,5 +1418,5 @@
   function icon(element, id) {
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
-  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, T, WIDTH, HEIGHT, MARGIN };
+  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, T, WIDTH, HEIGHT, MARGIN };
 })();

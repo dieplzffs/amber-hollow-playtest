@@ -138,6 +138,7 @@
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
   const furniture = ['door', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
+  const rotatableBuilds = ['door', 'bed', 'table', 'shelf', 'hospitalBed', 'kitchen', 'stonecutter', 'smelter', 'pen'];
   const modular = [...walls, ...floors, ...furniture];
   const crops = ['plot', 'field'];
   const repairs = {
@@ -1372,6 +1373,7 @@
     const path = findPath(s, person.pos, site.pos);
     if (!path) return false;
     person.patrol = site.pos;
+    delete person.drafted;
     person.task = { job: 'patrol', pos: site.pos, path };
     return true;
   }
@@ -1379,6 +1381,25 @@
     const person = campCrew(s).find(c => c.id === id && c.patrol !== undefined);
     if (!person) return false;
     endPatrol(s, person);
+    return true;
+  }
+  function setDraft(s, id, enabled) {
+    const person = campCrew(s).find(c => c.id === id);
+    if (!person || s.result || journeyOf(s, person) || !!person.drafted === enabled) return false;
+    if (enabled) person.drafted = true;
+    else delete person.drafted;
+    delete person.patrol;
+    person.task = null;
+    return true;
+  }
+  function orderMove(s, id, pos, append = false) {
+    const person = campCrew(s).find(c => c.id === id && c.drafted);
+    const tile = s.tiles[pos];
+    if (!person || s.result || !Number.isInteger(pos) || !tile || !passable(tile)) return false;
+    const prior = append && person.task?.job === 'move' ? person.task : null;
+    const path = findPath(s, prior?.pos ?? person.pos, pos);
+    if (!path) return false;
+    person.task = { job: 'move', pos, path: prior ? [...prior.path, ...path] : path };
     return true;
   }
   function endPatrol(s, c) {
@@ -1466,6 +1487,7 @@
     else if (s.trails.active) reason = 'Кто-то уже в пути.';
     else if (s.trails.completed.some(entry => entry.site === id)) reason = 'Место уже осмотрено.';
     else if (living(s).length < 2) reason = 'Кто-то должен остаться у костра.';
+    else if (person.drafted) reason = 'Снимите боевой режим перед походом.';
     else if (person.hp < 55 || person.sick || person.hunger >= 48) reason = 'Поселенцу нужно восстановиться.';
     else if (!walk) reason = 'Путь к тропе перекрыт.';
     else if (s.stock.food < food) reason = 'Мало пищи на дорогу.';
@@ -1851,6 +1873,7 @@
   };
   function clearOrder(tile) {
     delete tile.order; delete tile.orderFloor; delete tile.afterCut;
+    delete tile.orderRotation;
     delete tile.urgent; delete tile.delivered; delete tile.buildWork;
   }
   function prioritizeOrder(s, pos) {
@@ -1894,7 +1917,7 @@
     return Object.hasOwn(builds, type) && (['grass', 'stump'].includes(tile.type) ||
       (['smelter', 'pen'].includes(type) && tile.type === 'path'));
   }
-  function setOrder(s, pos, type) {
+  function setOrder(s, pos, type, rotation) {
     if (s.result || !Number.isInteger(pos) || !s.tiles[pos]) return false;
     const tile = s.tiles[pos];
     if (type === null) {
@@ -1906,17 +1929,18 @@
       clearOrder(tile);
       return true;
     }
-    if (tile.order) return type === 'door' && queuePlacement(s, [pos], type) > 0;
+    if (tile.order) return type === 'door' && queuePlacement(s, [pos], type, rotation) > 0;
     if (type === 'wood' && tile.type === 'tree') { tile.order = 'wood'; return true; }
     if (Object.hasOwn(gathering, type)) {
       if (tile.type !== gathering[type].tile || s.tick < tile.ready || !route(paths(s, campPosition(s)), campPosition(s), pos, true)) return false;
       tile.order = type;
       return true;
     }
-    return queuePlacement(s, [pos], type) > 0;
+    return queuePlacement(s, [pos], type, rotation) > 0;
   }
-  function queuePlacement(s, cells, type) {
+  function queuePlacement(s, cells, type, rotation) {
     if (s.result) return 0;
+    const turn = rotatableBuilds.includes(type) && Number.isInteger(rotation) ? (rotation % 4 + 4) % 4 : undefined;
     let count = 0;
     for (const pos of placementCells(s, cells, type)) {
       const tile = s.tiles[pos];
@@ -1951,12 +1975,15 @@
         if (tile.order) {
           if (tile.afterCut) {
             tile.afterCut = type;
+            if (turn === undefined) delete tile.orderRotation;
+            else tile.orderRotation = turn;
             count++;
             continue;
           }
           setOrder(s, pos, null);
         }
         markProject(tile, type);
+        if (turn !== undefined) tile.orderRotation = turn;
         count++;
       }
     }
@@ -2460,7 +2487,7 @@
         return;
       }
     }
-    const task = c.task || (c.task = chooseTask(s, c));
+    const task = c.task || (!c.drafted && (c.task = chooseTask(s, c)));
     if (!task) { c.energy = clamp(c.energy + 1.8); return; }
     const { job } = task;
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
@@ -2513,7 +2540,7 @@
       }
       c.task = null; return;
     }
-    if (job === 'clearSite' || job === 'retreat') { c.task = null; return; }
+    if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
     if (job === 'rest') {
@@ -2689,7 +2716,7 @@
         if (floors.includes(type)) { delete tile.floor; delete tile.floorCost; delete tile.floorKind; }
         else {
           changeTile(s, pos, tile.foundation ?? 'grass');
-          delete tile.foundation; delete tile.builtCost; delete tile.smelt; delete tile.cutNow;
+          delete tile.foundation; delete tile.builtCost; delete tile.smelt; delete tile.cutNow; delete tile.rotation;
         }
       } else {
         if (!restoring) {
@@ -2698,6 +2725,8 @@
             s.stock[material(tile.type)] += Math.floor((tile.builtCost ?? builds[tile.type].cost) / 2);
           }
           tile.builtCost = tile.delivered;
+          if (tile.orderRotation === undefined) delete tile.rotation;
+          else tile.rotation = tile.orderRotation;
         }
         if (tile.orderFloor && !tile.floor) { tile.floor = true; tile.floorCost = 0; }
         changeTile(s, pos, restoring?.to ?? order);
@@ -2924,10 +2953,10 @@
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, campSuggestion, rations, setRations,
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
-    walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
+    walls, floors, furniture, rotatableBuilds, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
-    assignPatrol, recallPatrol, stackAt, stackLimit };
+    assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;
 })(globalThis);

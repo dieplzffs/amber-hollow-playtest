@@ -30,6 +30,8 @@
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const view = { x: 0, y: 0, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
+  const selectedGroup = new Set();
+  const isSelected = id => selected === id || selectedGroup.has(id);
   let elapsed = 0, savedAt = state.tick, peopleKey = '', tipTimer;
   let scenario, profession, mode, seedCode, kit, report = null;
   let lastLog = state.log[0], unread = 0, noticeTimer;
@@ -46,7 +48,7 @@
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
-    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре',
+    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
   const taskLabel = task => task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
@@ -220,7 +222,7 @@
     game.classList.toggle('perk-ready', count > 0);
     if ($('perk-count').textContent !== String(count)) $('perk-count').textContent = count;
     updateJournal();
-    const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), c.id === selected])]);
+    const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), isSelected(c.id)])]);
     if (peopleKey === signature) return;
     if ($('people').dataset.graphics !== settings.graphics || $('people').childElementCount !== state.colonists.length ||
         state.colonists.some((c, i) => $('people').children[i].dataset.person !== String(c.id))) {
@@ -239,7 +241,7 @@
       button.title = label;
       button.setAttribute('aria-label', label + ' · Здоровье ' + Math.floor(c.hp) + '%');
       button.classList.toggle('dead', c.dead);
-      button.setAttribute('aria-pressed', c.id === selected);
+      button.setAttribute('aria-pressed', isSelected(c.id));
       button.lastElementChild.classList.toggle('warning', c.hp < 55 || c.sick > 0);
       button.lastElementChild.firstElementChild.style.width = c.hp + '%';
     });
@@ -247,11 +249,21 @@
   }
   function focusPerson(id, center) {
     const c = state.colonists.find(p => p.id === id);
+    selectedGroup.clear();
     selected = id;
     target = null;
     view.follow = null;
     if (center && !c.dead && !C.away(state, c)) recenter(c.pos);
     hud(); open('person');
+  }
+  function selectSettlers(people, extend = false) {
+    const next = new Set(extend ? selectedSettlers().map(person => person.id) : []);
+    for (const person of people) next.add(person.id);
+    selectedGroup.clear();
+    for (const id of next) selectedGroup.add(id);
+    selected = next.values().next().value ?? null;
+    target = view.follow = null;
+    close(); hud();
   }
   function clampView() {
     const margin = A.MARGIN * view.scale;
@@ -322,6 +334,12 @@
         shape.onclick = () => { perimeter = !perimeter; placementHint(); };
         tip.append(shape);
       }
+      if (C.rotatableBuilds.includes(placing)) {
+        const rotate = el('button', 'Повернуть', 'shape');
+        rotate.title = 'Q / E';
+        rotate.onclick = () => rotatePlacement(1);
+        tip.append(rotate);
+      }
       const button = el('button', repeatPlacement() ? 'Готово' : 'Отмена');
       button.onclick = stopPlacement;
       tip.append(button);
@@ -335,18 +353,23 @@
     clampView();
   }
   const pointers = new Map();
-  let moved = false, origin, mark = null, draft = [], validDraft = [];
+  let selecting = false, selectionBox = null;
+  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, copying = false, moveTargeting = false;
   const wallPlacement = () => C.walls.includes(placing);
   const batchPlacement = () => wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
-  const repeatPlacement = () => batchPlacement() || C.furniture.includes(placing);
+  const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
   function resetPlacementDrag() {
     mark = null;
     if (pointers.size) moved = true;
     updateDraft();
   }
   function stopPlacement() {
+    selecting = false; selectionBox = null;
     placing = null;
+    placementRotation = undefined;
+    copying = false;
+    moveTargeting = false;
     target = null;
     resetPlacementDrag();
     message('');
@@ -392,14 +415,17 @@
   // The camera consumes touch gestures on the canvas. Suppress the browser's compatibility tap.
   canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
+    const middle = e.button === 1 && e.pointerType === 'mouse';
+    if (e.button !== 0 && !middle) return;
+    if (middle) e.preventDefault();
     view.follow = null;
     const p = point(e);
     if (!pointers.size) {
       moved = false; origin = p;
-      mark = placing ? mapCell(p) : null;
+      selecting = e.pointerType === 'mouse' && !middle && !placing && !moveTargeting;
+      mark = placing && !middle ? mapCell(p) : null;
       updateDraft(mark, mark);
-    } else { moved = true; mark = null; updateDraft(); }
+    } else { moved = true; selecting = false; selectionBox = null; mark = null; updateDraft(); }
     pointers.set(e.pointerId, p);
     canvas.setPointerCapture(e.pointerId);
   });
@@ -418,6 +444,12 @@
     } else if (mark !== null) {
       if (batchPlacement()) updateDraft(mark, mapCell(p));
       else updateDraft(mapCell(p), mapCell(p));
+    } else if (selecting) {
+      if (moved || gap(origin, p) > 6) {
+        moved = true;
+        selectionBox = { left: Math.min(origin.x, p.x), top: Math.min(origin.y, p.y),
+          right: Math.max(origin.x, p.x), bottom: Math.max(origin.y, p.y) };
+      }
     } else {
       const started = !moved;
       if (gap(p, origin) > 6) moved = true;
@@ -435,16 +467,33 @@
     const cell = mapCell(p);
     const start = mark;
     mark = null; updateDraft();
+    const box = selectionBox;
+    const addToSelection = selecting && e.shiftKey;
+    selecting = false; selectionBox = null;
+    if (box && !state.result) {
+      const people = C.campCrew(state).filter(person => {
+        const x = (person.pos % C.W + .5) * A.T * view.scale + view.x;
+        const y = (Math.floor(person.pos / C.W) + .5) * A.T * view.scale + view.y;
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      });
+      selectSettlers(people, addToSelection);
+      return;
+    }
     if (moved) return;
+    if (e.button === 1) { rotatePlacement(1); return; }
+    if (addToSelection && !state.result) {
+      const person = C.campCrew(state).find(person => person.pos === cell);
+      if (person) { selectSettlers([person], true); return; }
+    }
     if (start !== null && batchPlacement()) {
-      const count = C.queuePlacement(state, placementDraft(start, cell), placing);
+      const count = C.queuePlacement(state, placementDraft(start, cell), placing, placementRotation);
       if (count) save();
       const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята' })[placing];
       message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
         (placing === 'cancel' ? 'На участке нет заданий' : 'Нет подходящих клеток'), true);
       return;
     }
-    if (!placing && !state.result) {
+    if (!placing && !moveTargeting && !state.result) {
       const place = A.siteLabels(canvas, view, state).find(label => p.x >= label.x && p.x <= label.x + label.width &&
         p.y >= label.y - 4 && p.y <= label.y + label.height + 4);
       if (place) { recenter(place.pos, true); actOnTile(place.pos); return; }
@@ -460,9 +509,10 @@
     else if (placing) message('Выберите клетку внутри долины', true);
   });
   for (const event of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(event, e => {
-    if (pointers.delete(e.pointerId)) { mark = null; updateDraft(); }
+    if (pointers.delete(e.pointerId)) { selecting = false; selectionBox = null; mark = null; updateDraft(); }
   });
   canvas.addEventListener('pointerleave', () => { if (!pointers.size) updateDraft(); });
+  canvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     view.follow = null;
@@ -470,14 +520,14 @@
     zoom(p.x, p.y, Math.exp(-e.deltaY * .002));
   }, { passive: false });
   function queueBuild(pos, type) {
-    if (!C.setOrder(state, pos, type)) {
+    if (!C.setOrder(state, pos, type, placing === type ? placementRotation : undefined)) {
       if (sheet.open) close();
       message('Нужна свободная доступная клетка', !!placing);
       return;
     }
     target = pos;
     const repeat = placing === type && repeatPlacement();
-    if (!repeat) placing = null;
+    if (!repeat) { placing = null; placementRotation = undefined; copying = false; }
     view.follow = null;
     close();
     if (repeat) placementHint(type === 'sleepSpot' ? 'Спальное место отмечено' : 'Добавлено в очередь');
@@ -488,6 +538,8 @@
   }
   function actOnTile(pos) {
     if (state.result) return;
+    if (moveTargeting) { moveSelected(pos); return; }
+    if (selectedGroup.size) { selectedGroup.clear(); selected = null; hud(); }
     target = pos;
     if (placing) {
       queueBuild(pos, placing);
@@ -513,14 +565,24 @@
     removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
   function placementHint(status) {
     const help = batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
-    message(toolName(placing) + ' · ' + (status ?? help), true);
+    const turn = placementRotation === undefined ? '' : ' · ' + placementRotation * 90 + '°';
+    message(toolName(placing) + turn + ' · ' + (status ?? (copying ? 'копия · ' + help : help)), true);
+  }
+  function rotatePlacement(step) {
+    if (!C.rotatableBuilds.includes(placing)) return;
+    const current = placementRotation ?? (placing === 'door' && draft.length ? A.doorRotation(state.tiles, draft[0], true) : 0);
+    placementRotation = (current + step + 4) % 4;
+    placementHint();
   }
   function setCatalog(visible) {
     palette.hidden = !visible;
     game.classList.toggle('catalog-open', visible);
   }
-  function selectTool(id, contour = false) {
+  function selectTool(id, contour = false, copy) {
     placing = id; perimeter = contour; target = null;
+    moveTargeting = false;
+    placementRotation = copy?.rotation;
+    copying = !!copy;
     buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(id));
     resetPlacementDrag();
     setCatalog(false);
@@ -537,11 +599,26 @@
   let buildCategory = 0;
   const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
     stockpile: 'stockpile', removeStockpile: 'close' };
-  const toolShortcuts = { cancel: 'C', dismantle: 'X' };
+  const toolShortcuts = { cancel: 'C', dismantle: 'X', mineArea: 'G', clearArea: 'Y' };
+  function buildCopySpec(pos) {
+    const tile = state.tiles[pos];
+    if (!tile) return null;
+    const plan = C.blueprint(tile);
+    const planned = plan && Object.hasOwn(C.builds, plan);
+    const type = planned ? plan : Object.hasOwn(C.builds, tile.type) ? tile.type : tile.floor ? tile.floorKind ?? 'floor' : null;
+    if (!type || !toolGroups.some(([, ids]) => ids.includes(type)) || C.buildRestriction(state, type)) return null;
+    const turn = planned ? tile.orderRotation : tile.rotation;
+    return { type, rotation: turn ?? (type === 'door' ? A.doorRotation(state.tiles, pos, planned) : undefined) };
+  }
+  function buildCopy() {
+    const copy = !placing && (!sheet.open || panel === 'tile') && buildCopySpec(target);
+    if (copy) selectTool(copy.type, false, copy);
+    else showCatalog();
+  }
   function showCatalog() {
     if (state.result || saveConflict) return;
     if (!palette.hidden) { setCatalog(false); selectTab(); return; }
-    placing = null; target = null; resetPlacementDrag(); message('');
+    stopPlacement();
     close();
     selectTab('build');
     const tools = $('build-tools'), categories = $('build-categories');
@@ -805,21 +882,25 @@
     recenter(animal.pos);
     open('animal');
   }
-  function paintWildlife() {
-    title('Живность и рудники');
-    section('Залежи');
-    const deposits = C.accessibleDeposits(state);
-    for (const [type, label] of [['copperVein', 'Медные жилы'], ['ironVein', 'Железные жилы'], ['boulder', 'Каменные залежи']]) {
-      const spots = deposits[type];
-      const next = spots.find(pos => !state.tiles[pos].order) ?? spots[0];
-      put(action(label, 'Доступно · ' + spots.length, () => {
-        target = next;
-        recenter(next, true);
-        open('tile');
-      }, '', next === undefined));
+  function paintWildlife(domestic = false) {
+    title(domestic ? 'Домашние животные' : 'Живность и рудники');
+    if (!domestic) {
+      section('Залежи');
+      const deposits = C.accessibleDeposits(state);
+      for (const [type, label] of [['copperVein', 'Медные жилы'], ['ironVein', 'Железные жилы'], ['boulder', 'Каменные залежи']]) {
+        const spots = deposits[type];
+        const next = spots.find(pos => !state.tiles[pos].order) ?? spots[0];
+        put(action(label, 'Доступно · ' + spots.length, () => {
+          target = next;
+          recenter(next, true);
+          open('tile');
+        }, '', next === undefined));
+      }
+      section('Животные');
     }
-    section('Животные');
-    for (const animal of C.activeAnimals(state)) {
+    const animals = C.activeAnimals(state).filter(animal => !domestic || animal.pen !== undefined);
+    if (domestic && !animals.length) description('В лагере пока нет приручённых животных.');
+    for (const animal of animals) {
       const detail = animal.pen !== undefined ? 'В загоне' : animal.order ? 'Есть задание' :
         C.animalBehavior[animal.behavior] ?? C.species[animal.kind].food + ' пищи с охоты' +
         (animal.kind === 'boar' ? ' · может отбиться' : '');
@@ -1104,7 +1185,7 @@
     effects = [];
     journalFilter = 'all';
     view.follow = null;
-    peopleKey = ''; selected = null; selectedAnimal = null; target = null; placing = null; elapsed = 0;
+    peopleKey = ''; selected = null; selectedGroup.clear(); selectedAnimal = null; stopPlacement(); elapsed = 0;
     workPerson = null; patrolDen = null;
     lastLog = state.log[0]; readJournal();
     close(); updateDraft(); message(''); recenter(C.campPosition(state), true); hud(); save();
@@ -1271,9 +1352,12 @@
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
-      description('Пробел — пауза · 1, 2, 3 — скорость · WASD или стрелки — камера · Home — к костру.');
-      description('B — стройка · F1 — работы · C — отменить задание или выбрать отмену по области · X — разборка.');
-      description('Esc — выйти из инструмента или окна, снять выделение либо открыть меню. Правый клик на карте тоже выходит из инструмента.');
+      description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к костру.');
+      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — рубка.');
+      description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
+      description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
+      description('Правый клик задаёт путь, Shift + правый клик добавляет точку. Esc отменяет инструмент или закрывает окно.');
+      description('F1 — работы · F4 — домашние животные · F5 — живность и рудники · F7 — походы · F8 — карта · F9 — летопись.');
     } else if (panel === 'restart') {
       title('Перезапустить забег?');
       description('Начнётся новый забег на случайной карте. Стартовые условия, наследие и настройки сохранятся.');
@@ -1336,13 +1420,15 @@
       put(action('Живность и рудники', '', () => open('wildlife')));
     } else if (panel === 'wildlife') {
       paintWildlife();
+    } else if (panel === 'livestock') {
+      paintWildlife(true);
     } else if (panel === 'animal') {
       paintAnimal();
     } else if (panel === 'patrol') {
       paintPatrol();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
-      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile,
+      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation,
         state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
@@ -1359,6 +1445,14 @@
       };
       title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
+      const copy = buildCopySpec(target);
+      if (copy) {
+        const cost = C.builds[copy.type].cost;
+        const button = action('Построить копию', toolName(copy.type) + ' · ' + (cost ? cost + supplyName(copy.type) : 'Без затрат'),
+          () => selectTool(copy.type, false, copy));
+        button.setAttribute('aria-keyshortcuts', 'B');
+        put(button);
+      }
       const piles = state.piles.filter(pile => pile.pos === target);
       if (piles.length) {
         section('Груз на земле');
@@ -1529,6 +1623,15 @@
       const portrait = el('div', undefined, 'person-heading');
       portrait.append(portraitFor(c), el('p', c.bio));
       put(portrait);
+      if (!state.result && !c.dead && !C.journeyOf(state, c)) {
+        const draftButton = action(c.drafted ? 'Снять боевой режим' : 'Боевой режим', '', toggleDraft);
+        draftButton.setAttribute('aria-keyshortcuts', 'R');
+        put(draftButton);
+        if (c.drafted) put(action('Указать клетку для перемещения', '', () => {
+          moveTargeting = true;
+          close(); message('Укажите клетку для перемещения', true);
+        }));
+      }
       description(C.traits[c.trait].join(' · '));
       const activity = el('p'), cargo = el('p');
       put(activity, cargo);
@@ -1747,27 +1850,81 @@
     if (guarded()) return true;
     if (sheet.open) close();
     else if (!palette.hidden) { setCatalog(false); selectTab(); }
-    else if (placing) stopPlacement();
+    else if (placing || moveTargeting) stopPlacement();
     else if (target !== null || selected !== null || view.follow !== null) {
       target = selected = view.follow = null;
+      selectedGroup.clear();
       hud();
     } else return false;
     return true;
   }
-  canvas.addEventListener('contextmenu', event => { if (backOut()) event.preventDefault(); });
+  function selectedSettlers() {
+    return target === null && (!sheet.open || panel === 'person') ? C.campCrew(state).filter(c => isSelected(c.id)) : [];
+  }
+  function cycleSettler(step) {
+    const people = C.campCrew(state);
+    if (!people.length) return;
+    const index = people.findIndex(c => c.id === selected);
+    const next = index < 0 ? (step > 0 ? 0 : people.length - 1) : (index + step + people.length) % people.length;
+    focusPerson(people[next].id, true);
+  }
+  function toggleDraft() {
+    if (placing) return;
+    const people = selectedSettlers();
+    if (!people.length) return;
+    const draft = people.some(person => !person.drafted);
+    for (const person of people) C.setDraft(state, person.id, draft);
+    if (moveTargeting) stopPlacement();
+    hud(); save();
+    if (panel === 'person') paintSheet();
+  }
+  function moveSelected(pos, append = false) {
+    const moved = selectedSettlers().map(person => C.orderMove(state, person.id, pos, append));
+    if (moved.some(Boolean)) {
+      moveTargeting = false;
+      close(); save(); message(append ? 'Точка добавлена' : 'Приказ получен');
+    } else message('Сюда пока нет прохода.', moveTargeting);
+  }
+  canvas.addEventListener('contextmenu', event => {
+    if (placing || moveTargeting || guarded() || (sheet.open && modalPanels.has(panel))) {
+      if (backOut()) event.preventDefault();
+    } else if (selectedSettlers().some(person => person.drafted)) {
+      event.preventDefault();
+      moveSelected(mapCell(point(event)), event.shiftKey);
+    } else if (backOut()) event.preventDefault();
+  });
   const cameraKeys = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
   const speedKeys = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 };
+  const shiftKey = code => code === 'ShiftLeft' || code === 'ShiftRight';
   const heldCameraKeys = new Set();
   const isEditing = target => target instanceof HTMLElement &&
     (target.isContentEditable || target.matches('input, textarea, select'));
   function cancelOrder() {
-    if (panel === 'tile' && target !== null && C.setOrder(state, target, null)) {
-      save(); paintSheet();
+    if (!placing && target !== null && (!sheet.open || panel === 'tile') && C.setOrder(state, target, null)) {
+      save();
+      if (sheet.open) paintSheet();
+    } else if (panel === 'animal' && C.orderAnimal(state, selectedAnimal, null)) {
+      save(); updateAnimalCard?.();
     } else selectTool('cancel');
   }
-  const shortcuts = { Space: toggleTime, KeyB: showCatalog, F1: () => openWork(),
-    KeyC: cancelOrder, KeyX: () => selectTool('dismantle'), Home: centerCamp };
+  function togglePanel(name) { if (panel === name) close(); else open(name); }
+  function deconstructSelected() {
+    if (!placing && target !== null && (!sheet.open || panel === 'tile') && C.canPlace(state, target, 'dismantle')) queueBuild(target, 'dismantle');
+    else selectTool('dismantle');
+  }
+  function zoomCentered(ratio) {
+    view.follow = null;
+    zoom(canvas.width / 2, canvas.height / 2, ratio);
+  }
+  const shortcuts = {
+    Space: toggleTime, Tab: showCatalog, KeyB: buildCopy, KeyQ: () => rotatePlacement(-1), KeyE: () => rotatePlacement(1),
+    KeyC: cancelOrder, KeyX: deconstructSelected, KeyG: () => selectTool('mineArea'), KeyY: () => selectTool('clearArea'),
+    KeyR: toggleDraft, Comma: () => cycleSettler(-1), Period: () => cycleSettler(1),
+    Home: centerCamp, PageUp: () => zoomCentered(1 / 1.25), PageDown: () => zoomCentered(1.25),
+    F1: () => togglePanel('work'), F4: () => togglePanel('livestock'), F5: () => togglePanel('wildlife'),
+    F7: () => togglePanel('trails'), F8: overview, F9: () => togglePanel('journal'), F11: () => $('immersive').click()
+  };
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     const { code } = event;
@@ -1777,12 +1934,14 @@
       return;
     }
     if (isEditing(event.target) || state.result || (sheet.open && modalPanels.has(panel))) return;
+    if (shiftKey(code)) { heldCameraKeys.add(code); return; }
     if (cameraKeys[code]) {
       event.preventDefault();
       heldCameraKeys.add(code);
       return;
     }
     if (code === 'Space' && event.target instanceof Element && event.target.closest('button:focus-visible, a:focus-visible')) return;
+    if (code === 'Tab' && (event.shiftKey || sheet.open || event.target instanceof Element && event.target.closest('button, a'))) return;
     const speed = speedKeys[code], handler = shortcuts[code];
     if (!speed && !handler) return;
     event.preventDefault();
@@ -1800,7 +1959,8 @@
     const x = Number(directions.has('left')) - Number(directions.has('right'));
     const y = Number(directions.has('up')) - Number(directions.has('down'));
     if (!x && !y) return;
-    const distance = Math.min(50, delta) * .32 / Math.hypot(x, y);
+    const fast = heldCameraKeys.has('ShiftLeft') || heldCameraKeys.has('ShiftRight');
+    const distance = Math.min(50, delta) * (fast ? .64 : .32) / Math.hypot(x, y);
     view.follow = null;
     view.x += x * distance;
     view.y += y * distance;
@@ -1879,7 +2039,7 @@
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
-        settings.graphics);
+        settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox });
       drawnAt = now;
     }
     requestAnimationFrame(frame);
