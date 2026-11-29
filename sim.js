@@ -2184,6 +2184,7 @@
         const bonus = proc(s, c, 'richSeam', .35) ? 3 : 0;
         extract(s, pos, resource, resource.amount + bonus);
         if (bonus) effect(s, pos, 'bonus', 'Богатая жила! +' + bonus);
+        else effect(s, pos, 'stone', null);
         const adjacent = neighbors(pos).find(near => s.tiles[near].order === job && s.tiles[near].type === resource.tile &&
           !campCrew(s).some(person => person.task?.job === job && person.task.pos === near));
         if (adjacent !== undefined && proc(s, c, 'echoPick', .30)) {
@@ -2212,7 +2213,7 @@
       if (job === 'farm') {
         const doubled = proc(s, c, 'double', .35);
         harvestPlot(s, pos, yieldAmount * (doubled ? 2 : 1));
-        if (doubled) effect(s, pos, 'harvest', 'Двойной урожай!');
+        effect(s, pos, 'harvest', doubled ? 'Двойной урожай!' : null);
         const adjacent = neighbors(pos).find(near => crops.includes(s.tiles[near].type) && !s.tiles[near].order &&
           s.tick >= s.tiles[near].ready && !s.colonists.some(person => person.task?.job === 'farm' && person.task.pos === near));
         if (adjacent !== undefined && proc(s, c, 'rowHarvest', .30)) {
@@ -2272,6 +2273,7 @@
         delete tile.stockpile;
       }
       clearOrder(tile);
+      if (modular.includes(order)) effect(s, pos, 'hammer', null);
       if (crops.includes(tile.type)) tile.ready = s.tick + (tile.type === 'field' ? (has(c, 'seedbed') ? 17 : 23) : 18);
       if (tile.type === 'herbs') tile.ready = s.tick + 28;
       if (!modular.includes(order)) note(s, restoring ? restoring.restored :

@@ -14,8 +14,40 @@
     win: [[261.63, 0, .28, .2], [329.63, .14, .36, .16], [392, .29, .42, .18], [523.25, .5, .66, .16]],
     loss: [[196, 0, .25, .17], [155.56, .23, .31, .16], [116.54, .43, .58, .15]]
   };
-  function create(enabled) {
-    let context, master, wind, drops, currentWeather = 'clear', isNight = false, lastWake = -Infinity;
+  const scores = {
+    hearth: {
+      tempo: 76,
+      chords: [[45,57,60,64], [41,53,57,60], [48,55,60,64], [43,55,59,62],
+        [45,57,60,64], [41,53,57,60], [38,53,57,62], [43,55,59,62]],
+      melody: [[69,null,72,76], [77,76,72,null], [67,null,72,74], [71,69,null,67],
+        [69,72,76,null], [77,null,81,79], [77,74,72,69], [71,null,67,null]]
+    },
+    dusk: {
+      tempo: 62,
+      chords: [[45,52,57,60], [43,50,55,59], [41,53,57,60], [40,52,55,59]],
+      melody: [[64,null,null,60], [62,null,59,null], [60,null,57,null], [59,null,null,null]]
+    },
+    danger: {
+      tempo: 96,
+      chords: [[45,52,57,60], [46,53,58,61], [45,52,57,60], [43,50,55,59]],
+      melody: [[57,null,60,64], [58,61,null,65], [60,null,57,64], [62,59,null,55]]
+    }
+  };
+  const impact = {
+    hit: [670, .075, .19, 138], doubleHit: [770, .12, .20, 175],
+    crit: [1180, .12, .23, 205], fell: [390, .42, .30, 74], wood: [460, .16, .15, 96],
+    hammer: [1500, .085, .14, 250], stone: [2340, .18, .16, 220],
+    meleeHit: [1120, .105, .24, 110], counter: [410, .17, .24, 82], windup: [1130, .15, .10],
+    harvest: [1880, .19, .085], delivery: [530, .12, .14, 101],
+    bowl: [960, .075, .10, 525], twoBowls: [1380, .13, .13, 659],
+    ingredient: [1200, .08, .085, 392], aroma: [1300, .18, .06, 330],
+    heal: [1580, .16, .075, 392], bonus: [850, .13, .12, 294]
+  };
+  const hz = midi => 440 * 2 ** ((midi - 69) / 12);
+  function create(enabled, musicEnabled = false) {
+    let context, effects, music, buffer, wind, drops, currentWeather = 'clear', isNight = false, danger = false;
+    let active = false, resumePending, timer = null, bar = 0, beat = 0, nextBeat = null, score;
+    const lastImpact = new Map();
     let layeredFor = '';
     function layer(buffer, type, frequency, offset) {
       const source = context.createBufferSource();
@@ -29,16 +61,22 @@
       level.gain.value = 0;
       source.connect(filter);
       filter.connect(level);
-      level.connect(master);
+      level.connect(effects);
       source.start(0, offset);
       return level;
     }
     function initialize() {
       context = new Audio({ latencyHint: 'playback' });
-      master = context.createGain();
-      master.gain.value = .38;
+      const master = context.createGain();
+      master.gain.value = .48;
       master.connect(context.destination);
-      const buffer = context.createBuffer(1, context.sampleRate * 3, context.sampleRate);
+      effects = context.createGain();
+      effects.gain.value = enabled ? .9 : 0;
+      effects.connect(master);
+      music = context.createGain();
+      music.gain.value = musicEnabled ? .58 : 0;
+      music.connect(master);
+      buffer = context.createBuffer(1, context.sampleRate * 3, context.sampleRate);
       const samples = buffer.getChannelData(0);
       let seed = 7419;
       for (let i = 0; i < samples.length; i++) {
@@ -47,10 +85,12 @@
       }
       wind = layer(buffer, 'lowpass', 260, 0);
       drops = layer(buffer, 'bandpass', 3300, 1.1);
+      context.addEventListener('statechange', syncClock);
     }
-    function update(weather, night) {
+    function update(weather, night, fighting = false) {
       currentWeather = weather;
       isNight = night;
+      danger = fighting;
       if (!wind || !drops || layeredFor === weather + ':' + night) return;
       layeredFor = weather + ':' + night;
       const [windGain, rainGain] = themes[weather] ?? themes.clear;
@@ -58,48 +98,134 @@
       drops.gain.setTargetAtTime(rainGain, context.currentTime, .5);
     }
     function wake() {
-      if (!enabled || !Audio) return;
+      if ((!enabled && !musicEnabled) || !Audio) return;
+      active = true;
       try {
         if (!context) initialize();
-        if (context.state !== 'running' && performance.now() - lastWake > 500) {
-          lastWake = performance.now();
-          context.resume().catch(() => {});
+        if (context.state !== 'running' && !resumePending) {
+          resumePending = context.resume().then(() => {
+            if (!active) return context.suspend();
+            syncClock();
+          }).catch(() => {}).finally(() => { resumePending = null; });
         }
-        update(currentWeather, isNight);
+        update(currentWeather, isNight, danger);
+        syncClock();
       } catch (_) { /* Some devices disallow AudioContext. Gameplay is independent of audio. */ }
     }
     function suspend() {
-      lastWake = -Infinity;
+      active = false;
+      syncClock();
       if (context && context.state !== 'closed') context.suspend().catch(() => {});
+    }
+    function mix() {
+      if (context && effects && music) {
+        effects.gain.setTargetAtTime(enabled ? .9 : 0, context.currentTime, .045);
+        music.gain.setTargetAtTime(musicEnabled ? .58 : 0, context.currentTime, .07);
+      }
+      if (enabled || musicEnabled) wake();
+      else suspend();
     }
     function setEnabled(value) {
       enabled = value;
-      if (value) wake();
-      else suspend();
+      mix();
+    }
+    function setMusic(value) {
+      musicEnabled = value;
+      mix();
+    }
+    function voice(out, pitch, from, duration, level, type = 'sine', attack = .02, target = pitch) {
+      const oscillator = context.createOscillator();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(pitch, from);
+      if (target !== pitch) oscillator.frequency.exponentialRampToValueAtTime(target, from + duration);
+      const volume = context.createGain();
+      volume.gain.setValueAtTime(.0001, from);
+      volume.gain.linearRampToValueAtTime(level, from + attack);
+      volume.gain.exponentialRampToValueAtTime(.0001, from + duration);
+      oscillator.connect(volume);
+      volume.connect(out);
+      oscillator.addEventListener('ended', () => {
+        oscillator.disconnect();
+        volume.disconnect();
+      }, { once: true });
+      oscillator.start(from);
+      oscillator.stop(from + duration + .02);
+    }
+    function schedule() {
+      if (!active || !musicEnabled || context?.state !== 'running') return;
+      const now = context.currentTime;
+      if (nextBeat === null || nextBeat < now - .15) nextBeat = now + .045;
+      while (nextBeat < now + .22) {
+        if (beat === 0 || !score) {
+          score = danger ? scores.danger : isNight || currentWeather === 'cold' ? scores.dusk : scores.hearth;
+          bar %= score.chords.length;
+        }
+        const length = 60 / score.tempo;
+        const chord = score.chords[bar], lead = score.melody[bar][beat];
+        if (beat === 0) {
+          for (const [index, note] of chord.entries()) {
+            voice(music, hz(note), nextBeat, length * 3.88, index ? .042 : .059, 'sine', length * .38);
+          }
+        }
+        const pluck = chord[beat === 0 ? 0 : beat === 1 ? 2 : beat === 2 ? 1 : 3];
+        voice(music, hz(pluck), nextBeat, length * .9, .062, 'triangle', .026);
+        if (lead !== null) {
+          voice(music, hz(lead), nextBeat + .055, length * 1.3, .064, 'triangle', .04);
+          voice(music, hz(lead), nextBeat + length * .49, length * .75, .016);
+        }
+        if (beat === 3) bar = (bar + 1) % score.chords.length;
+        beat = (beat + 1) % 4;
+        nextBeat += length;
+      }
+    }
+    function syncClock() {
+      if (active && musicEnabled && context?.state === 'running') {
+        if (timer === null) {
+          schedule();
+          timer = setInterval(schedule, 100);
+        }
+      } else if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
     }
     function cue(name) {
       if (!enabled || context?.state !== 'running' || !motifs[name]) return;
       const start = context.currentTime + .015;
       for (const [frequency, delay, duration, level] of motifs[name]) {
-        const oscillator = context.createOscillator();
-        oscillator.type = name === 'build' ? 'triangle' : 'sine';
-        oscillator.frequency.value = frequency;
-        const volume = context.createGain();
-        const from = start + delay;
-        volume.gain.setValueAtTime(.0001, from);
-        volume.gain.linearRampToValueAtTime(level, from + .023);
-        volume.gain.exponentialRampToValueAtTime(.0001, from + duration);
-        oscillator.connect(volume);
-        volume.connect(master);
-        oscillator.addEventListener('ended', () => {
-          oscillator.disconnect();
-          volume.disconnect();
-        }, { once: true });
-        oscillator.start(from);
-        oscillator.stop(from + duration + .02);
+        voice(effects, frequency, start + delay, duration, level, name === 'build' ? 'triangle' : 'sine', .023);
       }
     }
-    return { supported: !!Audio, wake, suspend, update, cue, setEnabled };
+    function playEffect(kind, intensity = 1) {
+      const spec = impact[kind];
+      if (!enabled || context?.state !== 'running' || !spec || intensity <= 0) return;
+      const now = context.currentTime;
+      if (now - (lastImpact.get(kind) ?? -Infinity) < .075) return;
+      lastImpact.set(kind, now);
+      const [frequency, duration, level, pitch] = spec;
+      const from = now + .012;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const filter = context.createBiquadFilter();
+      filter.type = kind === 'fell' ? 'lowpass' : 'bandpass';
+      filter.frequency.value = frequency;
+      filter.Q.value = .8;
+      const volume = context.createGain();
+      volume.gain.setValueAtTime(.0001, from);
+      volume.gain.linearRampToValueAtTime(level * intensity, from + .015);
+      volume.gain.exponentialRampToValueAtTime(.0001, from + duration);
+      source.connect(filter);
+      filter.connect(volume);
+      volume.connect(effects);
+      source.addEventListener('ended', () => {
+        source.disconnect();
+        filter.disconnect();
+        volume.disconnect();
+      }, { once: true });
+      source.start(from, (now * 3.7) % 2, duration);
+      if (pitch) voice(effects, pitch, from, duration, level * intensity * .44, 'triangle', .012, pitch * .69);
+    }
+    return { supported: !!Audio, wake, suspend, update, cue, playEffect, setEnabled, setMusic };
   }
   window.ColonySound = { create };
 })();

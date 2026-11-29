@@ -13,9 +13,10 @@
     pixel: { name: 'Долина', detail: 'Тёплые цвета и контрастные силуэты' },
     ink: { name: 'Тушь', detail: 'Приглушённые цвета и тёмные края карты' }
   };
-  const settings = { sound: !!stored?.settings?.sound, graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
+  const settings = { sound: !!stored?.settings?.sound, music: !!stored?.settings?.music,
+    graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
   const portraitFor = c => A.portrait(c, settings.graphics);
-  const audio = window.ColonySound?.create(settings.sound);
+  const audio = window.ColonySound?.create(settings.sound, settings.music);
   let state = stored?.state?.version === 1 ? stored.state : C.create(711, meta, { scenario: 'pioneers' });
   C.expandSave(state);
   C.prepareTrails(state);
@@ -164,7 +165,9 @@
     noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 4400);
   }
   function hud() {
-    audio?.update(state.weather, state.tick % C.DAY >= 34 || state.tick % C.DAY < 3);
+    const hour = (state.tick % C.DAY + 12) % C.DAY;
+    audio?.update(state.weather, hour >= 40 || hour < 12,
+      state.colonists.some(c => c.defense || c.task?.swingAt !== undefined));
     for (const [item, [label, low]] of Object.entries(resources)) {
       const value = $(item);
       const amount = state.stock[item] + (item === 'food' ? state.meals : 0);
@@ -1171,6 +1174,12 @@
         audio.setEnabled(settings.sound);
         save(); paintSheet();
       }, settings.sound ? 'chosen' : ''));
+      if (audio?.supported) put(action(settings.music ? 'Музыка включена' : 'Музыка выключена',
+        'Мелодии костра, ночи и боя', () => {
+          settings.music = !settings.music;
+          audio.setMusic(settings.music);
+          save(); paintSheet();
+        }, settings.music ? 'chosen' : ''));
       put(action('Управление', 'Жесты и распорядок лагеря', () => open('help')));
     } else if (panel === 'graphics') {
       title('Стиль графики');
@@ -1719,6 +1728,13 @@
   let drawnAt = -Infinity, effects = [];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sheetPausesTime = () => sheet.open && modalPanels.has(panel);
+  function playWorldSound(event) {
+    if (!settings.sound || !view.scale) return;
+    const x = (event.pos % C.W + .5) * A.T * view.scale + view.x;
+    const y = (Math.floor(event.pos / C.W) + .5) * A.T * view.scale + view.y;
+    const distance = Math.hypot((x - canvas.width / 2) / canvas.width, (y - canvas.height / 2) / canvas.height);
+    audio?.playEffect(event.kind, Math.max(0, 1 - distance * 1.65));
+  }
   function frame(now) {
     if (last !== null) {
       if (sheetPausesTime()) {
@@ -1734,6 +1750,7 @@
       for (const event of C.takeEffects(state)) {
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
         effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
+        playWorldSound(event);
       }
       hud();
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||

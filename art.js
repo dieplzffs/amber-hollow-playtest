@@ -989,7 +989,7 @@
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
     wood: '#bd9466', bowl: '#fff0bc', twoBowls: '#ffdc9d', ingredient: '#f5ca9d', aroma: '#efb18e',
-    harvest: '#cde48e', hammer: '#e8be89', heal: '#b4e9cd', delivery: '#b3e4bb',
+    harvest: '#cde48e', hammer: '#e8be89', stone: '#d9d1b7', heal: '#b4e9cd', delivery: '#b3e4bb',
     windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
   const bundleShape = roundedPath(-5, -4, 10.5, 6, 1.7);
   const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
