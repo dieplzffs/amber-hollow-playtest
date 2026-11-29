@@ -306,6 +306,11 @@
   const at = (x, y) => y * W + x;
   const original = (x, y) => at(x + west, y + north);
   const distance = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
+  function settlerFacing(c, target) {
+    if (c.from !== undefined && c.from !== c.pos) return Math.sign(c.pos % W - c.from % W) || c.facing || 1;
+    const work = target ?? (c.task?.path?.length === 0 ? c.task.source ?? c.task.pos : undefined);
+    return (work === undefined ? 0 : Math.sign(work % W - c.pos % W)) || c.facing || 1;
+  }
   const home = original(8, 7);
   const campPosition = s => s.camp ?? home;
   const starterPlot = original(10, 8);
@@ -1535,6 +1540,7 @@
       endPatrol(s, c);
       return false;
     }
+    c.facing = settlerFacing(c, near[0].pos);
     const defense = c.defense ??= { swingAt: s.tick + 1, blocked: false };
     if (s.tick < defense.swingAt) {
       if (s.tick === defense.swingAt - 1) effect(s, c.pos, 'windup', null, [near[0].pos], c.id);
@@ -2699,6 +2705,7 @@
         c.pos = task.path.shift();
         return;
       }
+      if (!task.path.length) c.facing = settlerFacing(c);
       if (!task.path.length && task.source !== undefined) {
         const pile = pileAt(s, task.source);
         const items = pile ? s.piles : s.stacks;
@@ -2805,6 +2812,7 @@
       }
       c.task = null; return;
     }
+    c.facing = settlerFacing(c);
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
@@ -3175,6 +3183,7 @@
         note(s, `${c.name} больше не вернётся к костру.`, 'bad', 'people');
       } else if (journeyOf(s, c)) walkToTrail(s, c, journeyOf(s, c));
       else if (!defendAgainstWolves(s, c, wolves)) work(s, c, friend);
+      if (c.pos !== c.from) c.facing = settlerFacing(c);
     }
     if (skipped.length) note(s, 'Без трапезы остались: ' + skipped.join(', ') + '.', 'bad');
     if (s.tick % DAY === 35) updateBonds(s, campCrew(s));
@@ -3223,7 +3232,7 @@
     meta.embers -= item.cost; meta.unlocked.push(id);
     return true;
   }
-  return { W, H, DAY, LAST_DAY, home, campPosition, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
+  return { W, H, DAY, LAST_DAY, home, campPosition, settlerFacing, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
     traits, perks, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,

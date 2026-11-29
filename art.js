@@ -858,13 +858,14 @@
     g.lineWidth = ink ? .9 : .7;
     g.stroke();
   }
-  function drawSettler(g, c, x, y, frame, ink, face = false) {
+  function drawSettler(g, c, x, y, frame, ink, facing = 1, portrait = false) {
     const look = c.appearance;
     const body = bodies[look.body], hair = hairstyles[look.hair];
     const tint = hairDye[look.hairColor], accent = accents[look.accent];
     g.save();
     g.translate(x, y);
-    if (!face) {
+    if (!portrait) {
+      g.scale(facing, 1);
       if (ink) inkOval(g, '#291e2556', 0, 4, 7, 2);
       else rect(g, '#30372c', -6, 3, 12, 2);
       const step = frame ? (frame % 3) - 1 : 0;
@@ -877,14 +878,15 @@
     if (hair.back) settlerLayer(g, hair.back, tint, ink);
     settlerLayer(g, heads[look.head], complexion[look.skin], ink);
     settlerLayer(g, hair.front, tint, ink, !hair.cropped);
+    const gaze = portrait ? 0 : .8;
     if (ink) {
-      inkOval(g, inkEdge, -1.2, .2, .45, .85);
-      inkOval(g, inkEdge, 2.1, .2, .43, .85);
+      inkOval(g, inkEdge, -1.2 + gaze, .2, .45, .85);
+      inkOval(g, inkEdge, 2.1 + gaze, .2, .43, .85);
     } else {
-      rect(g, '#352c27', -2, 0, 1, 1);
-      rect(g, '#352c27', 2, 0, 1, 1);
+      rect(g, '#352c27', -2 + gaze, 0, 1, 1);
+      rect(g, '#352c27', 2 + gaze, 0, 1, 1);
     }
-    rect(g, '#784637', 0, 2, 1.4, .55);
+    rect(g, '#784637', gaze, 2, 1.4, .55);
     g.restore();
   }
   function portrait(c, graphics) {
@@ -902,7 +904,7 @@
     }
     g.translate(12, 25);
     g.scale(1.45, 1.19);
-    drawSettler(g, c, 0, 0, 0, ink, true);
+    drawSettler(g, c, 0, 0, 0, ink, 1, true);
     return canvas;
   }
   const perkScenes = {
@@ -1152,12 +1154,13 @@
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
     }
   }
-  function workTool(g, c, x, y, phase) {
+  function workTool(g, c, x, y, phase, facing) {
     if (!c.task || c.task.path.length) return;
     const branch = Colony.workType(c.task.job, c.task.project);
     if (!['wood', 'mine', 'build'].includes(branch)) return;
     g.save();
-    g.translate(x + 3, y - 6);
+    g.translate(x + facing * 3, y - 6);
+    g.scale(facing, 1);
     g.rotate(phase ? .24 : -.43);
     rect(g, '#352825', 0, -1, 8, 3);
     rect(g, '#c19862', 1, 0, 7, 1);
@@ -1219,13 +1222,14 @@
     const power = (1 - (timestamp - impact.start) / 200) * (kind === 'windup' ? 3 : 5);
     return [Math.sign(pos % W - origin % W) * power, Math.sign(Math.floor(pos / W) - Math.floor(origin / W)) * power];
   }
-  function attackAngle(from, to) {
-    return to === undefined ? -.85 : Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
+  function attackAngle(from, to, facing = 1) {
+    if (to === undefined) return facing === -1 ? -Math.PI + .85 : -.85;
+    return Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
   }
-  function drawCombatWeapon(g, x, y, angle, windup, thrust) {
+  function drawCombatWeapon(g, x, y, angle, windup, thrust, facing) {
     g.save();
     g.translate(x + Math.cos(angle) * 3, y - 6 + Math.sin(angle) * 2);
-    g.rotate(angle - .55 * windup);
+    g.rotate(angle - .55 * windup * facing);
     const reach = 9 + thrust * 4;
     rect(g, '#3d3028', -2, -1.3, reach + 2, 2.6);
     rect(g, '#bd8b5d', -2, -.5, reach + 2, 1);
@@ -1497,9 +1501,12 @@
       const hit = effects.find(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
         timestamp - event.start < 240);
       const wolf = c.defense && animals.find(animal => animal.kind === 'wolf' && C.distance(c.pos, animal.pos) <= 1);
-      const angle = attackAngle(c.pos, hit?.pos ?? windup?.also[0] ?? (hunting ? c.task.pos : wolf?.pos));
+      const activeHunt = hunting && !c.task.path.length;
+      const combatTarget = hit?.pos ?? windup?.also[0] ?? wolf?.pos ?? (activeHunt ? c.task.pos : undefined);
+      const facing = C.settlerFacing(c, combatTarget);
+      const angle = attackAngle(c.pos, combatTarget, facing);
       const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
-      const preparing = (hunting && !c.task.path.length && (c.task.huntReady || c.task.swingAt !== undefined)) ||
+      const preparing = (activeHunt && (c.task.huntReady || c.task.swingAt !== undefined)) ||
         (wolf && c.defense.swingAt <= s.tick + 1);
       const drawBack = !hit && !reduced && (windup || preparing) ? .5 + .5 * blend : 0;
       const lean = thrust * 5 - drawBack * 3;
@@ -1508,10 +1515,10 @@
       if (c.id === selected || group?.has(c.id) || c.drafted) {
         g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
-      drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink);
-      if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust);
-      workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2);
-      if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
+      drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
+      if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
+      workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
+      if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
     if (s.weather === 'fog' || s.weather === 'cold') {
