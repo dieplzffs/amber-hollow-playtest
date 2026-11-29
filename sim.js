@@ -157,6 +157,7 @@
   };
   const gathering = {
     mine: { tile: 'boulder', name: 'Добыча камня', time: 7, skill: 'mine', stock: 'stone', amount: 7 },
+    mineRock: { tile: 'rock', name: 'Добыча камня', time: 4, skill: 'mine', stock: 'stone', amount: 3 },
     mineCopper: { tile: 'copperVein', name: 'Добыча меди', time: 7, skill: 'mine', stock: 'copperOre', amount: 6 },
     mineIron: { tile: 'ironVein', name: 'Добыча железа', time: 8, skill: 'mine', stock: 'ironOre', amount: 6 },
     fish: { tile: 'fishing', name: 'Рыбалка', time: 6, skill: 'forage', log: 'ловит рыбу. Запас пополнен на 8 порций.' },
@@ -1156,7 +1157,8 @@
     const reachable = paths(s, campPosition(s));
     const result = { copperVein: [], ironVein: [], boulder: [] };
     for (const [pos, tile] of s.tiles.entries()) {
-      if (Object.hasOwn(result, tile.type) && neighbors(pos).some(near => reachable[near] >= 0)) result[tile.type].push(pos);
+      const category = tile.type === 'rock' ? 'boulder' : tile.type;
+      if (Object.hasOwn(result, category) && neighbors(pos).some(near => reachable[near] >= 0)) result[category].push(pos);
     }
     for (const spots of Object.values(result)) spots.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)));
     return result;
