@@ -7,9 +7,7 @@
   surroundings.width = WIDTH + MARGIN * 2;
   surroundings.height = HEIGHT + MARGIN * 2;
   const ground = document.createElement('canvas');
-  ground.width = WIDTH + SIDE * 2; ground.height = HEIGHT + OVERHANG + SIDE;
   const ctx = ground.getContext('2d');
-  ctx.translate(SIDE, OVERHANG);
   const rect = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
   const poly = (g, color, x, y, points) => {
     g.fillStyle = color; g.beginPath();
@@ -21,12 +19,6 @@
   const frostedGrass = ['#64745d', '#627361', '#61705d', '#667460', '#5e6e5b', '#65745e'];
   const paths = ['#8b7954', '#897553', '#827453', '#917d57', '#826f50', '#8c7958'];
   const water = ['#3d6462','#426d6a','#3c6666'];
-  const flecks = {
-    grass: ['#63764d','#4b5e40','#6c7a50'],
-    frost: ['#758472','#586b5a','#849482'],
-    path: ['#9b865f','#76664b','#a18b61'],
-    water: ['#497574','#517c78','#396260']
-  };
   const wet = type => ['water', 'bridge', 'wreck', 'pond', 'fishing'].includes(type);
   const biomes = {
     meadow: ['#6c7a48', '#73834d', '#687748'],
@@ -41,28 +33,7 @@
     pinewood: ['#405b49', '#476451', '#486652'],
     upland: ['#8e8850', '#928e4f', '#988b53']
   };
-  const biomeFlecks = {
-    birch: ['#8a8d5e', '#656a46', '#a09b69'],
-    amber: ['#a78a5f', '#736348', '#b28f59'],
-    springbank: ['#6d8a79', '#4c695e', '#7f9884'],
-    ridge: ['#87806c', '#5e604d', '#99917d'],
-    slate: ['#898b9c', '#545862', '#9394a3'],
-    willow: ['#7b9d80', '#395e57', '#92a78d'],
-    pinewood: ['#5a765c', '#2f4a3d', '#648364'],
-    upland: ['#aaa364', '#706b40', '#af945b']
-  };
-  function terrain(g, x, y, key, variant, type, snow, biome) {
-    const surface = wet(type) ? 'water' : type === 'path' || type === 'fire' ? 'path' : snow ? 'frost' : 'grass';
-    const palette = surface === 'water' ? water : surface === 'path' ? paths : snow ? frostedGrass : biomes[biome] ?? grass;
-    rect(g, palette[variant % palette.length], x, y, T, T);
-    const details = surface === 'grass' ? biomeFlecks[biome] ?? flecks.grass : flecks[surface];
-    for (let n = 0; n < 21; n++) {
-      const roll = key + n * 31;
-      const px = Math.floor(noise(roll) * 22);
-      const py = Math.floor(noise(roll + 3) * 23);
-      rect(g, details[n % 3], x + px, y + py, surface === 'water' ? 2 + n % 5 : n % 3 + 1, 1);
-    }
-  }
+  const valleyPalettes = { ...biomes, grass, frost: frostedGrass, path: paths, water };
   const inkEdge = '#292321';
   const inkPalettes = {
     grass: ['#73715c', '#76755e', '#7c785e'],
@@ -81,21 +52,24 @@
     pinewood: ['#505e50', '#536451', '#516653'],
     upland: ['#9a895a', '#9b8f5b', '#a29262']
   };
-  function inkTerrain(g, x, y, key, variant, type, snow, biome) {
+  function terrain(g, x, y, key, type, snow, biome, ink) {
     const isWater = wet(type);
     const family = isWater ? 'water' : type === 'path' || type === 'fire' ? 'path' : snow ? 'frost' : biome;
-    const colors = inkPalettes[family] ?? inkPalettes.grass;
-    rect(g, colors[variant % colors.length], x, y, T, T);
+    const palette = ink ? inkPalettes : valleyPalettes;
+    const colors = palette[family] ?? palette.grass;
+    const patch = noise(Math.floor(x / (T * 4)) * 137 + Math.floor(y / (T * 4)) * 389);
+    rect(g, colors[Math.floor(patch * colors.length)], x, y, T, T);
     g.lineWidth = .6;
-    for (let i = 0; i < 8; i++) {
+    g.lineCap = 'round';
+    g.strokeStyle = isWater ? '#c8ded448' : '#3d31233c';
+    g.beginPath();
+    for (let i = 0; i < (isWater ? 5 : 7); i++) {
       const roll = key + i * 73;
       const px = x + 2 + noise(roll) * 17, py = y + 3 + noise(roll + 8) * 15;
-      g.strokeStyle = i % 3 ? '#301f203a' : '#f6d6b057';
-      g.beginPath();
       g.moveTo(px - (isWater ? 2 : 0), py);
       g.quadraticCurveTo(px + 1, py - (isWater ? .8 : 1.7), px + (isWater ? 5 : 1.7), py - (isWater ? 0 : 2.8));
-      g.stroke();
     }
+    g.stroke();
     if (!isWater && family !== 'path' && noise(key + 99) < .30) {
       const px = x + 5 + noise(key + 100) * 11, py = y + 9 + noise(key + 105) * 10;
       g.strokeStyle = '#342c29a0';
@@ -120,7 +94,14 @@
     cracks: new Path2D('M-8 -6 L-3 -1 L2 -4 L4 -2 L8 -5 M-3 -1 L-5 6 M4 -2 L7 3 M-8 2 L-7 4'),
     cabin: new Path2D('M-9 -5 L9 -5 L10 7 L-10 7 Z M-11 -5 L-4 -15 L5 -14 L12 -4 L3 -6 Z'),
     roofHatch: new Path2D('M-7 -6 L-1 -14 M-3 -6 L2 -14 M1 -5 L5 -12 M5 -5 L8 -8 M-8 -3 L8 -2 M-8 1 L8 2 M-8 5 L9 6'),
+    roof: new Path2D('M-12 -5 L-4 -16 L5 -15 L12 -5 L3 -6 Z'),
+    roofBreak: new Path2D('M2 -14 L1 -11 L5 -10 L5 -6'),
+    flame: new Path2D('M-3 4 Q-6 0 -2 -4 L-1 -1 Q-2 -6 1 -9 Q1 -5 4 -2 Q6 3 2 5Z'),
+    field: new Path2D('M-10 6Q-12-1-9-6Q-1-8 9-6Q12 0 10 6Q0 8-10 6Z'),
+    furrows: new Path2D('M-7-4Q-4 1-7 5M-2-5Q1 1-2 6M3-5Q6 0 3 5M7-4Q9 0 8 4'),
     animal: new Path2D('M-11 -4 Q-10 -11 -3 -10 Q4 -12 7 -7 L11 -7 L12 -3 Q8 1 4 0 Q-3 1 -8 0Z'),
+    wolf: new Path2D('M-15-2Q-12-3-9-8Q-7-10 0-9L4-10 6-14 8-10 11-13 11-8 15-5 12-2 6-3Q2 2-5 0L-10-2Z'),
+    wolfRuff: new Path2D('M-9-6Q-3-9 4-7L7-5 4-3 2-4-2-2Z'),
     deer: new Path2D('M-10 -5 Q-12 -10 -4 -10 L3 -9 Q7 -12 6 -15 Q10 -17 11 -14 L15 -13 L13 -10 L10 -10 Q10 -5 6 -3 L-5 -1Z'),
     rabbit: new Path2D('M-8 1 Q-11 -2 -6 -5 Q-4 -9 1 -6 Q0 -11 2 -13 Q5 -14 4 -7 Q8 -7 8 -2 Q6 1 2 1Z')
   };
@@ -139,10 +120,19 @@
     g.fillStyle = fill; g.fill();
     if (outline) { g.strokeStyle = inkEdge; g.lineWidth = .9; g.stroke(); }
   }
-  function inkSprite(g, x, y, index, tile, tick, snow) {
+  function roundedPath(x, y, w, h, radius) {
+    const p = new Path2D();
+    p.moveTo(x + radius, y); p.lineTo(x + w - radius, y);
+    p.quadraticCurveTo(x + w, y, x + w, y + radius); p.lineTo(x + w, y + h - radius);
+    p.quadraticCurveTo(x + w, y + h, x + w - radius, y + h); p.lineTo(x + radius, y + h);
+    p.quadraticCurveTo(x, y + h, x, y + h - radius); p.lineTo(x, y + radius);
+    p.quadraticCurveTo(x, y, x + radius, y); p.closePath();
+    return p;
+  }
+  function sprite(g, x, y, index, tile, tick, snow, ink) {
     const type = tile.type;
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
-      sprite(g, x, y, index, tile, tick, snow);
+      drawProp(g, x, y, type, tick, tile.ready);
       return;
     }
     g.save();
@@ -155,7 +145,7 @@
       inkShape(g, tile.variant === 4 ? inkShapes.deadwood : inkShapes.trunk,
         snow || tile.biome === 'birch' ? '#c4b398' : '#70503b');
       const leaves = snow ? '#acae94' : tile.biome === 'amber' ? '#ad7b48' : tile.biome === 'willow' ? '#779269' : broadleaf ? '#93916a' :
-        ['#505849', '#565645', '#616147'][tile.variant % 3];
+        (ink ? ['#505849', '#565645', '#616147'] : ['#456249', '#5c714d', '#6d794c'])[tile.variant % 3];
       if (tile.variant !== 4 || broadleaf) {
         const crown = tile.biome === 'willow' ? inkShapes.willow : broadleaf ? inkShapes.birch : tile.variant === 0 ? inkShapes.brush :
           tile.variant < 3 ? inkShapes.spruce : inkShapes.pine;
@@ -166,12 +156,23 @@
     } else if (type === 'hut' || type === 'damagedHut') {
       inkOval(g, '#291e255b', 1, 7, 13, 3);
       inkShape(g, inkShapes.cabin, type === 'hut' ? '#b58561' : '#947153');
+      inkShape(g, inkShapes.roof, snow ? '#c2b9a2' : type === 'hut' ? '#a66449' : '#795346');
       inkShape(g, inkShapes.roofHatch, null, '#503630ae');
       inkOval(g, '#3a2b23', -2, 4, 2, 3);
-      rect(g, '#f2be79', 3, 0, 3, 3);
-      if (type === 'damagedHut') inkShape(g, new Path2D('M2 -14 L1 -11 L5 -10 L5 -6'), null, '#3c2923');
-    } else if (type === 'plot' || type === 'field' || type === 'herbs') {
-      inkOval(g, '#5a4337', 0, 2, 11, 8, true);
+      inkShape(g, roundedPath(3, 0, 3.5, 3.5, .6), '#f2be79');
+      if (type === 'damagedHut') inkShape(g, inkShapes.roofBreak, null, '#3c2923');
+    } else if (type === 'field') {
+      inkShape(g, inkShapes.field, '#765843');
+      inkShape(g, inkShapes.furrows, null, '#4b3e34');
+      if (tick >= tile.ready) {
+        for (const dx of [-7, -2, 3, 7]) {
+          inkOval(g, snow ? '#a7a98a' : '#99a36b', dx + 1, -1, 1.35, 2.5, true);
+          inkOval(g, '#c4b079', dx, 3, 1.1, 1.5);
+        }
+      }
+    } else if (type === 'plot' || type === 'herbs') {
+      if (type === 'plot') inkShape(g, roundedPath(-11, -6, 22, 14, 2.4), '#85674a');
+      else inkOval(g, '#5a4337', 0, 2, 11, 8, true);
       for (const dx of [-6, 0, 6]) {
         inkOval(g, '#3a302a', dx, 4, 2.2, 1.1);
         if (tick >= tile.ready || type === 'herbs') {
@@ -194,8 +195,23 @@
     g.restore();
   }
   function banks(g, x, y, left, right) {
-    if (!left) { rect(g, '#5d795d', x, y, 3, T); rect(g, '#65918a', x + 3, y, 1, T); }
-    if (!right) { rect(g, '#5d795d', x + 21, y, 3, T); rect(g, '#65918a', x + 20, y, 1, T); }
+    if (left && right) return;
+    g.strokeStyle = '#86a39a91';
+    g.lineWidth = 1.1;
+    g.beginPath();
+    if (!left) { g.moveTo(x + 2, y); g.bezierCurveTo(x + 4, y + 8, x, y + 15, x + 2, y + T); }
+    if (!right) { g.moveTo(x + 22, y); g.bezierCurveTo(x + 20, y + 8, x + 24, y + 15, x + 22, y + T); }
+    g.stroke();
+  }
+  const bridgeDeck = roundedPath(-.5, 6, 25, 13, 2);
+  const bridgeLines = new Path2D('M1 8H23M1 17H23M5 7V18M10 7V18M15 7V18M20 7V18');
+  const wreckDeck = new Path2D('M0 6H9L10 9 7 13 9 17H0ZM13 16L21 15 23 18 16 21Z');
+  function drawBridge(g, x, y, type) {
+    g.save();
+    g.translate(x, y);
+    inkShape(g, type === 'bridge' ? bridgeDeck : wreckDeck, '#a3835f');
+    if (type === 'bridge') inkShape(g, bridgeLines, null, '#6f5741');
+    g.restore();
   }
   function groundSnow(g, x, y, key) {
     const roll = noise(key + 29);
@@ -231,406 +247,228 @@
         const river = y < 0 ? north + riverBends[-y - 1] : y >= H ? south - riverBends[y - H] : -edge - 2;
         const type = x === river || x === river + 1 ? 'water' : y === bridge && x < 0 && x > -9 ? 'path' : 'grass';
         const variant = Math.floor(noise(key + 3) * 6);
-        (ink ? inkTerrain : terrain)(g, px, py, key, variant, type, snow);
+        terrain(g, px, py, key, type, snow, undefined, ink);
         if (type === 'water') banks(g, px, py, x === river + 1, x === river);
         if (snow && type === 'grass') groundSnow(g, px, py, key);
         if (type === 'grass' && noise(key + 53) < .76) trees.push({ px, py, cell, variant });
       }
     }
-    for (const { px, py, cell, variant } of trees) (ink ? inkSprite : sprite)(g, px, py, cell, { type: 'tree', variant }, 0, snow);
+    for (const { px, py, cell, variant } of trees) sprite(g, px, py, cell, { type: 'tree', variant }, 0, snow, ink);
   }
-  function sprite(g, x, y, index, tile, tick, snow = false) {
-    const v = tile.variant;
-    if (tile.type === 'rock' && tile.biome === 'slate') {
-      poly(g, '#474651', x, y, [[0,8],[4,1],[8,-9],[15,-6],[20,-8],[24,1],[24,21],[12,24],[0,21]]);
-      poly(g, '#626477', x, y, [[1,9],[5,3],[21,1],[23,9],[13,14],[1,16]]);
-      poly(g, snow ? '#aeb4b5' : '#9291a1', x, y, [[5,2],[8,-8],[15,-5],[20,-7],[23,1],[17,4],[9,4]]);
-      poly(g, '#7e7d92', x, y, [[1,13],[10,9],[21,7],[21,9],[13,11],[1,15]]);
-      poly(g, '#868598', x, y, [[1,20],[11,17],[24,13],[24,15],[12,19]]);
-    } else if (tile.type === 'tree' && tile.biome === 'willow') {
-      rect(g, '#40574d', x + 4, y + 20, 18, 3);
-      rect(g, '#585346', x + 10, y + 4, 4, 18);
-      poly(g, '#3f6655', x, y, [[0,8],[2,-3],[8,-8],[16,-8],[22,-3],[24,9],[20,15],[18,9],[15,14],[13,9],[8,15],[7,9],[3,13]]);
-      poly(g, snow ? '#a6b4a2' : '#81a56d', x, y, [[3,1],[8,-7],[16,-7],[21,-2],[18,0],[14,-2],[8,-1],[5,5]]);
-      rect(g, '#628a62', x + 4, y + 4, 2, 6);
-      rect(g, '#6f986c', x + 18, y + 2, 2, 8);
-    } else if (tile.type === 'tree' && ['birch', 'amber'].includes(tile.biome)) {
-      const birch = tile.biome === 'birch';
-      rect(g, '#353b2c70', x + 5, y + 19, 18, 4);
-      rect(g, birch ? '#b8ad8d' : '#6c4835', x + 10, y + 2, 4, 20);
-      rect(g, birch ? '#e4dcc2' : '#96704a', x + 11, y + 4, 2, 15);
-      for (const [dx, dy] of [[10,10],[12,14],[10,18]]) rect(g, '#605445', x + dx, y + dy, 2, 1);
-      poly(g, birch ? '#686d41' : '#674538', x, y, [[0,3],[1,-3],[6,-7],[10,-13],[17,-12],[21,-7],[24,-2],[22,6],[17,10],[7,10]]);
-      poly(g, birch ? '#ada457' : '#ba7446', x, y, [[2,1],[4,-4],[8,-7],[11,-12],[17,-11],[22,-4],[22,2],[16,7],[7,7]]);
-      poly(g, snow ? '#c8cdb4' : birch ? '#d6c772' : '#db9656', x, y, [[5,-3],[10,-11],[15,-11],[18,-7],[16,-3],[10,0],[6,3]]);
-      rect(g, birch ? '#cbc17a' : '#c7884e', x + 14, y + 3, 6, 2);
-    } else if (tile.type === 'tree') {
-      const tall = (index * 17 % 9);
-      const autumn = tile.biome !== 'pinewood' && (v === 1 || v === 5);
-      const dark = autumn ? '#584932' : '#273f33';
-      const mid = autumn ? '#8b7545' : '#3a5740';
-      const light = autumn ? '#af8b4f' : '#4f6c49';
-      const top = autumn ? '#c3a162' : '#648354';
-      rect(g, '#354332', x + 5, y + 19, 20, 4);
-      rect(g, '#473c2c', x + 10, y + 10, 4, 12);
-      rect(g, '#846143', x + 10, y + 15, 2, 6);
-      poly(g, dark, x, y, [[12,-8-tall],[18,-1],[18,2],[22,8],[24,15],[20,18],[5,18],[0,14],[5,6],[7,0]]);
-      poly(g, mid, x, y, [[12,-9-tall],[17,-3],[17,2],[22,11],[20,14],[12,16],[3,13],[5,7],[8,2],[8,-2]]);
-      poly(g, light, x, y, [[12,-9-tall],[15,-3],[17,4],[13,7],[8,7],[4,12],[6,6],[8,1],[8,-3]]);
-      poly(g, top, x, y, [[12,-9-tall],[14,-6],[13,-2],[10,2],[8,3],[9,-3]]);
-      rect(g, light, x + 7, y + 10, 4, 1);
-      rect(g, light, x + 15, y + 10, 4, 2);
-      rect(g, mid, x + 19, y + 15, 3, 1);
-      if (snow) {
-        poly(g, '#bac7b1', x, y, [[12,-10-tall],[14,-7-tall],[13,-5-tall],[10,-5-tall]]);
-        rect(g, '#a4b6a2', x + 7, y + 4, 7, 2);
-        rect(g, '#8caa95', x + 14, y + 10, 6, 2);
+  const props = {
+    infirmary: [
+      ['#c5bda7', 'M-10 7L-9-6 0-15 10-6 10 7Z'],
+      ['#778677', 'M-11-5 0-15 11-5 6-5 0-9-6-5Z'],
+      ['#a2584c', 'M-2-3H1V0H4V3H1V6H-2V3H-5V0H-2Z']
+    ],
+    pantry: [
+      ['#98734e', 'M-10 7V-6L-6-12H6L10-6V7Z'],
+      ['#b48755', 'M-11-5-6-12H6L11-5Z'],
+      ['#67513e', 'M-4 7V-3H4V7Z'],
+      [null, 'M-2-2L2 6M2-2L-2 6']
+    ],
+    beacon: [
+      ['#7d6151', 'M-8 8-4-21H4L8 8H4L1-17H-1L-4 8Z'],
+      [null, 'M-6-2L5-12M-5-12L6-2'],
+      ['#916847', 'M-7-23H7L5-18H-5Z'],
+      ['#ebbf79', 'M-4-23Q-5-26-1-27L1-31 3-27 5-23Z']
+    ],
+    pen: [
+      ['#807653', 'M-12 6V-5Q0-9 12-5V6Q0 10-12 6Z'],
+      [null, 'M-11-6V7M-5-8V8M5-8V8M11-6V7M-11-4L0-2 11-4M-11 3L0 6 11 3'],
+      ['#af9362', 'M-3 4H4L2 7H-2Z']
+    ],
+    smelter: [
+      ['#7d7b73', 'M-10 7V-5Q-9-12 0-13 9-11 10-5V7Z'],
+      ['#544941', 'M-6 7V1Q-5-5 0-5 5-5 6 1V7Z'],
+      ['#d6874f', 'M-4 6Q-4 3-1 1L0 3 2 0 4 6Z'],
+      [null, 'M-9-5L9-5M-7-8L5-9M-9 0H-6M6 0H9']
+    ],
+    stonecutter: [
+      ['#947558', 'M-10 7V-5L10-5V7H7V1H-7V7Z'],
+      ['#959489', 'M-7-4-4-10 2-10 5-6 3-3Z'],
+      ['#c0bfa8', 'M1-3 5-8 7-7 3-3Z']
+    ],
+    kitchen: [
+      ['#95684f', 'M-10 6V-3L10-3V6Z'],
+      ['#626765', 'M-10-4H10L7 3H-7Z'],
+      ['#889080', 'M-8-4Q-7-10 0-10 7-9 8-4Z'],
+      [null, 'M-2-10V-12H2V-10M-12-4H-9M9-4H12']
+    ],
+    stove: [
+      ['#a66348', 'M-9 2H9L5 7H-5Z'],
+      ['#8c5b49', 'M-10-4Q0-1 10-4L7 3Q0 7-7 3Z'],
+      ['#e6a85f', 'M-4-3Q-5-6-1-8L0-6 2-10Q5-5 4-3Z']
+    ],
+    lamp: [
+      ['#94734e', 'M-4 7H4L2 5 1-2H-1L-2 5Z'],
+      ['#d4a965', 'M-5-5-3-10H3L5-5 3-1H-3Z'],
+      ['#fff1ba', 'M-1-2V-7Q1-8 2-5L1-2Z']
+    ],
+    shelf: [
+      ['#976c4b', 'M-10 8V-9H10V8H7V-6H-7V8Z'],
+      ['#64615a', 'M-7 5V-6H7V5Z'],
+      ['#c09c6b', 'M-6 3V-1H-1V3ZM1 3V-3H5V3Z'],
+      [null, 'M-8 5H8']
+    ],
+    table: [
+      ['#795c46', 'M-8 7V3H8V7Z'],
+      ['#bb946c', 'M-10-6Q-10-8-7-8H7Q10-8 10-6V1H-10Z'],
+      ['#e6d9b0', 'M-7-6Q-5-8-3-6V-3H-7ZM3-6Q5-8 7-6V-3H3Z'],
+      [null, 'M-8 5H8']
+    ],
+    stump: [
+      ['#745540', 'M-7 6-5 1-4-2H4L5 1 7 5 3 4 2 7-1 6-4 7Z'],
+      ['#c19967', 'M-5-2Q0-6 5-2V0Q0 4-5 0Z'],
+      [null, 'M-2-1Q0-2 2-1']
+    ],
+    fire: [
+      ['#756c5d', 'M-10 2Q-10-3-3-4L4-4 10 0 8 6 2 8-5 7Z'],
+      ['#51473c', 'M-7 2-5-1 4-2 7 1 4 5-4 5Z'],
+      [null, 'M-7 5L6-1M-6 0L6 5']
+    ],
+    spring: [
+      ['#58857e', 'M-10 3Q-12-3-5-5 2-8 8-3Q13 3 8 7L-5 8Z'],
+      [null, 'M-7 2Q-3-2 1 0T7 1M-3 5Q1 2 5 4']
+    ],
+    fishing: [
+      ['#c5d0ae', 'M-8 2Q-3-5 3 0L8-3V4L3 2Q-2 7-8 2Z'],
+      [null, 'M-10 7Q-5 5-2 7T6 7']
+    ],
+    ruins: [
+      ['#8d7968', 'M-11 5-9-7-5-10-2-5 2-5 5-9 9-7 11 7 2 8-2 4-5 7Z'],
+      ['#a88255', 'M-5 4V0H3V5Z'],
+      [null, 'M-8-5H-3M6-5H9M-8-2H-5M7 0H9']
+    ],
+    clearedRuin: [
+      ['#8b7c6b', 'M-10 5-8 0-3-1 0 4 4 1 9 3 11 7H-10Z'],
+      [null, 'M-7 4L-4 3M3 5L7 4']
+    ],
+    oldMill: [
+      ['#967154', 'M-11 6V-5L-4-12 6-10 11-4V7Z'],
+      ['#75533e', 'M-11-5-4-13 6-11 11-4Z'],
+      ['#b18d5c', 'M0 1Q0-6 6-6T12 1Q12 7 6 7T0 1Z'],
+      [null, 'M0 1H12M6-5V7M2-3L10 5M2 5L10-3']
+    ],
+    clearedMill: [
+      ['#8a6b50', 'M-11 3-8-2-2-5 1-3-4 3 2 6-9 7Z'],
+      ['#a5865d', 'M5-2 11 0 8 5 3 3Z']
+    ],
+    reeds: [
+      [null, 'M-7 7Q-7 0-9-4M-3 8Q-4 3-4-7M2 7Q2 1 4-5M6 7Q6 3 9-1'],
+      ['#b59b66', 'M-5-8Q-4-10-3-8V-5H-5ZM4-6Q5-8 6-6L5-3H3Z']
+    ],
+    wildHerbs: [
+      ['#7b956d', 'M0 7Q-7 7-9 0Q-3-1 0 4Q0-1 8-2Q7 4 0 7Z'],
+      ['#bc91a4', 'M-3-1Q-5-5-2-7Q1-8 2-5Q5-5 4-2Q2 0 0 0Z']
+    ]
+  };
+  const propPaths = Object.fromEntries(Object.entries(props).map(([type, parts]) =>
+    [type, parts.map(([fill, shape]) => [fill, new Path2D(shape)])]));
+  const bedShape = roundedPath(-7, -10, 14, 18, 2);
+  const pillowShape = roundedPath(-5, -8, 10, 4.5, 1.5);
+  const quiltShape = roundedPath(-5, -3, 10, 9, 1.5);
+  const medicalCross = new Path2D('M-1-1H1V1H3V3H1V5H-1V3H-3V1H-1Z');
+  function drawProp(g, x, y, type, tick, ready) {
+    const art = propPaths[type], bed = type === 'bed' || type === 'hospitalBed';
+    if ((!art && !bed) || type === 'fishing' && tick < ready) return;
+    g.save();
+    g.translate(x + 12, y + 14);
+    if (bed) {
+      const medical = type === 'hospitalBed';
+      inkShape(g, bedShape, '#aa805d');
+      inkShape(g, pillowShape, '#ded2bb');
+      inkShape(g, quiltShape, medical ? '#a7b7a2' : '#66839d');
+      if (medical) inkShape(g, medicalCross, '#a6564c', null);
+    } else {
+      for (const [fill, shape] of art) inkShape(g, shape, fill);
+    }
+    g.restore();
+  }
+  function drawWalls(g, tile, x, y, index, tiles, snow) {
+    const door = tile.type === 'door';
+    if (!door && !Colony.walls.includes(tile.type)) return;
+    const joins = pos => Colony.walls.includes(tiles[pos]?.type) || tiles[pos]?.type === 'door';
+    const left = index % W > 0 && joins(index - 1), right = index % W < W - 1 && joins(index + 1);
+    const up = joins(index - W), down = joins(index + W);
+    g.save();
+    g.translate(x + 12, y + 12);
+    if (door) {
+      if ((up || down) && !left && !right) g.rotate(Math.PI / 2);
+      inkShape(g, roundedPath(-12, -4, 24, 8, 1), '#ad7b53');
+      inkShape(g, new Path2D('M-9-4V4M9-4V4M-7-1Q0-2 7-1'), null, '#6e4a37');
+      inkOval(g, '#e6ca82', 5, 1, 1, .85, true);
+    } else {
+      const [material, edge] = ({ ironWall: ['#70828b', '#bec8c6'], stoneWall: ['#858479', '#b9b9a7'],
+        blockWall: ['#978974', '#c9b398'] })[tile.type] ?? ['#987254', '#c5a279'];
+      const segment = outline => {
+        g.lineWidth = outline ? 11 : 8;
+        g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = outline ? inkEdge : material;
+        g.beginPath();
+        g.moveTo(left ? -13 : -5, 0); g.lineTo(right ? 13 : 5, 0);
+        if (up || down) { g.moveTo(0, up ? -13 : 0); g.lineTo(0, down ? 13 : 0); }
+        g.stroke();
+      };
+      segment(true); segment(false);
+      g.strokeStyle = snow ? '#dbdfcb' : edge;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(left ? -12 : -4, -2.5); g.lineTo(right ? 12 : 4, -2.5);
+      if (up || down) { g.moveTo(-2.5, up ? -12 : 0); g.lineTo(-2.5, down ? 12 : 0); }
+      g.stroke();
+      g.strokeStyle = '#4e413d93';
+      g.lineWidth = .8;
+      g.beginPath();
+      if (tile.type === 'wall') {
+        g.moveTo(-6, 1.6); g.quadraticCurveTo(0, .8, 6, 1.6);
+      } else {
+        g.moveTo(-7, .5); g.lineTo(7, .5);
+        g.moveTo(-3, -.3); g.lineTo(-3, -3);
+        g.moveTo(3, 1); g.lineTo(3, 3);
       }
-    } else if (tile.type === 'hut' || tile.type === 'damagedHut') {
-      rect(g, '#252f27', x + 1, y + 20, 24, 4);
-      rect(g, '#4d392b', x + 3, y + 6, 19, 16);
-      rect(g, '#ae8053', x + 4, y + 8, 17, 13);
-      for (let row = 10; row <= 19; row += 4) rect(g, '#785437', x + 4, y + row, 17, 1);
-      rect(g, '#493329', x + 10, y + 13, 6, 9);
-      rect(g, '#f1c479', x + 5, y + 12, 4, 4);
-      rect(g, '#f1c479', x + 17, y + 12, 3, 4);
-      rect(g, '#584740', x + 17, y - 8, 5, 11);
-      rect(g, '#a1826d', x + 16, y - 8, 7, 2);
-      poly(g, '#412b26', x, y, [[0,6],[12,-8],[14,-8],[25,6],[24,9],[0,9]]);
-      poly(g, '#bd6947', x, y, [[1,6],[12,-7],[13,-7],[13,6]]);
-      poly(g, '#8d4934', x, y, [[13,-7],[24,6],[13,6]]);
-      rect(g, '#e39867', x + 7, y + 1, 6, 1);
-      rect(g, '#d38056', x + 4, y + 4, 9, 1);
-      rect(g, '#cb7a53', x + 13, y + 4, 9, 1);
-      if (tile.type === 'damagedHut') {
-        poly(g, '#392a28', x, y, [[13,-6],[20,2],[18,5],[14,4],[11,7],[8,4],[11,3],[10,0]]);
-        rect(g, '#d6a66f', x + 10, y + 1, 7, 2);
-        rect(g, '#d6a66f', x + 10, y + 4, 5, 1);
-        rect(g, '#a36e4b', x + 20, y + 17, 5, 2);
-      }
-      if (snow) {
-        poly(g, '#d6d8c0', x, y, [[2,5],[12,-7],[13,-7],[13,-5],[10,-3],[6,5]]);
-      }
-    } else if (tile.type === 'infirmary') {
-      rect(g, '#293532', x + 1, y + 20, 24, 4);
-      poly(g, '#334845', x, y, [[0,21],[1,6],[5,-4],[19,-4],[24,7],[24,21]]);
-      poly(g, '#6ba398', x, y, [[1,8],[6,-4],[18,-4],[23,8]]);
-      poly(g, '#b5d1bb', x, y, [[4,4],[7,-3],[17,-3],[20,4]]);
-      rect(g, '#6ea697', x + 2, y + 8, 21, 12);
-      rect(g, '#b9cdb7', x + 4, y + 11, 5, 7);
-      rect(g, '#314c48', x + 16, y + 12, 5, 9);
-      rect(g, '#f2e7cc', x + 8, y + 1, 9, 9);
-      rect(g, '#a94e47', x + 9, y + 4, 7, 3);
-      rect(g, '#a94e47', x + 11, y + 2, 3, 7);
-      rect(g, '#d2c9a6', x + 2, y + 19, 7, 2);
-    } else if (tile.type === 'pantry') {
-      rect(g, '#293129', x, y + 20, 26, 4);
-      rect(g, '#543e2e', x + 1, y + 5, 23, 16);
-      rect(g, '#b78951', x + 2, y + 7, 21, 13);
-      rect(g, '#503d2e', x + 6, y + 9, 13, 12);
-      rect(g, '#8b643c', x + 7, y + 10, 11, 10);
-      rect(g, '#d9a768', x + 8, y + 13, 9, 2);
-      rect(g, '#553b29', x + 12, y + 10, 1, 10);
-      poly(g, '#4b4030', x, y, [[0,8],[4,-2],[20,-2],[25,7],[25,9],[0,9]]);
-      poly(g, '#ccaa59', x, y, [[1,7],[5,-2],[20,-2],[24,7]]);
-      rect(g, '#f0cc75', x + 5, y, 15, 2);
-      rect(g, '#a58149', x + 3, y + 5, 20, 1);
-      poly(g, '#e5c58d', x, y, [[0,15],[5,15],[7,17],[7,21],[6,22],[0,22]]);
-      rect(g, '#f4dba5', x + 1, y + 16, 4, 2);
-      rect(g, '#6a4732', x + 18, y + 16, 6, 6);
-      rect(g, '#c98d56', x + 19, y + 17, 4, 4);
-      rect(g, '#e0b87b', x + 20, y + 18, 2, 2);
-    } else if (tile.type === 'beacon') {
-      rect(g, '#3b4534', x + 1, y + 20, 23, 4);
-      poly(g, '#4d3c31', x, y, [[2,22],[7,-8],[17,-8],[22,22],[18,22],[14,-4],[10,-4],[6,22]]);
-      poly(g, '#9d7850', x, y, [[4,20],[8,-6],[10,-6],[6,20]]);
-      poly(g, '#826244', x, y, [[16,-5],[20,20],[18,20],[14,-5]]);
-      rect(g, '#b38957', x + 6, y + 12, 12, 2);
-      rect(g, '#907255', x + 8, y + 4, 8, 2);
-      rect(g, '#443c2c', x + 4, y - 11, 16, 5);
-      rect(g, '#cfaa64', x + 6, y - 11, 12, 3);
-      poly(g, '#635035', x, y, [[6,-12],[7,-17],[17,-17],[18,-12],[15,-9],[9,-9]]);
-      poly(g, '#f2c877', x, y, [[9,-16],[15,-16],[17,-13],[15,-10],[9,-10],[7,-13]]);
-      rect(g, '#fff0ac', x + 10, y - 15, 4, 3);
-    } else if (tile.type === 'field') {
-      const ripe = tick >= tile.ready;
-      rect(g, '#5c4634', x, y + 2, 24, 21);
-      for (let row = 4; row < 22; row += 6) {
-        rect(g, '#896747', x, y + row + 1, 24, 2);
-        for (let col = 3; col < 23; col += 5) {
-          rect(g, ripe ? '#cbaf61' : '#7f9857', x + col, y + row - (ripe ? 1 : 0), 2, ripe ? 4 : 2);
-          if (ripe) rect(g, '#ebcb79', x + col - 1, y + row - 1, 3, 1);
-        }
-      }
-    } else if (tile.type === 'plot' || tile.type === 'herbs') {
-      const herbs = tile.type === 'herbs';
-      rect(g, '#353b2a', x, y + 3, 24, 20);
-      rect(g, herbs ? '#baa2ac' : '#c5a46b', x + 1, y + 4, 22, 17);
-      rect(g, herbs ? '#5a5349' : '#674d37', x + 2, y + 5, 20, 15);
-      const ripe = tick >= tile.ready;
-      if (herbs) {
-        for (const [dx, dy] of [[6,9],[12,9],[18,9],[6,16],[12,16],[18,16]]) {
-          rect(g, '#a3ba75', x + dx - 2, y + dy, 5, 2);
-          rect(g, ripe ? '#e3aacd' : '#9cb786', x + dx - 1, y + dy - 2, 3, 3);
-          if (ripe) rect(g, '#f3d0df', x + dx, y + dy - 2, 1, 1);
+      g.stroke();
+    }
+    g.restore();
+  }
+  function paintFloor(g, x, y, index, type) {
+    const tiled = type === 'tileFloor', stone = type === 'stoneFloor';
+    const spacing = tiled ? 6 : stone ? 8 : 5;
+    rect(g, tiled ? '#b6a48c' : stone ? '#8d9082' : '#a98762', x, y, T, T);
+    g.save();
+    g.translate(x, y);
+    g.lineWidth = .65;
+    g.strokeStyle = tiled || stone ? '#51493e87' : '#72523b';
+    g.beginPath();
+    for (let row = 0; row < T; row += spacing) {
+      g.moveTo(0, row + .4); g.lineTo(T, row + .4);
+      if (tiled || stone) {
+        for (let column = (stone && row % 16 ? 4 : 0); column < T; column += spacing) {
+          g.moveTo(column + .3, row); g.lineTo(column + .3, row + spacing);
         }
       } else {
-        for (let row = 7; row <= 17; row += 5) {
-          rect(g, '#8e6848', x + 3, y + row + 1, 18, 2);
-          for (let col = 4; col < 20; col += 5) {
-            rect(g, ripe ? '#e3bd65' : '#b4b86e', x + col, y + row - 1, 2, 3);
-            rect(g, '#8c9a56', x + col + 2, y + row, 1, 2);
-          }
-        }
+        const start = 2 + (row + index) % 11;
+        g.moveTo(start, row + 2); g.quadraticCurveTo(start + 4, row + 2.5, start + 8, row + 2);
       }
-    } else if (['boulder', 'copperVein', 'ironVein'].includes(tile.type)) {
-      poly(g, '#414a43', x, y, [[0,17],[3,8],[8,3],[18,4],[23,11],[23,17],[18,22],[4,21]]);
-      poly(g, '#797d6d', x, y, [[3,12],[8,3],[18,4],[22,10],[16,15],[7,16]]);
-      poly(g, '#a6a08a', x, y, [[8,4],[17,5],[19,7],[14,9],[6,10]]);
-      rect(g, '#596252', x + 5, y + 17, 9, 2);
-      rect(g, '#b0a888', x + 15, y + 11, 3, 2);
-      if (tile.type !== 'boulder') {
-        const copper = tile.type === 'copperVein';
-        poly(g, copper ? '#6c4436' : '#444450', x, y, [[5,11],[10,8],[13,9],[16,5],[20,9],[17,13],[12,12],[8,17],[5,16]]);
-        poly(g, copper ? '#d68e5a' : '#c2bec6', x, y, [[5,11],[10,8],[13,9],[16,5],[19,8],[16,11],[12,11],[8,15],[5,15]]);
-        rect(g, copper ? '#91af86' : '#9b7881', x + 11, y + 15, 5, 2);
-        rect(g, copper ? '#edbb89' : '#ebe3de', x + 14, y + 8, 3, 1);
-      }
-    } else if (tile.type === 'oldMill' || tile.type === 'clearedMill') {
-      rect(g, '#36362e', x + 1, y + 19, 23, 4);
-      if (tile.type === 'oldMill') {
-        rect(g, '#90694b', x + 2, y + 8, 14, 13);
-        poly(g, '#684536', x, y, [[0,9],[3,2],[8,-4],[16,4],[18,11],[12,11],[11,8]]);
-        poly(g, '#b98155', x, y, [[1,8],[8,-3],[14,3],[11,8]]);
-        rect(g, '#4c3b2f', x + 5, y + 11, 5, 10);
-      }
-      poly(g, '#684a33', x, y, [[13,9],[20,9],[23,13],[23,19],[19,22],[13,21],[10,17],[10,13]]);
-      poly(g, '#b99669', x, y, [[13,10],[20,10],[22,14],[22,18],[18,21],[13,20],[11,17],[11,13]]);
-      rect(g, '#604634', x + 13, y + 12, 7, 7);
-      rect(g, '#c1a073', x + 16, y + 10, 2, 11);
-      rect(g, '#c1a073', x + 11, y + 15, 11, 2);
-    } else if (tile.type === 'spring') {
-      poly(g, '#425c57', x, y, [[0,16],[1,9],[7,5],[17,4],[23,9],[24,16],[18,22],[6,22]]);
-      poly(g, '#698b7c', x, y, [[1,14],[4,8],[9,6],[17,6],[22,10],[21,16],[16,20],[7,19]]);
-      poly(g, '#518e8b', x, y, [[4,12],[9,8],[17,8],[20,11],[18,16],[13,19],[6,17]]);
-      rect(g, '#a9cbbc', x + 9, y + 10, 7, 1);
-      rect(g, '#8bc7b5', x + 7, y + 14, 10, 1);
-      rect(g, '#b3be8c', x + 2, y + 13, 2, 4);
-      rect(g, '#a4bd89', x + 19, y + 12, 2, 5);
-    } else if (tile.type === 'stonecutter') {
-      rect(g, '#3e4537', x + 2, y + 19, 21, 4);
-      rect(g, '#7a5e43', x + 3, y + 12, 17, 9);
-      rect(g, '#a6a28b', x + 2, y + 8, 20, 7);
-      rect(g, '#d3c8ab', x + 2, y + 8, 20, 2);
-      rect(g, '#6e7b75', x + 5, y + 3, 8, 7);
-      rect(g, '#b5bbaa', x + 6, y + 3, 7, 2);
-      poly(g, '#c9cbc2', x, y, [[12,10],[17,4],[19,5],[15,11]]);
-      rect(g, '#4f4d3d', x + 7, y + 17, 9, 2);
-      rect(g, '#9b9b86', x + 16, y + 17, 6, 4);
-    } else if (tile.type === 'kitchen') {
-      rect(g, '#29322a', x + 1, y + 20, 24, 4);
-      rect(g, '#795642', x + 2, y + 13, 20, 9);
-      rect(g, '#ce9f69', x + 1, y + 13, 22, 3);
-      rect(g, '#f3d3a0', x + 2, y + 13, 5, 2);
-      rect(g, '#f3d3a0', x + 18, y + 13, 4, 2);
-      poly(g, '#303a36', x, y, [[4,6],[20,6],[19,11],[16,15],[8,15],[5,11]]);
-      rect(g, '#98a295', x + 3, y + 6, 18, 2);
-      rect(g, '#ebc981', x + 8, y + 8, 8, 2);
-      rect(g, '#f4deaa', x + 9, y + 3, 2, 2);
-      rect(g, '#f4deaa', x + 13, y, 2, 4);
-      rect(g, '#493229', x + 8, y + 17, 9, 4);
-      rect(g, '#f1a261', x + 10, y + 18, 5, 2);
-    } else if (tile.type === 'smelter') {
-      rect(g, '#2d322e', x + 1, y + 20, 24, 4);
-      poly(g, '#485259', x, y, [[2,21],[2,9],[7,2],[16,2],[22,9],[22,21]]);
-      poly(g, '#8c9290', x, y, [[3,10],[8,3],[16,3],[21,10]]);
-      rect(g, '#475056', x + 11, y - 8, 8, 13);
-      rect(g, '#9b9c8e', x + 10, y - 8, 10, 3);
-      rect(g, '#6d7779', x + 5, y + 10, 14, 9);
-      poly(g, '#3c3030', x, y, [[6,20],[6,14],[8,11],[16,11],[18,14],[18,20]]);
-      poly(g, '#c76645', x, y, [[8,19],[8,14],[10,13],[14,13],[16,15],[16,19]]);
-      rect(g, '#ffc17a', x + 9, y + 17, 6, 2);
-      rect(g, '#b7b9a0', x + 17, y + 20, 7, 2);
-    } else if (tile.type === 'pen') {
-      rect(g, '#343d2e', x, y + 3, 24, 21);
-      rect(g, '#a78d5d', x + 3, y + 6, 18, 15);
-      rect(g, '#68523c', x + 5, y + 7, 10, 4);
-      rect(g, '#bdc28a', x + 6, y + 8, 8, 2);
-      rect(g, '#dcb375', x + 2, y + 5, 20, 2);
-      rect(g, '#bd905b', x + 2, y + 19, 7, 2);
-      rect(g, '#bd905b', x + 15, y + 19, 7, 2);
-      for (const dx of [1, 21]) {
-        rect(g, '#79573d', x + dx, y + 4, 3, 18);
-        for (const dy of [3, 12, 19]) rect(g, '#e0bf83', x + dx, y + dy, 3, 3);
-      }
-      rect(g, '#dad7a0', x + 15, y + 13, 4, 2);
-    } else if (tile.type === 'ruins' || tile.type === 'clearedRuin') {
-      rect(g, '#4e4940', x + 1, y + 6, 22, 16);
-      rect(g, '#847459', x + 4, y + 8, 16, 12);
-      poly(g, '#8b8a74', x, y, [[1,10],[1,3],[6,3],[6,6],[13,6],[13,9],[6,9],[6,17],[2,17],[2,10]]);
-      rect(g, '#b9ad85', x + 3, y + 4, 3, 2);
-      rect(g, '#766852', x + 18, y + 15, 5, 5);
-      if (tile.type === 'ruins') {
-        rect(g, '#6b4830', x + 9, y + 11, 9, 8);
-        rect(g, '#b18b56', x + 9, y + 11, 9, 4);
-        rect(g, '#d8b774', x + 13, y + 14, 1, 2);
-      }
-    } else if (tile.type === 'reeds' || tile.type === 'wildHerbs') {
-      const herb = tile.type === 'wildHerbs';
-      const bloom = !herb || !(tick < tile.ready);
-      for (const [dx, dy, h] of [[4,16,9],[10,19,12],[15,20,8],[19,14,9]]) {
-        rect(g, '#405b43', x + dx, y + dy - h, 2, h);
-        rect(g, '#788855', x + dx - 2, y + dy - 4, 4, 2);
-        if (bloom) rect(g, herb ? '#c8a66e' : '#ac8961', x + dx - 1, y + dy - h, 3, 3);
-      }
-    } else if (tile.type === 'fishing' && !(tick < tile.ready)) {
-      rect(g, '#8cb4aa', x + 4, y + 9, 7, 1);
-      rect(g, '#a8c8b7', x + 10, y + 14, 9, 1);
-      rect(g, '#f0c785', x + 13, y + 11, 2, 3);
-    } else if (tile.type === 'rock') {
-      poly(g, '#485343', x, y, [[2,17],[4,11],[9,7],[15,8],[21,13],[21,19],[14,22],[5,21]]);
-      poly(g, '#78806a', x, y, [[4,13],[9,8],[15,9],[19,13],[15,16],[7,17]]);
-      rect(g, '#938e74', x + 9, y + 10, 5, 2);
-    } else if (tile.type === 'stump') {
-      rect(g, '#3d4734', x + 6, y + 16, 13, 4);
-      rect(g, '#69533b', x + 8, y + 12, 9, 6);
-      rect(g, '#af8d5f', x + 9, y + 11, 7, 3);
-      rect(g, '#796246', x + 12, y + 12, 3, 1);
-    } else if (tile.type === 'fire') {
-      poly(g, '#aa8c56', x, y, [[3,7],[8,4],[17,4],[23,9],[23,17],[17,22],[7,22],[2,16]]);
-      poly(g, '#62523c', x, y, [[6,9],[10,6],[16,6],[20,10],[20,16],[16,19],[8,19],[5,15]]);
-      rect(g, '#4b382b', x + 8, y + 14, 10, 3);
-      for (const [dx, dy] of [[6,9],[9,7],[17,9],[19,14],[14,17],[7,16]]) rect(g, '#a09a7b', x + dx, y + dy, 3, 2);
     }
+    g.stroke(); g.restore();
   }
   let groundKey = '';
-  function furniture(g, tile, x, y, index, tiles, snow) {
-    const stone = tile.type === 'stoneWall';
-    const block = tile.type === 'blockWall';
-    const iron = tile.type === 'ironWall';
-    const wall = Colony.walls.includes(tile.type);
-    if (wall || tile.type === 'door') {
-      const joined = pos => Colony.walls.includes(tiles[pos]?.type) || tiles[pos]?.type === 'door';
-      const connections = [
-        index % W > 0 && joined(index - 1), index % W < W - 1 && joined(index + 1),
-        joined(index - W), joined(index + W)
-      ];
-      const [left, right, up, down] = connections;
-      if (wall) {
-        const timber = (dx, dy, w, h) => {
-          rect(g, iron ? '#353c45' : block ? '#5b5247' : stone ? '#484c47' : '#48372a', x + dx, y + dy, w, h);
-          rect(g, iron ? '#647d8e' : block ? '#aa9981' : stone ? '#8d8d7d' : '#a1734e', x + dx, y + dy, w, h - 3);
-          rect(g, iron ? '#abc1ca' : block ? '#e0cbb0' : snow || stone ? '#c2c2ad' : '#dbad78', x + dx, y + dy, w, 2);
-          if (stone || block) {
-            rect(g, '#626957', x + dx, y + dy + 5, w, 1);
-            for (let i = 4; i < w - 2; i += block ? 6 : 7) {
-              rect(g, '#666c5e', x + dx + i, y + dy + 2, 1, 3);
-              if (block) rect(g, '#7e7564', x + dx + i - 2, y + dy + 6, 1, 3);
-            }
-          } else if (iron) {
-            for (let i = 3; i < w - 2; i += 8) rect(g, '#c5d2d4', x + dx + i, y + dy + 4, 2, 2);
-          } else {
-            rect(g, '#725038', x + dx, y + dy + 5, w, 1);
-          }
-        };
-        timber(left ? 0 : 6, 6, (right ? 24 : 18) - (left ? 0 : 6), 12);
-        if (up) timber(6, 0, 12, 8);
-        if (down) timber(6, 16, 12, 8);
-        if (!block) rect(g, iron ? '#cad3c8' : stone ? '#666b63' : '#674a34', x + 11, y + 8, 2, iron ? 2 : 5);
-        return;
-      }
-      const vertical = (up || down) && !left && !right;
-      const plank = (dx, dy, w, h, color) => rect(g, color, x + (vertical ? dy : dx), y + (vertical ? dx : dy),
-        vertical ? h : w, vertical ? w : h);
-      plank(0, 7, 24, 10, '#523b2a');
-      plank(2, 8, 20, 7, '#bb8a58');
-      plank(4, 8, 15, 1, '#e4b777');
-      plank(2, 8, 3, 8, '#e7ba7a');
-      plank(19, 8, 3, 8, '#e7ba7a');
-      plank(14, 11, 3, 2, '#fff0aa');
-    } else if (tile.type === 'stove') {
-      rect(g, '#43362c', x + 5, y + 18, 14, 4);
-      poly(g, '#975338', x, y, [[3,9],[21,9],[18,16],[14,18],[10,18],[6,16]]);
-      rect(g, '#eaad75', x + 3, y + 9, 18, 3);
-      rect(g, '#54382c', x + 6, y + 12, 12, 3);
-      poly(g, '#f2ac69', x, y, [[8,12],[10,6],[12,8],[13,4],[16,12]]);
-      rect(g, '#ffe1a0', x + 11, y + 9, 3, 3);
-    } else if (tile.type === 'lamp') {
-      rect(g, '#5e4732', x + 7, y + 19, 10, 3);
-      rect(g, '#a56a4a', x + 11, y + 12, 2, 8);
-      poly(g, '#b17f48', x, y, [[6,8],[9,4],[15,4],[18,8],[16,14],[8,14]]);
-      rect(g, '#624733', x + 8, y + 8, 8, 5);
-      rect(g, '#f2cd83', x + 10, y + 8, 4, 4);
-      rect(g, '#fff0ab', x + 11, y + 8, 2, 3);
-    } else if (tile.type === 'shelf') {
-      rect(g, '#4c392c', x + 2, y + 4, 20, 17);
-      rect(g, '#b88758', x + 3, y + 5, 18, 2);
-      rect(g, '#bd9260', x + 3, y + 12, 18, 2);
-      rect(g, '#d6ba85', x + 4, y + 9, 5, 3);
-      rect(g, '#be9c67', x + 13, y + 8, 5, 4);
-      rect(g, '#a9754d', x + 4, y + 15, 7, 4);
-      rect(g, '#a9754d', x + 13, y + 15, 5, 4);
-      rect(g, '#ceab76', x + 2, y + 5, 2, 17);
-      rect(g, '#ceab76', x + 20, y + 5, 2, 17);
-    } else if (tile.type === 'bed' || tile.type === 'hospitalBed') {
-      const medical = tile.type === 'hospitalBed';
-      rect(g, '#544338', x + 4, y + 20, 16, 3);
-      rect(g, '#b88c5b', x + 4, y + 2, 15, 19);
-      rect(g, '#e9dac0', x + 6, y + 4, 11, 5);
-      rect(g, medical ? '#a0b9a4' : '#526f8b', x + 6, y + 10, 11, 9);
-      rect(g, medical ? '#d6debf' : '#9fbbcc', x + 6, y + 10, 11, 2);
-      if (medical) {
-        rect(g, '#a2554c', x + 9, y + 14, 5, 1);
-        rect(g, '#a2554c', x + 11, y + 12, 1, 5);
-      } else rect(g, '#7799ad', x + 6, y + 16, 11, 1);
-      rect(g, '#645445', x + 4, y + 1, 15, 2);
-    } else if (tile.type === 'table') {
-      rect(g, '#4f3a2a', x + 4, y + 13, 15, 5);
-      rect(g, '#b68d62', x + 3, y + 5, 18, 9);
-      rect(g, '#d2a778', x + 4, y + 5, 16, 2);
-      rect(g, '#6e503a', x + 5, y + 18, 14, 4);
-      rect(g, '#9a724c', x + 5, y + 18, 14, 2);
-      rect(g, '#efe2b4', x + 6, y + 8, 4, 3);
-      rect(g, '#efe2b4', x + 14, y + 8, 4, 3);
-      rect(g, '#b5714d', x + 7, y + 9, 2, 1);
-      rect(g, '#b5714d', x + 15, y + 9, 2, 1);
-    }
-  }
-  function floorArt(g, x, y, index, type) {
-    if (type === 'tileFloor') {
-      rect(g, '#5c564d', x, y, T, T);
-      for (let row = 0; row < T; row += 6) for (let col = 0; col < T; col += 6) {
-        rect(g, (row + col) % 12 ? '#a28f76' : '#c3b499', x + col, y + row, 5, 5);
-        rect(g, '#d2c3a9', x + col + 1, y + row, 3, 1);
-      }
-    } else if (type === 'stoneFloor') {
-      rect(g, '#51564e', x, y, T, T);
-      for (let row = 0; row < T; row += 8) for (let col = 0; col < T; col += 8) {
-        rect(g, (row + col + index) % 3 === 0 ? '#929181' : '#797c70', x + col, y + row, 7, 7);
-        rect(g, '#acac99', x + col + 1, y + row + 1, 4, 1);
-      }
-    } else for (let board = 0; board < T; board += 6) {
-      rect(g, (board + index) % 4 === 0 ? '#a28660' : '#927852', x, y + board, T, 5);
-      rect(g, '#6f573e', x, y + board + 5, T, 1);
-      rect(g, '#b79970', x + (board * 3 + index) % 15, y + board + 1, 7, 1);
-    }
-  }
   const artTiles = {};
   function projectArt(g, x, y, type) {
     const tile = artTiles[type] ?? (artTiles[type] = { type, variant: 0, ready: 0 });
-    if (Colony.floors.includes(type)) floorArt(g, x, y, 0, type);
+    if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
     else {
       sprite(g, x, y, 0, tile, 0);
       const sides = Colony.walls.includes(type) ? { 0: tile, 2: tile } : {};
-      furniture(g, tile, x, y, 1, sides, false);
+      drawWalls(g, tile, x, y, 1, sides, false);
     }
   }
   function buildThumb(type) {
     const canvas = document.createElement('canvas');
     canvas.className = 'build-art';
-    canvas.width = 32; canvas.height = 34;
+    canvas.width = 64; canvas.height = 68;
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
+    g.scale(2, 2);
     if (Object.hasOwn(Colony.roomTemplates, type)) {
       rect(g, '#b88a60', 2, 4, 28, 27);
       rect(g, '#5f4e3d', 5, 7, 22, 20);
@@ -696,7 +534,7 @@
     const type = Colony.blueprint(tile) ?? tile?.type;
     return Colony.walls.includes(type) || type === 'door';
   }
-  let landscapeState, landscapeTick, landscapeInk, groundBounds;
+  let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
   function invalidateTerrain() { landscapeState = null; }
   function landscape(s, ink, canvas, view) {
     const bound = (value, size) => Math.max(0, Math.min(size, value));
@@ -707,13 +545,15 @@
     const fits = groundBounds && x0 >= groundBounds[0] + Number(groundBounds[0] > 0) &&
       y0 >= groundBounds[1] + Number(groundBounds[1] > 0) &&
       x1 <= groundBounds[2] - Number(groundBounds[2] < W) && y1 <= groundBounds[3] - Number(groundBounds[3] < H);
-    if (fits && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink) return;
+    const scale = Math.min(3, Math.max(1, Math.round(view.scale * 2) / 2));
+    if (fits && rasterScale === scale && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink) return;
     if (!fits) groundBounds = [bound(x0 - 5, W), bound(y0 - 5, H), bound(x1 + 5, W), bound(y1 + 5, H)];
     landscapeState = s;
     landscapeTick = s.tick;
     landscapeInk = ink;
+    rasterScale = scale;
     const snow = s.weather === 'cold';
-    const key = s.seed + ':' + snow + ':' + ink + ':' + groundBounds.join(',') + ':' +
+    const key = s.seed + ':' + snow + ':' + ink + ':' + rasterScale + ':' + groundBounds.join(',') + ':' +
       s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
       (t.stockpile ? 'S' : '') + (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
       (s.tick >= t.ready ? '+' : '') + (s.tick < t.bareUntil ? '-' : '')).join('|');
@@ -722,14 +562,23 @@
     const indoors = s.tiles.some(tile => Colony.walls.includes(tile.type)) ? Colony.indoorTiles(s) : [];
     const contains = index => index % W >= groundBounds[0] && index % W < groundBounds[2] &&
       Math.floor(index / W) >= groundBounds[1] && Math.floor(index / W) < groundBounds[3];
-    ctx.clearRect(-SIDE, -OVERHANG, ground.width, ground.height);
+    const width = Math.ceil(((groundBounds[2] - groundBounds[0]) * T + 2 * SIDE) * rasterScale);
+    const height = Math.ceil(((groundBounds[3] - groundBounds[1]) * T + OVERHANG + SIDE) * rasterScale);
+    if (ground.width !== width || ground.height !== height) {
+      ground.width = width;
+      ground.height = height;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.setTransform(rasterScale, 0, 0, rasterScale, (SIDE - groundBounds[0] * T) * rasterScale,
+      (OVERHANG - groundBounds[1] * T) * rasterScale);
     s.tiles.forEach((tile, index) => {
       if (!contains(index)) return;
       const x = index % W * T, y = Math.floor(index / W) * T;
       const variation = index * 199 + s.seed;
-      (ink ? inkTerrain : terrain)(ctx, x, y, variation, tile.variant, tile.type, snow, tile.biome);
+      terrain(ctx, x, y, variation, tile.type, snow, tile.biome, ink);
       if (indoors[index]) rect(ctx, ink ? '#a98d68' : '#72614b', x, y, T, T);
-      if (tile.floor) floorArt(ctx, x, y, index, tile.floorKind);
+      if (tile.floor) paintFloor(ctx, x, y, index, tile.floorKind);
       else if (!indoors[index] && snow && ['grass', 'tree', 'rock', 'stump'].includes(tile.type)) groundSnow(ctx, x, y, variation);
       if (wet(tile.type)) {
         const left = index % W > 0 && wet(s.tiles[index - 1].type);
@@ -742,27 +591,18 @@
           if (!s.tiles[index - W] || !wet(s.tiles[index - W].type)) rect(ctx, '#749177', x, y, T, 2);
           if (!s.tiles[index + W] || !wet(s.tiles[index + W].type)) rect(ctx, '#809378', x, y + 22, T, 2);
         }
-        if (tile.type === 'bridge') {
-          rect(ctx, '#524532', x, y + 6, T, 14);
-          for (let dx = 0; dx < T; dx += 4) rect(ctx, '#9b7851', x + dx, y + 7, 3, 11);
-          rect(ctx, '#b39667', x, y + 7, T, 1);
-        } else if (tile.type === 'wreck') {
-          poly(ctx, '#725d42', x, y, [[0,7],[10,7],[8,10],[9,12],[6,14],[8,17],[0,19]]);
-          poly(ctx, '#a98054', x, y, [[13,16],[21,20],[20,22],[12,17]]);
-          rect(ctx, '#839f90', x + 9, y + 7, 5, 1);
-          rect(ctx, '#77998c', x + 13, y + 13, 6, 1);
-        }
+        if (tile.type === 'bridge' || tile.type === 'wreck') drawBridge(ctx, x, y, tile.type);
       } else if (!snow && ['meadow', 'heath', 'upland'].includes(tile.biome) && tile.type === 'grass' && !tile.floor && !indoors[index]) {
         for (let n = 0; n < (tile.biome === 'upland' ? 2 : 4); n++) {
           const fx = x + Math.floor(noise(variation + n * 13) * 19);
           const fy = y + Math.floor(noise(variation + n * 19 + 2) * 18);
-          rect(ctx, '#76904f', fx + 1, fy + 1, 1, 3);
-          rect(ctx, tile.biome === 'heath' ? (n % 2 ? '#b8899c' : '#a27487') : (n % 2 ? '#e0bd67' : '#e0d0ac'), fx, fy, 3, 2);
+          inkOval(ctx, '#76904f', fx, fy + 2, .65, 1.6);
+          inkOval(ctx, tile.biome === 'heath' ? (n % 2 ? '#b8899c' : '#a27487') : (n % 2 ? '#e0bd67' : '#e0d0ac'), fx, fy, 1.2, .85);
         }
       } else if (!tile.floor && !indoors[index] && !snow && tile.type === 'grass' && tile.variant === 5 && !(s.tick < tile.bareUntil)) {
-        rect(ctx, '#3e553b', x + 15, y + 15, 7, 4);
-        rect(ctx, '#b89172', x + 16, y + 15, 2, 2);
-        rect(ctx, '#c5a17a', x + 20, y + 17, 2, 1);
+        inkOval(ctx, '#3e553b', x + 18, y + 17, 3.6, 2.2);
+        inkOval(ctx, '#ca9275', x + 17, y + 16, .9, 1);
+        inkOval(ctx, '#d2a77e', x + 20, y + 17, 1, .8);
       }
       if (tile.stockpile) {
         rect(ctx, '#8dd6bd38', x + 1, y + 1, 22, 22);
@@ -775,9 +615,9 @@
       const behind = s.tiles[index - W];
       if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) ||
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
-      (ink ? inkSprite : sprite)(ctx, x, y, index, tile, s.tick, snow);
+      sprite(ctx, x, y, index, tile, s.tick, snow, ink);
       ctx.globalAlpha = 1;
-      furniture(ctx, tile, x, y, index, s.tiles, snow && !indoors[index]);
+      drawWalls(ctx, tile, x, y, index, s.tiles, snow && !indoors[index]);
       const blueprint = Colony.blueprint(tile);
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
@@ -1072,7 +912,7 @@
     }
     return labels;
   }
-  function inkAnimal(g, kind, step) {
+  function animalShape(g, kind, step, ink) {
     inkOval(g, '#291e2558', 0, 4, 10, 2);
     if (kind === 'rabbit') {
       inkShape(g, inkShapes.rabbit, '#c8a58c');
@@ -1086,6 +926,12 @@
     g.moveTo(-6, -1); g.lineTo(-6 - step, 4);
     g.moveTo(4, -1); g.lineTo(5 + step, 4);
     g.stroke();
+    if (kind === 'wolf') {
+      inkShape(g, inkShapes.wolf, ink ? '#818380' : '#788791');
+      inkShape(g, inkShapes.wolfRuff, '#a6a99f', null);
+      inkOval(g, '#f4b177', 9.5, -6.6, .7, .65, true);
+      return;
+    }
     inkShape(g, deer ? inkShapes.deer : inkShapes.animal, boar ? '#80534a' : deer ? '#bc9066' : '#c8b999');
     if (boar) {
       poly(g, '#3d2927', 0, 0, [[-9,-8],[-7,-12],[-5,-9],[-3,-13],[0,-10],[4,-12],[5,-8]]);
@@ -1110,51 +956,7 @@
     g.save();
     g.translate(x, y);
     g.scale(face, 1);
-    if (kind === 'wolf') {
-      if (ink) inkOval(g, '#291e2558', 0, 3, 13, 2);
-      rect(g, '#2d3030', -7, -2, 2, 6 - step);
-      rect(g, '#2d3030', 5, -2, 2, 5 + step);
-      poly(g, '#252a2c', 0, 0, [[-14,-3],[-9,-9],[-2,-9],[3,-10],[6,-14],[8,-10],[11,-13],[11,-8],[15,-5],[13,-2],[5,-3],[-2,1],[-10,-2]]);
-      poly(g, ink ? '#8b8d8b' : '#798890', 0, 0, [[-10,-5],[-7,-8],[1,-8],[6,-9],[12,-5],[7,-4],[3,-3],[-1,-1],[-6,-2]]);
-      rect(g, '#f4b177', 9, -7, 1, 1);
-    } else if (ink) inkAnimal(g, kind, step);
-    else if (kind === 'boar') {
-      rect(g, '#26332870', -8, 2, 16, 3);
-      rect(g, '#47352b', -6, -1, 3, 5 + step);
-      rect(g, '#47352b', 3, -1, 3, 6 - step);
-      poly(g, '#50352e', 0, 0, [[-10,-2],[-10,-10],[-6,-13],[3,-13],[10,-7],[12,-3],[10,1],[-7,2]]);
-      poly(g, '#845d42', 0, 0, [[-9,-7],[-7,-11],[3,-11],[7,-7],[4,-3],[-7,-2]]);
-      rect(g, '#3e2d29', 2, -14, 3, 6);
-      rect(g, '#cca17b', 8, -6, 5, 4);
-      rect(g, '#f3dcb0', 9, -3, 2, 3);
-      rect(g, '#ffdc9a', 5, -7, 1, 1);
-    } else if (kind === 'rabbit') {
-      rect(g, '#26332870', -7, 2, 14, 3);
-      rect(g, '#705b4f', -5, -4, 9, 6);
-      rect(g, '#b9987a', -4, -5, 7, 5);
-      rect(g, '#b9987a', 2, -7, 4, 5);
-      rect(g, '#ddc2a1', 2, -11, 2, 5);
-      rect(g, '#3a332d', 4, -6, 1, 1);
-      rect(g, '#deccae', -6, -4, 2, 2);
-    } else {
-      rect(g, '#26332870', -8, 2, 16, 3);
-      const deer = kind === 'deer';
-      const fur = deer ? '#b98459' : '#dfd5b4';
-      const dark = deer ? '#5a4937' : '#625847';
-      rect(g, dark, -6, -1, 2, 5 + step);
-      rect(g, dark, 3, -1, 2, 6 - step);
-      rect(g, fur, -8, -6, 14, 7);
-      rect(g, deer ? '#e1b587' : '#f4e7c4', -6, -6, 10, 2);
-      rect(g, fur, 3, -12, 5, 9);
-      rect(g, fur, 6, -11, 5, 4);
-      rect(g, dark, 8, -10, 1, 1);
-      rect(g, dark, 4, -15, 2, 4);
-      if (deer) {
-        rect(g, dark, 2, -17, 2, 4);
-        rect(g, dark, 6, -17, 2, 4);
-        rect(g, '#e7c9a1', -3, -3, 2, 1);
-      } else rect(g, dark, 9, -7, 1, 3);
-    }
+    animalShape(g, kind, step, ink);
     g.restore();
     if (fleeing) {
       rect(g, '#dbbc8c9b', x - face * 9, y + 3, 3, 1);
@@ -1189,13 +991,16 @@
     wood: '#bd9466', bowl: '#fff0bc', twoBowls: '#ffdc9d', ingredient: '#f5ca9d', aroma: '#efb18e',
     harvest: '#cde48e', hammer: '#e8be89', heal: '#b4e9cd', delivery: '#b3e4bb',
     windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
+  const bundleShape = roundedPath(-5, -4, 10.5, 6, 1.7);
+  const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
   function drawCargo(g, item, x, y) {
     const color = ({ food: '#c48070', wood: '#bd8a57', copperOre: '#ba8468', ironOre: '#a8a9a2' })[item.key] ?? '#abb297';
-    rect(g, '#382f27', x - 5, y - 4, 11, 7);
-    rect(g, color, x - 4, y - 3, 9, 4);
-    rect(g, '#e6c7a0', x - 2, y - 4, 5, 1);
-    rect(g, '#705748', x - 1, y - 3, 2, 5);
-    if (item.urgent) rect(g, '#f7d58e', x + 4, y - 7, 2, 3);
+    g.save();
+    g.translate(x, y);
+    inkShape(g, bundleShape, color);
+    inkShape(g, bundleTie, null, '#675348');
+    if (item.urgent) inkOval(g, '#f7d58e', 5, -6, 1.2, 1.3, true);
+    g.restore();
   }
   function recoil(actor, pos, kind, effects, timestamp, reduced) {
     if (reduced || !effects.length) return [0, 0];
@@ -1313,13 +1118,14 @@
     forest(s, ink);
     landscape(s, ink, canvas, view);
     const g = canvas.getContext('2d');
-    g.imageSmoothingEnabled = ink;
+    g.imageSmoothingEnabled = true;
     rect(g, ink ? '#352e2a' : '#27362d', 0, 0, canvas.width, canvas.height);
     g.save();
     g.translate(Math.round(view.x), Math.round(view.y));
     g.scale(view.scale, view.scale);
     g.drawImage(surroundings, -MARGIN, -MARGIN);
-    g.drawImage(ground, -SIDE, -OVERHANG);
+    g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
+      ground.width / rasterScale, ground.height / rasterScale);
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
     const fx = Colony.home % W * T + 12, fy = Math.floor(Colony.home / W) * T + 12;
@@ -1332,8 +1138,13 @@
     const glow = g.createRadialGradient(fx, fy, 1, fx, fy, radius);
     glow.addColorStop(0, embers ? '#edab5a50' : '#ffc76d89'); glow.addColorStop(1, '#ff9d4800');
     g.fillStyle = glow; g.fillRect(fx - radius, fy - radius, radius * 2, radius * 2);
-    poly(g, '#e58143', fx, fy, [[-3,3],[-4,-1],[-1,-4],[0,embers ? -3 : -8-flicker],[3,-3],[4,1],[3,4]]);
-    poly(g, '#ffce73', fx, fy, [[-1,3],[-1,-1],[1,embers ? -2 : -5],[2,-1],[2,3]]);
+    g.save();
+    g.translate(fx, fy);
+    g.scale(1, embers ? .55 : 1 + flicker * .07);
+    inkShape(g, inkShapes.flame, '#d77a49', '#5e4435');
+    g.scale(.52, .62);
+    inkShape(g, inkShapes.flame, '#ffcf82', null);
+    g.restore();
     if (!embers) {
       for (let i = 0; i < 4; i++) {
         const rise = (Math.floor(timestamp / 100) + i * 7) % 28;

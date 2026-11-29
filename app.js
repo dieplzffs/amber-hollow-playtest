@@ -10,8 +10,8 @@
   try { stored = JSON.parse(window.colonyNativeSave || browserSave); } catch (_) { stored = null; }
   const meta = stored?.meta ?? C.emptyMeta();
   const graphicsModes = {
-    pixel: { name: 'Пиксели', detail: 'Чёткая сетка, светлая долина и пиксельные силуэты' },
-    ink: { name: 'Тушь', detail: 'Штриховка, кривые деревья и рисованные поселенцы' }
+    pixel: { name: 'Долина', detail: 'Тёплые цвета и контрастные силуэты' },
+    ink: { name: 'Тушь', detail: 'Приглушённые цвета и тёмные края карты' }
   };
   const settings = { sound: !!stored?.settings?.sound, graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
   const portraitFor = c => A.portrait(c, settings.graphics);
