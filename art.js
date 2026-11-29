@@ -272,6 +272,13 @@
       ['#959489', 'M-7-4-4-10 2-10 5-6 3-3Z'],
       ['#c0bfa8', 'M1-3 5-8 7-7 3-3Z']
     ],
+    butcherTable: [
+      ['#694a3b', 'M-10-4H10V8H7V3H-7V8H-10Z'],
+      ['#b18763', 'M-11 0-9-7H9L11 0V3H-11Z'],
+      ['#dfb080', 'M-8-5H0L1 0H-9Z'],
+      ['#a7aea6', 'M1-4L6-7H9L8-3 2-1Z'],
+      [null, 'M-1 1L3-3M-6-4L-7-2M-3-4L-4-2']
+    ],
     kitchen: [
       ['#865b44', 'M-10 0H10V8H7V5H-7V8H-10Z'],
       ['#bb8d5f', 'M-11 1-9-5H9L11 1V3H-11Z'],
@@ -1160,14 +1167,16 @@
   function workTool(g, c, x, y, phase, facing) {
     if (!c.task || c.task.path.length) return;
     const branch = Colony.workType(c.task.job, c.task.project);
-    if (!['wood', 'mine', 'build'].includes(branch)) return;
+    const butchering = c.task.job === 'butcher' && c.task.source === undefined;
+    if (!butchering && !['wood', 'mine', 'build'].includes(branch)) return;
     g.save();
     g.translate(x + facing * 3, y - 6);
     g.scale(facing, 1);
     g.rotate(phase ? .24 : -.43);
     rect(g, '#352825', 0, -1, 8, 3);
     rect(g, '#c19862', 1, 0, 7, 1);
-    if (branch === 'wood') poly(g, '#b2b9aa', 6, -1, [[-1,0],[3,-4],[4,2],[-1,3]]);
+    if (butchering) poly(g, '#bac3bc', 5, -1, [[0,0],[2,-4],[6,-4],[6,1]]);
+    else if (branch === 'wood') poly(g, '#b2b9aa', 6, -1, [[-1,0],[3,-4],[4,2],[-1,3]]);
     else if (branch === 'mine') poly(g, '#bcc4b9', 7, -1, [[-1,1],[1,-4],[3,-3],[4,2],[2,0]]);
     else rect(g, '#ced1c0', 6, -3, 3, 6);
     g.restore();
@@ -1187,11 +1196,17 @@
   const mealBowl = new Path2D('M-7-1H7Q6 5 0 5T-7-1Z');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
     copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
-  function drawCargo(g, item, x, y, count = false) {
+  function drawCargo(g, item, x, y, count, ink) {
     g.save();
     g.translate(x, y);
     const color = cargoColors[item.key];
-    if (item.key === 'meal') {
+    const carcass = C.carcasses[item.key];
+    if (carcass) {
+      inkOval(g, '#25282166', 0, 2, 8, 2);
+      g.save(); g.rotate(Math.PI - .13); g.scale(.62, .57);
+      animalShape(g, carcass.kind, 0, ink);
+      g.restore();
+    } else if (item.key === 'meal') {
       inkShape(g, mealBowl, '#ae6747');
       inkOval(g, '#f0cb80', 0, -1.5, 6.7, 2.7);
       inkOval(g, '#6d894a', -1.5, -2, 1.1, .6);
@@ -1480,7 +1495,7 @@
     for (const pile of [...s.piles, ...s.stacks]) {
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
-        drawCargo(g, pile, col * T + 12, row * T + 13, view.scale >= .9);
+        drawCargo(g, pile, col * T + 12, row * T + 13, view.scale >= .9, ink);
       }
     }
     for (const animal of animals) {
@@ -1521,7 +1536,7 @@
       drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
       if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
-      if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2);
+      if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
     if (s.weather === 'fog' || s.weather === 'cold') {

@@ -56,7 +56,7 @@
     mine: { name: 'Добыча', detail: 'Камень, медная и железная руда', icon: 'stone' },
     build: { name: 'Строительство', detail: 'Постройка, ремонт и разборка', icon: 'hammer' },
     haul: { name: 'Перенос', detail: 'Доставка припасов на склад', icon: 'stockpile' },
-    cook: { name: 'Готовка', detail: 'Горячие блюда на кухонном столе', icon: 'food' },
+    cook: { name: 'Готовка', detail: 'Разделка туш и приготовление блюд', icon: 'food' },
     heal: { name: 'Медицина', detail: 'Лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
     hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
@@ -113,7 +113,7 @@
     ['milkWelcome', 'Первое молоко', 'Эпическая', 'Приручённая коза сразу даёт молоко в лагере.', 'tame'],
     ['firstLunge', 'С наскока', 'Обычная', 'Первый удар по кабану наносит ещё 2 урона, а мелкая дичь быстрее сдаётся.', 'hunt'],
     ['cleanStrike', 'Точный удар', 'Редкая', 'По кабану с шансом 25% проходит двойной урон.', 'hunt'],
-    ['fieldDress', 'Разделка на месте', 'Эпическая', 'Любая добыча приносит ещё 4 порции мяса.', 'hunt'],
+    ['fieldDress', 'Разделка на месте', 'Эпическая', 'После разделки добыча охотника даёт ещё 4 порции мяса.', 'hunt'],
     ['braceShield', 'Встречный блок', 'Обычная', 'Первый укус в каждом бою с волком полностью блокируется.', 'combat'],
     ['sweep', 'Круговой удар', 'Редкая', 'Каждый удар задевает второго волка рядом на 3 урона.', 'combat'],
     ['rally', 'Держать строй', 'Эпическая', 'Победа над волком восстанавливает 10 здоровья бойцу и его товарищам рядом.', 'combat'],
@@ -170,6 +170,7 @@
     stove: { name: 'Медная жаровня', cost: 3, material: 'copper', time: 5, text: 'Греет спящих в закрытой комнате, если у лагеря есть топливо' },
     pen: { name: 'Козий загон', cost: 9, time: 8, text: 'Два места для приручённых коз. Они дают молоко' },
     kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: '2 × 1 клетки · автоматически готовит простые блюда из сырой еды' },
+    butcherTable: { name: 'Разделочный стол', cost: 5, time: 5, text: 'Поселенцы приносят туши и разделывают их на сырое мясо' },
     shelf: { name: 'Складская полка', cost: 4, time: 4, text: 'Защищает 8 порций от порчи в закрытой комнате' },
     hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Место лечения в закрытой комнате. Лекарства восстанавливают больше здоровья' },
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
@@ -181,7 +182,7 @@
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
   const furniture = ['door', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
-  const rotatableBuilds = ['door', 'bed', 'table', 'shelf', 'hospitalBed', 'kitchen', 'stonecutter', 'smelter', 'pen'];
+  const rotatableBuilds = ['door', 'bed', 'table', 'shelf', 'hospitalBed', 'kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen'];
   const modular = [...walls, ...floors, ...furniture];
   const crops = ['plot', 'field'];
   const repairs = {
@@ -213,6 +214,7 @@
   function workType(job, project) {
     if (job === 'patrol') return 'combat';
     if (job === 'clearPlants') return 'wood';
+    if (job === 'butcher') return 'cook';
     if (job === 'build' && project === 'field') return 'farm';
     if (Object.hasOwn(gathering, job)) return gathering[job].skill;
     if (job === 'smelt' || job === 'cutStone') return 'craft';
@@ -232,9 +234,16 @@
     boar: { name: 'Кабан', food: 16, interval: 4, hp: 16, damage: 8 },
     wolf: { name: 'Волк', food: 6, hp: 17, damage: 8 }
   };
+  const carcassKey = (kind, dressed) => 'carcass-' + kind + (dressed ? '-dressed' : '');
+  const carcassNames = { rabbit: 'зайца', deer: 'оленя', goat: 'козы', boar: 'кабана', wolf: 'волка' };
+  const carcasses = Object.fromEntries(Object.entries(species).flatMap(([kind, { food }]) => [false, true].map(dressed =>
+    [carcassKey(kind, dressed), { kind, food: food + (dressed ? 4 : 0), name: 'туша ' + carcassNames[kind] }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
-    copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств', meal: 'порций готовой еды' };
-  const stackLimit = key => key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
+    copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств', meal: 'порций готовой еды',
+    ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])) };
+  const isCarcass = key => Object.hasOwn(carcasses, key);
+  const stockCounts = key => key !== 'meal' && !isCarcass(key);
+  const stackLimit = key => isCarcass(key) ? 1 : key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
   const tameCost = 4, milkAmount = 5, milkInterval = 42;
   const mealMood = 4, mealHunger = 28;
   const landmarks = [
@@ -1517,7 +1526,7 @@
   function defeatWolf(s, c, wolf) {
     wolf.defeated = true;
     delete wolf.biteAt;
-    addPile(s, wolf.pos, 'food', species.wolf.food);
+    addPile(s, wolf.pos, carcassKey('wolf'), 1);
     award(s, c, 'combat', 4);
     if (has(c, 'rally')) {
       for (const person of campCrew(s)) {
@@ -2267,6 +2276,21 @@
   const storageCell = tile => tile.stockpile && bareGround(tile) && (!tile.order || floors.includes(tile.order));
   const pileAt = (s, pos) => s.piles.find(pile => pile.pos === pos);
   const stackAt = (s, pos) => s.stacks.find(stack => stack.pos === pos);
+  function takeItem(s, pos, key) {
+    const pile = pileAt(s, pos), items = pile ? s.piles : s.stacks;
+    const item = pile ?? stackAt(s, pos);
+    if (!item || item.key !== key || item.amount < 1) return false;
+    if (--item.amount === 0) items.splice(items.indexOf(item), 1);
+    if (!pile && stockCounts(key)) s.stock[key]--;
+    return true;
+  }
+  function carcassCount(s) {
+    return [...s.piles, ...s.stacks, ...living(s).map(person => person.carry)]
+      .reduce((count, item) => count + (isCarcass(item?.key) ? item.amount : 0), 0);
+  }
+  function carcassReserved(s, pos, worker) {
+    return campCrew(s).some(person => person !== worker && person.task?.job === 'butcher' && person.task.source === pos);
+  }
   function mealCount(s) {
     const count = items => items.reduce((total, item) => total + (item?.key === 'meal' ? item.amount : 0), 0);
     return count(s.piles) + count(s.stacks) + count(living(s).map(person => person.carry));
@@ -2307,7 +2331,7 @@
     const stack = stackAt(s, pos);
     if (stack) stack.amount += amount;
     else s.stacks.push({ pos, key, amount });
-    if (key !== 'meal') s.stock[key] += amount;
+    if (stockCounts(key)) s.stock[key] += amount;
   }
   function spendStock(s, key, amount) {
     s.stock[key] -= amount;
@@ -2325,7 +2349,7 @@
     const stack = stackAt(s, pos);
     if (!stack) return;
     s.stacks.splice(s.stacks.indexOf(stack), 1);
-    if (stack.key !== 'meal') s.stock[stack.key] -= stack.amount;
+    if (stockCounts(stack.key)) s.stock[stack.key] -= stack.amount;
     const target = passable(s.tiles[pos]) ? pos : neighbors(pos).find(near => passable(s.tiles[near])) ?? pos;
     addPile(s, target, stack.key, stack.amount);
   }
@@ -2401,8 +2425,8 @@
       return;
     }
     const pile = pileAt(s, pos);
-    if (pile?.key === key) {
-      const capacity = 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
+    if (pile?.key === key && (!isCarcass(key) || !carcassReserved(s, pos, c))) {
+      const capacity = isCarcass(key) ? 1 : 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
       c.carry = { key, amount: 0 };
       const pickup = source => {
         const available = source.amount - (key === 'meal' ? mealsReserved(s, source.pos) : 0);
@@ -2429,10 +2453,10 @@
     c.task = null;
   }
   function huntFinished(s, c, animal) {
-    addPile(s, animal.pos, 'food', species[animal.kind].food + (has(c, 'fieldDress') ? 4 : 0));
+    addPile(s, animal.pos, carcassKey(animal.kind, has(c, 'fieldDress')), 1);
     animal.returnAt = s.tick + DAY * 2;
     delete animal.order;
-    note(s, `${c.name} заканчивает охоту. Добычу ещё нужно отнести в лагерь.`, 'good', 'trails');
+    note(s, `${c.name} заканчивает охоту. Тушу можно разделать на мясо.`, 'good', 'trails');
   }
   function fightBoar(s, c, task, animal) {
     if (task.swingAt === undefined) {
@@ -2495,6 +2519,10 @@
   function chooseTask(s, c) {
     const previous = paths(s, c.pos);
     if (c.carry) {
+      if (isCarcass(c.carry.key)) {
+        const butcher = butcherTask(s, c, previous);
+        if (butcher) return { job: butcher.job, pos: butcher.pos, path: route(previous, c.pos, butcher.end, false), work: 0 };
+      }
       const delivery = storageDestination(s, c, previous);
       if (delivery) return delivery;
       dropCarried(s, c);
@@ -2514,6 +2542,8 @@
     const taken = new Set(others.filter(p => !['rest', 'heal', 'recover', 'clearSite', 'eat'].includes(p.task.job)).map(p => p.task.pos));
     const foodTarget = protectedFood(s) + (s.focus === 'farm' ? 32 : 0);
     const candidates = [];
+    const butcher = butcherTask(s, c, previous);
+    if (butcher) candidates.push(butcher);
     const carePriority = workPriority(c, 'heal');
     if (carePriority && s.stock.meds > others.filter(person => person.task.job === 'heal').length) {
       const patients = nearby.filter(p => p.sick && (p.hp < 92 || p.sick > 20) &&
@@ -2544,6 +2574,7 @@
     for (const pile of piles) {
       if (!spaceFor.has(pile.key)) continue;
       if (pile.key === 'meal' && pile.amount <= mealsReserved(s, pile.pos)) continue;
+      if (isCarcass(pile.key) && carcassReserved(s, pile.pos, c)) continue;
       if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
       const adjacent = !passable(s.tiles[pile.pos]);
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
@@ -2703,6 +2734,33 @@
       effect(s, pos, 'aroma', 'Аромат на весь лагерь!', nearby.map(person => person.pos));
     }
   }
+  function butcherTask(s, c, previous) {
+    if (!workPriority(c, 'cook')) return null;
+    const carrying = isCarcass(c.carry?.key);
+    const sources = carrying ? [] : [...s.piles, ...s.stacks].filter(item => isCarcass(item.key));
+    if (!carrying && !sources.length) return null;
+    const crew = campCrew(s).filter(person => person !== c);
+    let table, seat;
+    for (const pos of tilePositions(s, 'butcherTable')) {
+      if (s.tiles[pos].order || crew.some(person => person.task?.job === 'butcher' && person.task.pos === pos)) continue;
+      const end = routeEnd(previous, pos, true);
+      if (end !== undefined && (seat === undefined || previous.steps[end] < previous.steps[seat])) {
+        table = pos; seat = end;
+      }
+    }
+    if (seat === undefined) return null;
+    if (carrying) return { job: 'butcher', pos: table, end: seat };
+    let best = null;
+    for (const item of sources) {
+      if (crew.some(({ task }) => (task?.job === 'butcher' && task.source === item.pos) ||
+          (task?.job === 'haul' && task.pos === item.pos))) continue;
+      const end = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
+      if (end === undefined) continue;
+      const score = (item.urgent ? 49 : 40) - previous.steps[end] * .5 + (c.job === 'cook' ? 6 : 0);
+      if (!best || score > best.score) best = { job: 'butcher', pos: table, source: item.pos, key: item.key, end, score, work: 0 };
+    }
+    return best;
+  }
   function mealTask(s, c) {
     if (!mealCount(s)) return null;
     const previous = paths(s, c.pos);
@@ -2755,13 +2813,7 @@
       }
       if (!task.path.length) c.facing = settlerFacing(c);
       if (!task.path.length && task.source !== undefined) {
-        const pile = pileAt(s, task.source);
-        const items = pile ? s.piles : s.stacks;
-        const item = pile ?? stackAt(s, task.source);
-        if (item?.key === 'meal' && item.amount > 0) {
-          if (--item.amount === 0) items.splice(items.indexOf(item), 1);
-          c.carry = { key: 'meal', amount: 1 };
-        }
+        if (takeItem(s, task.source, 'meal')) c.carry = { key: 'meal', amount: 1 };
       } else if (!task.path.length && c.carry?.key === 'meal' && outsideKitchen(kitchenCells(s, task.pos)).includes(c.pos)) {
         if (!task.eating) { task.eating = true; return; }
         if (--c.carry.amount === 0) delete c.carry;
@@ -2843,6 +2895,7 @@
         (job === 'smelt' && (tile.type !== 'smelter' || tile.order || !smeltable(s, task.metal))) ||
         (job === 'cutStone' && (tile.type !== 'stonecutter' || tile.order || s.stock.stone < 2)) ||
         (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= campCrew(s).length)) ||
+        (job === 'butcher' && (tile.type !== 'butcherTable' || tile.order || (task.source === undefined && !isCarcass(c.carry?.key)))) ||
         (job === 'farm' && (!crops.includes(tile.type) || s.tick < tile.ready)) ||
         (job === 'herbs' && (tile.type !== 'herbs' || s.tick < tile.ready)) ||
         (job === 'forage' && (s.weather === 'cold' || s.tick < tile.bareUntil))) { c.task = null; return; }
@@ -2865,6 +2918,14 @@
     c.facing = settlerFacing(c);
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
+    if (job === 'butcher' && task.source !== undefined) {
+      const path = findPath(s, c.pos, pos, true);
+      if (!path || !takeItem(s, task.source, task.key)) { c.task = null; return; }
+      c.carry = { key: task.key, amount: 1 };
+      delete task.source;
+      task.path = path;
+      return;
+    }
     if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
     if (job === 'rest') {
       const sheltered = campCrew(s).indexOf(c) < shelters(s);
@@ -2891,7 +2952,8 @@
     c.energy = clamp(c.energy - (c.trait === 'hardy' ? 1.2 : 1.7) * (has(c, 'steady') ? .7 : 1) *
       (s.rations === 'light' ? 1.16 : 1) * skillEase(c, craft));
     const required = resource?.time ?? (animal ? species[animal.kind].time : job === 'build' ? project(tile.order).time :
-      job === 'wood' ? (s.mapVersion >= 2 ? 8 : 5) : { clearPlants: 2, farm: 4, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3 }[job]);
+      job === 'wood' ? (s.mapVersion >= 2 ? 8 : 5) :
+      { clearPlants: 2, farm: 4, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3, butcher: 4 }[job]);
     if (job === 'wood') speed = axeStrike(s, c, task, speed, required);
     if (!task.work && craft === 'mine' && has(c, 'faultLine')) {
       speed += required / 3;
@@ -2967,6 +3029,11 @@
       finishPlantOrder(s, pos);
     } else if (job === 'cook') {
       finishCooking(s, c, pos);
+    } else if (job === 'butcher') {
+      const { food } = carcasses[c.carry.key];
+      delete c.carry;
+      addPile(s, pos, 'food', food);
+      effect(s, pos, 'harvest', '+' + food + ' мяса');
     } else if (resource) {
       if (resource.stock) {
         const bonus = proc(s, c, 'richSeam', .35) ? 3 : 0;
@@ -3301,5 +3368,5 @@
     walls, floors, furniture, rotatableBuilds, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
-    assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount };
+    assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });
