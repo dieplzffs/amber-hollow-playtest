@@ -46,7 +46,7 @@
   const oldW = 18, oldH = 15, west = 5, north = 5;
   const coreW = 34, coreH = 25;
   const valleyW = 56, valleyH = 42;
-  const DAY = 48, LAST_DAY = 14;
+  const DAY = 48, WINTER_DAYS = 14, SEASON_CYCLE = 28;
   const largeMap = W === 250;
   const jobs = { wood: 'Лесоруб', farm: 'Фермер', build: 'Плотник', heal: 'Лекарь', forage: 'Следопыт', cook: 'Повар' };
   const workTypes = {
@@ -282,6 +282,14 @@
   };
   const endings = { thaw: 'Дождались оттепели', rescue: 'Дождались помощи', lost: 'Погибли в долине', retreat: 'Свернули лагерь' };
   const modeOf = s => Object.hasOwn(modes, s.mode) ? modes[s.mode] : modes.valley;
+  const seasonDay = date => (date - 1) % SEASON_CYCLE + 1;
+  function scheduledWeather(profile, date) {
+    const phase = seasonDay(date);
+    if (profile.cold.includes(phase)) return 'cold';
+    if (phase === 6) return 'rain';
+    if (phase === WINTER_DAYS + 1) return 'clear';
+    return null;
+  }
   const codeFor = (seed, mapVersion) => (mapVersion >= 2 ? mapVersion + '-' : '') + (seed >>> 0).toString(36).toUpperCase();
   function seedFromCode(code) {
     if (typeof code !== 'string') return null;
@@ -581,6 +589,13 @@
     return site ? [{ ...area, pos: site.pos }] : [];
   })];
   function expandSave(s) {
+    if (s.result?.won && (s.result.ending === 'thaw' ||
+        (!s.result.ending && s.result.survived === WINTER_DAYS)) && living(s).length) {
+      s.thawCredit = s.result.embers;
+      s.result = null;
+      s.weather = scheduledWeather(modeOf(s), day(s)) ?? s.weather;
+      note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
+    }
     s.piles ??= [];
     s.stacks ??= [];
     for (const c of s.colonists) {
@@ -1602,7 +1617,7 @@
     const walk = findPath(s, person.pos, location.pos);
     let reason = '';
     if (s.result) reason = 'Экспедиция завершена.';
-    else if (s.signal) reason = 'Лагерь ждёт эвакуации.';
+    else if (signalPending(s)) reason = 'Лагерь ждёт эвакуации.';
     else if (s.trails.active) reason = 'Кто-то уже в пути.';
     else if (s.trails.completed.some(entry => entry.site === id)) reason = 'Место уже осмотрено.';
     else if (living(s).length < 2) reason = 'Кто-то должен остаться у костра.';
@@ -1783,13 +1798,14 @@
     if (s.tiles.some(t => t.type === 'beacon' || t.order === 'beacon')) return 'Одной башни достаточно.';
     return '';
   }
+  const signalPending = s => !!s.signal && s.tick < s.signal.due;
   function signalStatus(s) {
     if (s.result) return { reason: 'Экспедиция завершена.' };
-    if (s.signal) return { remaining: Math.max(0, s.signal.due - s.tick) };
+    if (signalPending(s)) return { remaining: s.signal.due - s.tick };
+    if (s.signal) return { arrived: true, reason: s.trails?.active ? 'Дождитесь поселенца из похода.' : '' };
     let reason = '';
     if (!buildings(s, 'beacon')) reason = 'Постройте сигнальную башню.';
     else if (day(s) < signalDay) reason = 'Помощь будет возле долины с 9-го дня.';
-    else if (s.tick + DAY >= LAST_DAY * DAY) reason = 'Оттепель наступит раньше, чем придёт помощь.';
     else if (s.trails?.active) reason = 'Дождитесь поселенца из похода.';
     else if (s.stock.wood < signalFuel) reason = 'Нужно 8 древесины для сигнала.';
     return { reason, wood: signalFuel, ticks: DAY };
@@ -1802,10 +1818,16 @@
     note(s, 'Огонь на башне виден с перевала. Помощь придёт через сутки.', 'good');
     return true;
   }
+  function evacuate(s, meta) {
+    const status = signalStatus(s);
+    if (!status.arrived || status.reason || s.event || !living(s).length) return false;
+    return finish(s, meta, true);
+  }
   function settlementReport(s) {
     const group = campCrew(s);
-    const today = Math.min(day(s), LAST_DAY);
+    const today = day(s), phase = seasonDay(today);
     const profile = modeOf(s);
+    const nextCold = profile.cold.find(date => date > phase) ?? SEASON_CYCLE + profile.cold[0];
     const occupied = group.length;
     const queueCount = type => s.tiles.filter(tile => tile.order === type).length;
     return {
@@ -1815,10 +1837,10 @@
       sick: group.filter(person => person.sick).length, fuelPerNight: profile.fuel,
       fields: crops.reduce((count, type) => count + buildings(s, type) + queueCount(type), 0),
       herbBeds: buildings(s, 'herbs') + queueCount('herbs'),
-      nextCold: profile.cold.find(value => value >= today) ?? null,
-      outlook: Array.from({ length: Math.min(4, LAST_DAY - today + 1) }, (_, offset) => {
+      nextCold: s.weather === 'cold' ? today : today + nextCold - phase,
+      outlook: Array.from({ length: 4 }, (_, offset) => {
         const date = today + offset;
-        return { day: date, weather: offset === 0 ? s.weather : profile.cold.includes(date) ? 'cold' : date === 6 ? 'rain' : null };
+        return { day: date, weather: offset === 0 ? s.weather : scheduledWeather(profile, date) };
       })
     };
   }
@@ -2097,7 +2119,7 @@
       });
     }
     if (tile.order && !queuedPlantClearance(tile)) return type === 'door' && wallProject(blueprint(tile));
-    if (type === 'dismantle') return !!removable(tile) && !(tile.type === 'beacon' && s.signal);
+    if (type === 'dismantle') return !!removable(tile) && !(tile.type === 'beacon' && signalPending(s));
     if (Object.hasOwn(repairs, type)) return tile.type === repairs[type].from;
     if (Object.hasOwn(builds, type) && (plantBlocksBuilding(tile) || queuedPlantClearance(tile))) return true;
     if (type === 'field') return !tile.floor && ['grass', 'stump'].includes(tile.type);
@@ -3245,9 +3267,9 @@
     runtime.set(s, { nav: navigationGrid(s, !largeMap), furniture: new Map(), indoors: null, sites: null });
     s.tick++;
     const profile = modeOf(s);
-    if (s.tick % DAY === 0 && day(s) <= LAST_DAY) {
-      const today = day(s);
-      s.weather = profile.cold.includes(today) ? 'cold' : today === 6 ? 'rain' : sample(s, ['clear', 'clear', 'rain', 'fog']);
+    if (s.tick % DAY === 0) {
+      const today = day(s), phase = seasonDay(today);
+      s.weather = scheduledWeather(profile, today) ?? sample(s, ['clear', 'clear', 'rain', 'fog']);
       const surplus = s.stock.food - protectedFood(s);
       if (today >= 5 && s.weather !== 'cold' && surplus > 8) {
         const spoiled = Math.ceil(surplus / 5);
@@ -3255,14 +3277,15 @@
         note(s, 'Часть открытых припасов испортилась: ' + spoiled + ' пищи.', 'bad');
       }
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
+      if (phase === WINTER_DAYS + 1) note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
       if (today === 3) s.event = s.colonists.some(c => c.id === 3) ? 'cache' : 'traveler';
       if (today === 6) s.event = 'flood';
       if (today === 7 && s.mode === 'severe' && buildings(s, 'hut')) s.event = 'gale';
-      if (today === 10) s.event = sample(s, ['cache', 'merchant']);
-      if (today === 4 || today === 8 || today === 12) {
+      if (phase === 10) s.event = sample(s, ['cache', 'merchant']);
+      if (phase === 4 || phase === 8 || phase === 12) {
         const healthy = campCrew(s).filter(c => !c.sick);
         const exposed = campCrew(s).slice(shelters(s)).filter(c => !c.sick);
-        const frost = today === 12 && exposed.length > 0;
+        const frost = phase === 12 && exposed.length > 0;
         const patient = sample(s, frost ? exposed : healthy);
         if (patient) {
           patient.sick = frost ? 48 : 64;
@@ -3270,7 +3293,7 @@
           note(s, frost ? `${patient.name} получает обморожение после ночи у костра.` : `${patient.name} заболевает болотной лихорадкой.`, 'bad', 'people');
         }
       }
-      if (today === 10) note(s, 'До оттепели ягоды не найти. На холоде лагерь ест чаще.', 'bad');
+      if (phase === 10 && s.weather === 'cold') note(s, 'В мороз ягоды не найти. На холоде лагерь ест чаще.', 'bad');
     }
     if (s.tick % DAY === 34 && s.weather === 'cold') {
       s.fuel = s.stock.wood >= profile.fuel;
@@ -3327,16 +3350,17 @@
     if (s.tick % DAY === 0 && [5, 9].includes(day(s))) beginStory(s);
     updateJourney(s);
     if (!living(s).length) finish(s, meta, false);
-    else if (s.signal && s.tick >= s.signal.due) finish(s, meta, true, false, 'rescue');
-    else if (s.tick >= LAST_DAY * DAY) finish(s, meta, true);
+    else if (s.tick === s.signal?.due) note(s, 'Помощь прибыла. Эвакуироваться можно через меню экспедиции.', 'good');
     runtime.delete(s);
     return true;
   }
-  function finish(s, meta, won = false, abandoned = false, ending = won ? 'thaw' : abandoned ? 'retreat' : 'lost') {
+  function finish(s, meta, won = false, abandoned = false) {
     if (s.result) return false;
-    const survived = Math.min(LAST_DAY, Math.floor(s.tick / DAY));
+    const ending = won ? 'rescue' : abandoned ? 'retreat' : 'lost';
+    const survived = Math.floor(s.tick / DAY);
     const bonus = won || (!abandoned && survived >= 7) ? modeOf(s).bonus : 0;
-    const embers = abandoned && survived === 0 ? 0 : 1 + Math.floor(survived / 3) + (won ? 3 : 0) + bonus;
+    const totalEmbers = abandoned && survived === 0 ? 0 : 1 + Math.floor(survived / 3) + (won ? 3 : 0) + bonus;
+    const embers = Math.max(0, totalEmbers - (s.thawCredit ?? 0));
     const trip = s.trails?.active;
     if (trip) {
       const guide = s.colonists.find(c => c.id === trip.guide && !c.dead);
@@ -3369,11 +3393,11 @@
     meta.embers -= item.cost; meta.unlocked.push(id);
     return true;
   }
-  return { W, H, DAY, LAST_DAY, home, campPosition, settlerFacing, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
+  return { W, H, DAY, WINTER_DAYS, home, campPosition, settlerFacing, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
     traits, perks, perkRarityWeights, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
-    buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal,
+    buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, campSuggestion, rations, setRations,
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings, kitchenFootprint, kitchenAnchor, kitchenCells,
     plantJob, berryBush,

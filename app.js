@@ -21,6 +21,7 @@
   let state = loadedState ?? Sim.create(randomSeed(), meta, { scenario: 'pioneers' });
   let C = Sim.forMap(state.mapVersion);
   A.setMap(C);
+  const previousResult = state.result;
   C.expandSave(state);
   C.prepareTrails(state);
   state.pause = true;
@@ -192,7 +193,7 @@
         value.parentElement.dataset.low = amount <= low;
       }
     }
-    const day = Math.min(C.day(state), C.LAST_DAY);
+    const day = C.day(state);
     const halfHours = (state.tick % C.DAY + 12) % 48;
     $('day').textContent = 'День ' + day;
     const arrival = $('arrival');
@@ -207,8 +208,9 @@
       $('mission').dataset.weather = weatherIcon;
       A.icon($('mission').firstElementChild, weatherIcon);
     }
-    $('mission').dataset.signal = !!state.signal;
-    const progress = state.signal ? (state.tick - state.signal.lit) / C.DAY : state.tick / (C.LAST_DAY * C.DAY);
+    const waitingForHelp = state.signal && state.tick < state.signal.due;
+    $('mission').dataset.signal = !!waitingForHelp;
+    const progress = (waitingForHelp ? state.tick - state.signal.lit : state.tick % C.DAY) / C.DAY;
     $('progress').style.width = Math.min(100, progress * 100) + '%';
     const playLabel = state.pause ? 'Запустить время' : 'Пауза';
     if ($('play').dataset.label !== playLabel) {
@@ -1067,8 +1069,20 @@
   }
   function beaconControls() {
     const signal = C.signalStatus(state);
-    if (state.signal) {
-      description('Сигнал подан. Помощь придёт через ' + tripHours(signal.remaining ?? 0) + '.');
+    if (signal.arrived) {
+      description('Помощь прибыла. Можно эвакуироваться или продолжить развивать лагерь.');
+      put(action('Эвакуироваться', signal.reason || 'Завершить экспедицию', () => {
+        if (C.evacuate(state, meta)) { save(); nextInterrupt(); }
+      }, 'primary', !!signal.reason));
+    } else if (signal.remaining !== undefined) {
+      const countdown = el('p');
+      put(countdown);
+      updatePanel = () => {
+        const remaining = state.signal.due - state.tick;
+        if (remaining <= 0) paintSheet();
+        else countdown.textContent = 'Сигнал подан. Помощь придёт через ' + tripHours(remaining) + '.';
+      };
+      updatePanel();
     } else {
       put(action('Зажечь сигнальный огонь', signal.reason || signal.wood + ' древесины · помощь через сутки', () => {
         if (!C.lightSignal(state)) return;
@@ -1166,7 +1180,7 @@
   }
   function journalEntry(entry) {
     const line = el('div', undefined, 'entry ' + entry.kind);
-    line.append(el('small', 'День ' + Math.min(C.LAST_DAY, Math.floor(entry.tick / C.DAY) + 1)), el('span', entry.text));
+    line.append(el('small', 'День ' + C.day(entry)), el('span', entry.text));
     return line;
   }
   function paintJournal() {
@@ -1351,23 +1365,23 @@
     } else if (panel === 'arrival') {
       paintArrival();
     } else if (panel === 'mission') {
-      title(state.signal ? 'Ожидание помощи' : 'До оттепели');
-      const remaining = Math.max(0, C.LAST_DAY - Math.floor(state.tick / C.DAY));
+      title('Экспедиция');
       if (state.result) description('Экспедиция завершена.');
-      else if (state.signal) beaconControls();
       else {
-        description('Осталось ' + plural(remaining, ['день', 'дня', 'дней']) + '.');
+        if (state.signal) beaconControls();
         if (state.mode && state.mode !== 'valley') description(C.modeOf(state).name);
         briefing();
-        section('Путь к эвакуации');
-        if (C.buildings(state, 'beacon')) beaconControls();
-        else if (C.hasLens(state)) {
-          description('Линза уже в лагере. Постройте башню и подайте сигнал с 9-го дня.');
-          put(action('Разместить сигнальную башню', '', () => selectTool('beacon')));
-        } else {
-          description('Найдите линзу в сторожке на гребне. Башня позволит позвать помощь до оттепели.');
-          if (state.trails.locations.some(entry => entry.id === 'ridge')) {
-            put(action('Сторожка на гребне', '', () => inspectRoute('ridge')));
+        if (!state.signal) {
+          section('Путь к эвакуации');
+          if (C.buildings(state, 'beacon')) beaconControls();
+          else if (C.hasLens(state)) {
+            description('Линза уже в лагере. Постройте башню и подайте сигнал с 9-го дня.');
+            put(action('Разместить сигнальную башню', '', () => selectTool('beacon')));
+          } else {
+            description('Найдите линзу в сторожке на гребне. Башня позволит позвать помощь.');
+            if (state.trails.locations.some(entry => entry.id === 'ridge')) {
+              put(action('Сторожка на гребне', '', () => inspectRoute('ridge')));
+            }
           }
         }
       }
@@ -1407,7 +1421,7 @@
       description('Кнопка с четырьмя углами скрывает или возвращает панели. Кнопка с прицелом возвращает камеру к костру.');
       description('В «Стройке» проведите контур стен, поставьте дверь и отметьте спальные места внутри. Крыша появится над закрытой комнатой с доступом через дверь. Размечайте посевы и склады в разделе «Зоны».');
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
-      description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
+      description('Развивайте лагерь сколько угодно. Зима сменяется оттепелью. Угли за завершённую экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
       description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к костру.');
       description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — срезать растения.');
@@ -1424,7 +1438,7 @@
       }, 'primary'), action('Отмена', '', () => open('menu')));
     } else if (panel === 'abandon') {
       title('Свернуть лагерь?');
-      description('Оставшиеся дни этой экспедиции будут потеряны.');
+      description('Лагерь будет закрыт, а итоги экспедиции попадут в архив.');
       put(action('Свернуть лагерь', '', () => { C.finish(state, meta, false, true); save(); nextInterrupt(); }, 'primary'),
         action('Вернуться', '', () => open('menu')));
     } else if (panel === 'build') {
@@ -1878,7 +1892,7 @@
       else description('Наследие можно открыть после завершения экспедиции.');
     } else if (panel === 'result') {
       title(state.result.ending === 'rescue' ? 'Помощь пришла' : state.result.won ? 'Огонь уцелел' : 'Экспедиция завершена');
-      description('Дней пережито · ' + state.result.survived + ' из ' + C.LAST_DAY + '. Углей получено · ' + state.result.embers + '.');
+      description('Дней пережито · ' + state.result.survived + '. Углей получено · ' + state.result.embers + '.');
       const survivors = C.living(state).map(c => c.name);
       const fallen = state.colonists.filter(c => c.dead).map(c => c.name);
       if (survivors.length) description('У костра · ' + survivors.join(', '));
@@ -2114,7 +2128,7 @@
       }
       hud();
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
-          state.event || state.result || stage !== state.trails.active?.stage) save();
+          state.event || state.result || state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
       if (state.event || state.result) nextInterrupt();
       else if (panel === 'perk' && priorOffer !== state.offers[0]) {
         if (state.offers.length) paintSheet();
@@ -2135,7 +2149,7 @@
     requestAnimationFrame(frame);
   }
   resize(); hud();
-  if (!loadedState) save();
+  if (!loadedState || (previousResult && !state.result)) save();
   if (state.event || state.result) nextInterrupt();
   requestAnimationFrame(frame);
 })();
