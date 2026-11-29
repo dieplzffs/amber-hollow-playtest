@@ -31,7 +31,7 @@
   const game = document.querySelector('.game');
   game.dataset.graphics = settings.graphics;
   const tabs = [...document.querySelectorAll('[data-tab]')];
-  const view = { x: 0, y: 0, scale: 1, base: 0, min: 1, follow: null };
+  const view = { x: 0, y: 0, width: 0, height: 0, ratio: 1, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
   const selectedGroup = new Set();
   const isSelected = id => selected === id || selectedGroup.has(id);
@@ -281,20 +281,20 @@
       const padding = Math.min(margin, size * .2 + Math.max(0, (size - world) / 2));
       return Math.min(padding, Math.max(size - world - padding, position));
     }
-    view.x = axis(view.x, canvas.width, A.WIDTH);
-    view.y = axis(view.y, canvas.height, A.HEIGHT);
+    view.x = axis(view.x, view.width, A.WIDTH);
+    view.y = axis(view.y, view.height, A.HEIGHT);
   }
   function recenter(pos = C.campPosition(state), reset = false) {
     if (reset) view.scale = view.base;
-    view.x = canvas.width / 2 - (pos % C.W + .5) * A.T * view.scale;
-    view.y = canvas.height / 2 - (Math.floor(pos / C.W) + .5) * A.T * view.scale;
+    view.x = view.width / 2 - (pos % C.W + .5) * A.T * view.scale;
+    view.y = view.height / 2 - (Math.floor(pos / C.W) + .5) * A.T * view.scale;
     clampView();
   }
   function overview() {
     view.follow = null;
-    view.scale = Math.max(view.min, Math.min(canvas.width / (A.WIDTH + A.T), canvas.height / (A.HEIGHT + A.T)));
-    view.x = (canvas.width - A.WIDTH * view.scale) / 2;
-    view.y = (canvas.height - A.HEIGHT * view.scale) / 2;
+    view.scale = view.min;
+    view.x = (view.width - A.WIDTH * view.scale) / 2;
+    view.y = (view.height - A.HEIGHT * view.scale) / 2;
     clampView();
     close();
   }
@@ -307,8 +307,8 @@
     }
     const x = (person.from % C.W) * (1 - blend) + (person.pos % C.W) * blend;
     const y = Math.floor(person.from / C.W) * (1 - blend) + Math.floor(person.pos / C.W) * blend;
-    view.x += (canvas.width / 2 - (x + .5) * A.T * view.scale - view.x) * .26;
-    view.y += (canvas.height / 2 - (y + .5) * A.T * view.scale - view.y) * .26;
+    view.x += (view.width / 2 - (x + .5) * A.T * view.scale - view.x) * .26;
+    view.y += (view.height / 2 - (y + .5) * A.T * view.scale - view.y) * .26;
     clampView();
   }
   function resize() {
@@ -316,12 +316,14 @@
     if (!box.width || !box.height) return;
     const density = Math.min(1, 1800 / Math.max(box.width, box.height));
     const width = Math.round(box.width * density), height = Math.round(box.height * density);
-    if (view.base && canvas.width === width && canvas.height === height) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5, 2400 / Math.max(width, height));
+    if (view.base && view.width === width && view.height === height && view.ratio === ratio) return;
     const previousBase = view.base;
-    const x = (canvas.width / 2 - view.x) / view.scale;
-    const y = (canvas.height / 2 - view.y) / view.scale;
-    canvas.width = width;
-    canvas.height = height;
+    const x = (view.width / 2 - view.x) / view.scale;
+    const y = (view.height / 2 - view.y) / view.scale;
+    Object.assign(view, { width, height, ratio });
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
     view.min = Math.min(width / (A.WIDTH + A.T), height / (A.HEIGHT + A.T));
     view.base = Math.max(view.min, Math.min(Math.min(width, height) / 258, 2.2 * density));
     if (!previousBase) { recenter(C.campPosition(state), true); return; }
@@ -419,7 +421,7 @@
   }
   function point(event) {
     const b = canvas.getBoundingClientRect();
-    return { x: (event.clientX - b.left) * canvas.width / b.width, y: (event.clientY - b.top) * canvas.height / b.height };
+    return { x: (event.clientX - b.left) * view.width / b.width, y: (event.clientY - b.top) * view.height / b.height };
   }
   const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   function stopMiddlePan() {
@@ -441,7 +443,7 @@
     if (!middlePan) return;
     if (!(event.buttons & 4)) { stopMiddlePan(); return; }
     const p = point(event);
-    if (!middlePan.moved && gap(middlePan.origin, p) <= canvas.width / canvas.clientWidth) return;
+    if (!middlePan.moved && gap(middlePan.origin, p) <= view.width / canvas.clientWidth) return;
     middlePan.moved = true;
     view.x += p.x - middlePan.previous.x;
     view.y += p.y - middlePan.previous.y;
@@ -1246,7 +1248,7 @@
     state = Sim.create(seed ?? randomSeed(state.seed), meta, options);
     C = Sim.forMap(state.mapVersion);
     A.setMap(C);
-    view.min = Math.min(canvas.width / (A.WIDTH + A.T), canvas.height / (A.HEIGHT + A.T));
+    view.min = Math.min(view.width / (A.WIDTH + A.T), view.height / (A.HEIGHT + A.T));
     effects = [];
     journalFilter = 'all';
     view.follow = null;
@@ -2019,7 +2021,7 @@
   }
   function zoomCentered(ratio) {
     view.follow = null;
-    zoom(canvas.width / 2, canvas.height / 2, ratio);
+    zoom(view.width / 2, view.height / 2, ratio);
   }
   const shortcuts = {
     Space: toggleTime, Tab: showCatalog, KeyB: buildCopy, KeyQ: () => rotatePlacement(-1), KeyE: () => rotatePlacement(1),
@@ -2104,7 +2106,7 @@
     if (!settings.sound || !view.scale) return;
     const x = (event.pos % C.W + .5) * A.T * view.scale + view.x;
     const y = (Math.floor(event.pos / C.W) + .5) * A.T * view.scale + view.y;
-    const distance = Math.hypot((x - canvas.width / 2) / canvas.width, (y - canvas.height / 2) / canvas.height);
+    const distance = Math.hypot((x - view.width / 2) / view.width, (y - view.height / 2) / view.height);
     audio?.playEffect(event.kind, Math.max(0, 1 - distance * 1.65));
   }
   function frame(now) {

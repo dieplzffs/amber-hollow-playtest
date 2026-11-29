@@ -80,7 +80,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
   border-radius:8px;
 }
 .person[aria-pressed=true]{border-color:var(--gold);background:#5b4832}
-.portrait{display:block;width:26px;height:28px;image-rendering:pixelated;border-radius:4px}
+.portrait{display:block;width:26px;height:28px;border-radius:4px}
 .person .meter{width:25px}
 .meter{display:block;height:3px;border-radius:4px;background:#3a4236;overflow:hidden}
 .meter b{display:block;height:100%;background:#a4b585}
@@ -164,7 +164,6 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .work-row .meter{height:3px}
 .game[data-graphics=ink]{--gold:#edbc81;--cream:#f2dfc4}
 .game[data-graphics=ink] .glass{background-color:#251d1bed;border-color:#695041}
-.portrait.ink{image-rendering:auto}
 .person-heading{display:flex;align-items:center;gap:9px}
 .person-heading .portrait{width:40px;height:43px}
 .relations{display:grid;gap:5px}
