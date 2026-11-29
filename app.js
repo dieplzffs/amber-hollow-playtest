@@ -521,8 +521,8 @@
   }
   const toolGroups = [
     ['Каркас', ['wall', 'stoneWall', 'door', 'floor', 'ironWall', 'stoneFloor', 'blockWall', 'tileFloor']],
-    ['Быт', ['bed', 'table', 'room', 'hut', 'stove', 'kitchen', 'lamp', 'hospitalBed', 'shelf', 'storeRoom', 'medicalRoom']],
-    ['Хозяйство', ['field', 'plot', 'herbs', 'pantry', 'infirmary', 'beacon', 'smelter', 'pen', 'stonecutter']],
+    ['Быт', ['bed', 'table', 'room', 'hut', 'stove', 'lamp', 'hospitalBed', 'shelf', 'storeRoom', 'medicalRoom']],
+    ['Хозяйство', ['kitchen', 'field', 'plot', 'herbs', 'pantry', 'infirmary', 'beacon', 'smelter', 'pen', 'stonecutter']],
     ['Работы', ['stockpile', 'removeStockpile', 'dismantle', 'cancel', 'mineArea', 'clearArea']]
   ];
   const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
@@ -1308,11 +1308,18 @@
     } else if (panel === 'materials') {
       title('Запасы материалов');
       const inventory = [...Object.entries(C.materials).map(([key, [label]]) => [label, state.stock[key]]),
-        ['Запас еды', state.stock.food], ['Готовые блюда', state.meals]];
+        ['Сырая еда', state.stock.food], ['Готовые блюда', state.meals]];
       for (const [label, quantity] of inventory) {
         const row = el('div', undefined, 'supply-row');
         row.append(el('span', label), el('b', quantity));
         put(row);
+      }
+      if (!state.result) {
+        const kitchen = state.tiles.findIndex(tile => tile.type === 'kitchen' || C.blueprint(tile) === 'kitchen');
+        if (kitchen < 0) put(action('Поставить кухонный стол', '6 древесины · автоматическая готовка', () => selectTool('kitchen')));
+        else put(action('Найти кухонный стол', '', () => {
+          target = kitchen; view.follow = null; recenter(kitchen); open('tile');
+        }));
       }
       put(action('Живность и рудники', '', () => open('wildlife')));
     } else if (panel === 'wildlife') {
@@ -1327,7 +1334,7 @@
         state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
-      let progress;
+      let progress, refreshKitchen;
       updatePanel = () => {
         if (originalTile !== tileState()) {
           const scroll = body.scrollTop;
@@ -1336,7 +1343,7 @@
           const percent = Math.floor((tile.buildWork ?? 0) / C.project(C.blueprint(tile)).time * 100);
           const detail = 'Готовность ' + percent + '%';
           if (progress.textContent !== detail) progress.textContent = detail;
-        }
+        } else refreshKitchen?.();
       };
       title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
@@ -1460,10 +1467,21 @@
           }));
         }
       } else if (tile.type === 'kitchen') {
-        const cook = C.campCrew(state).find(person => person.task?.job === 'cook' && person.task.pos === target);
-        description('Колонисты готовят автоматически, пока есть хотя бы 3 порции еды. Готовые блюда дольше насыщают и поднимают настроение.');
-        description('Готовых блюд · ' + state.meals);
-        if (cook) description(cook.name + (cook.task.path.length ? ' идёт к кухне.' : ' готовит.'));
+        description('Поселенцы автоматически готовят одно простое блюдо из одной порции сырой еды. Готовые блюда съедают первыми.');
+        const supplies = el('p'), status = el('p');
+        put(supplies, status);
+        refreshKitchen = () => {
+          const crew = C.campCrew(state);
+          const cook = crew.find(person => person.task?.job === 'cook' && person.task.pos === target);
+          const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + state.meals + ' / ' + crew.length;
+          const next = cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
+            state.meals >= crew.length ? 'Готовых блюд хватает на весь лагерь.' :
+            !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт свободного повара.';
+          if (supplies.textContent !== counts) supplies.textContent = counts;
+          if (status.textContent !== next) status.textContent = next;
+        };
+        refreshKitchen();
+        missingWorker('cook');
       } else if (tile.type === 'pen') {
         const goats = C.activeAnimals(state).filter(animal => animal.pen === target);
         description(goats.length + ' из 2 мест занято. Каждая коза даёт ' + C.milkAmount + ' пищи за удой.');

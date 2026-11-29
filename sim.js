@@ -13,7 +13,7 @@
     mine: { name: 'Добыча', detail: 'Камень, медная и железная руда', icon: 'stone' },
     build: { name: 'Строительство', detail: 'Постройка, ремонт и разборка', icon: 'hammer' },
     haul: { name: 'Перенос', detail: 'Доставка припасов на склад', icon: 'stockpile' },
-    cook: { name: 'Готовка', detail: 'Горячие блюда на кухне', icon: 'food' },
+    cook: { name: 'Готовка', detail: 'Горячие блюда на кухонном столе', icon: 'food' },
     heal: { name: 'Медицина', detail: 'Лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
     hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
@@ -125,7 +125,7 @@
     smelter: { name: 'Плавильня', cost: 8, material: 'stone', time: 9, text: 'Перерабатывает руду и древесину в металл' },
     stove: { name: 'Медная жаровня', cost: 3, material: 'copper', time: 5, text: 'Греет спящих в закрытой комнате, если у лагеря есть топливо' },
     pen: { name: 'Козий загон', cost: 9, time: 8, text: 'Два места для приручённых коз. Они дают молоко' },
-    kitchen: { name: 'Походная кухня', cost: 6, time: 6, text: 'Поселенцы готовят горячие блюда из запасов еды' },
+    kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: 'Автоматически готовит простые блюда из сырой еды' },
     shelf: { name: 'Складская полка', cost: 4, time: 4, text: 'Защищает 8 порций от порчи в закрытой комнате' },
     hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Место лечения в закрытой комнате. Лекарства восстанавливают больше здоровья' },
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
@@ -2016,7 +2016,7 @@
         job = 'smelt'; priority = tile.smelt ? 27 : 21;
       } else if (tile.type === 'stonecutter' && !tile.order && s.stock.stone >= 2 && (tile.cutNow || blocksNeeded)) {
         job = 'cutStone'; priority = tile.cutNow ? 26 : 21;
-      } else if (tile.type === 'kitchen' && !tile.order && s.stock.food >= 3 && s.meals < nearby.length) {
+      } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && s.meals < nearby.length) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
       } else if (crops.includes(tile.type) && s.tick >= tile.ready && s.stock.food < foodTarget) {
         job = 'farm'; priority = s.stock.food < 12 ? 25 : 13;
@@ -2186,7 +2186,7 @@
         (resource && (tile.type !== resource.tile || tile.order !== job)) ||
         (job === 'smelt' && (tile.type !== 'smelter' || tile.order || !smeltable(s, task.metal))) ||
         (job === 'cutStone' && (tile.type !== 'stonecutter' || tile.order || s.stock.stone < 2)) ||
-        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || s.stock.food < 3 || s.meals >= campCrew(s).length)) ||
+        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || s.meals >= campCrew(s).length)) ||
         (job === 'farm' && (!crops.includes(tile.type) || s.tick < tile.ready)) ||
         (job === 'herbs' && (tile.type !== 'herbs' || s.tick < tile.ready)) ||
         (job === 'forage' && (s.weather === 'cold' || s.tick < tile.bareUntil))) { c.task = null; return; }
