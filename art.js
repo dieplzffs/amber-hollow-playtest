@@ -256,6 +256,11 @@
     for (const { px, py, cell, variant } of trees) sprite(g, px, py, cell, { type: 'tree', variant }, 0, snow, ink);
   }
   const props = {
+    sleepSpot: [
+      ['#6d5945', 'M-8-7-3-9 7-6 8 5 3 8-8 5Z'],
+      ['#b49a66', 'M-6-4 5-5 6 4 2 6-6 4Z'],
+      ['#e3cf9c', 'M-5-7 4-8 5-4-5-3Z']
+    ],
     infirmary: [
       ['#c5bda7', 'M-10 7L-9-6 0-15 10-6 10 7Z'],
       ['#778677', 'M-11-5 0-15 11-5 6-5 0-9-6-5Z'],
@@ -471,22 +476,9 @@
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
     g.scale(2, 2);
-    if (Object.hasOwn(Colony.roomTemplates, type)) {
-      rect(g, '#b88a60', 2, 4, 28, 27);
-      rect(g, '#5f4e3d', 5, 7, 22, 20);
-      for (const [index, furniture] of Colony.roomTemplates[type].furniture.entries()) {
-        g.save();
-        g.translate(6 + 10 * index, 10);
-        g.scale(.38, .55);
-        projectArt(g, 0, 0, furniture);
-        g.restore();
-      }
-      rect(g, '#dfb17a', 11, 26, 8, 5);
-    } else {
-      if (type === 'beacon') { g.translate(6, 15); g.scale(.8, .8); }
-      else g.translate(4, 9);
-      projectArt(g, 0, 0, type);
-    }
+    if (type === 'beacon') { g.translate(6, 15); g.scale(.8, .8); }
+    else g.translate(4, 9);
+    projectArt(g, 0, 0, type);
     return canvas;
   }
   function planMark(g, x, y, type, color, connected = () => false) {
@@ -1139,7 +1131,7 @@
     g.restore();
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, roomDraft = null, graphics = 'pixel') {
+    reduced = false, graphics = 'pixel') {
     const ink = graphics === 'ink';
     forest(s, ink);
     landscape(s, ink, canvas, view);
@@ -1188,14 +1180,12 @@
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
       for (let y = 0; y <= HEIGHT; y += T) { g.beginPath(); g.moveTo(0, y); g.lineTo(WIDTH, y); g.stroke(); }
       const validCells = new Set(validDraft);
-      const furniture = roomDraft?.length ? new Map(roomDraft.map(item => [item.pos, item.type])) : null;
       for (const pos of draft) {
         const valid = validCells.has(pos);
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
-        planMark(g, x, y, valid ? furniture?.get(pos) ?? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
-          offset => (furniture ? ['wall', 'door'].includes(furniture.get(pos + offset)) : validCells.has(pos + offset)) ||
-            neighboringPlans(s.tiles, pos, offset));
+        planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
+          offset => validCells.has(pos + offset) || neighboringPlans(s.tiles, pos, offset));
       }
     }
     trailMarks(g, s);

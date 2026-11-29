@@ -109,7 +109,7 @@
   const builds = {
     hut: { name: 'Хижина', cost: 10, time: 9, text: '+2 места для сна' },
     plot: { name: 'Грядка', cost: 5, time: 6, text: 'Регулярный урожай' },
-    field: { name: 'Полевой посев', cost: 0, time: 3, text: 'Посев прямо на земле. Выращивает 4 порции за урожай' },
+    field: { name: 'Посевная зона', cost: 0, time: 3, text: 'Поселенцы сами засевают и собирают урожай. Протяните, чтобы разметить участок' },
     pantry: { name: 'Амбар', cost: 12, time: 10, text: 'Защищает 16 порций и смягчает последствия разлива' },
     herbs: { name: 'Аптекарская грядка', cost: 8, time: 8, text: 'Пополняет запас лекарств' },
     infirmary: { name: 'Лазарет', cost: 14, time: 12, text: 'Более эффективное лечение' },
@@ -120,6 +120,7 @@
     door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Пропускает поселенцев и закрывает помещение' },
     floor: { name: 'Дощатый пол', cost: 1, time: 2, text: 'Настил под мебелью и в проходах' },
     stoneFloor: { name: 'Каменный пол', cost: 1, material: 'stone', time: 3, text: 'Плиты под мебелью и в проходах' },
+    sleepSpot: { name: 'Спальное место', cost: 0, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
     bed: { name: 'Кровать', cost: 4, time: 5, text: 'Одно место для сна в закрытом помещении' },
     table: { name: 'Стол с лавкой', cost: 5, time: 5, text: 'В закрытой комнате поднимает настроение после еды' },
     smelter: { name: 'Плавильня', cost: 8, material: 'stone', time: 9, text: 'Перерабатывает руду и древесину в металл' },
@@ -133,21 +134,12 @@
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
     tileFloor: { name: 'Плиточный пол', cost: 1, material: 'blocks', time: 2, text: 'Тёсаная плитка для комнат и проходов' }
   };
+  const legacyBuildings = ['hut', 'pantry', 'infirmary'];
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
-  const furniture = ['door', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
+  const furniture = ['door', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
   const modular = [...walls, ...floors, ...furniture];
   const crops = ['plot', 'field'];
-  const roomTemplates = {
-    room: { name: 'Спальня 4×4', furniture: ['bed', 'bed'], use: 'два места для сна',
-      text: 'Деревянные стены, дверь, настил и две кровати.' },
-    storeRoom: { name: 'Кладовая 4×4', furniture: ['shelf', 'shelf'], use: '16 порций под крышей',
-      text: 'Две складские полки в закрытой комнате защищают еду от порчи.' },
-    medicalRoom: { name: 'Лечебная 4×4', furniture: ['hospitalBed', 'hospitalBed'], use: 'два места для лечения',
-      text: 'Две больничные кровати с доступом для лекаря и пациентов.' }
-  };
-  const roomCost = kind => 11 * builds.wall.cost + builds.door.cost + 2 * builds.floor.cost +
-    roomTemplates[kind].furniture.reduce((sum, type) => sum + builds[type].cost, 0);
   const repairs = {
     repair: { name: 'Ремонт мостков', cost: 6, time: 8, from: 'wreck', to: 'bridge',
       restored: 'Мостки восстановлены. По переправе снова можно ходить.' },
@@ -262,7 +254,6 @@
   const original = (x, y) => at(x + west, y + north);
   const distance = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
   const home = original(8, 7);
-  const starterHut = original(7, 6);
   const starterPlot = original(10, 8);
   const layouts = {
     standard: { river: [2, 2, 3, 3, 3, 4, 4, 4, 3, 3, 2, 2, 3, 3, 2], crossing: 7 },
@@ -627,12 +618,15 @@
       if (s.tiles[at(x, y)].type === 'grass') s.tiles[at(x, y)].biome = 'meadow';
     }
     Object.assign(s.tiles[home], { type: 'fire' });
+    for (let y = -4; y < 0; y++) for (let x = -1; x <= 2; x++) {
+      const tile = s.tiles[home + y * W + x];
+      if (['tree', 'rock'].includes(tile.type)) tile.type = 'grass';
+    }
     if (scenario === 'pioneers') {
       s.kit = Object.hasOwn(pioneerKits, options.kit) ? options.kit : 'balanced';
       s.stock = { ...pioneerKits[s.kit].stock };
     }
     else {
-      Object.assign(s.tiles[starterHut], { type: 'hut' });
       Object.assign(s.tiles[starterPlot], { type: 'plot', ready: 16 });
     }
     if (scenario === 'wagon') {
@@ -1285,13 +1279,15 @@
     }
     return s.tiles.map((tile, pos) => !outside.has(pos) && !sealsRoom(tile));
   }
-  function indoorFurniture(s, type) {
-    if (!s.tiles.some(tile => tile.type === type)) return [];
+  function indoorFurniture(s, ...types) {
+    if (!s.tiles.some(tile => types.includes(tile.type))) return [];
     const indoors = indoorTiles(s);
     const reachable = paths(s, home);
-    return s.tiles.flatMap((tile, pos) => tile.type === type && indoors[pos] && reachable[pos] >= 0 ? [pos] : []);
+    return s.tiles.flatMap((tile, pos) => types.includes(tile.type) && indoors[pos] && reachable[pos] >= 0 ? [pos] : []);
   }
   const indoorBeds = s => indoorFurniture(s, 'bed');
+  const indoorSleeping = s => indoorFurniture(s, 'bed', 'sleepSpot')
+    .sort((a, b) => Number(s.tiles[a].type === 'sleepSpot') - Number(s.tiles[b].type === 'sleepSpot'));
   function heatedBeds(s) {
     if (!s.tiles.some(tile => tile.type === 'stove')) return [];
     const indoors = indoorTiles(s), warm = new Set();
@@ -1303,14 +1299,16 @@
         pending.push(pos);
       }
     }
-    return indoorBeds(s).filter(pos => warm.has(pos));
+    return indoorSleeping(s).filter(pos => warm.has(pos));
   }
-  const shelters = s => buildings(s, 'hut') * 2 + buildings(s, 'damagedHut') + indoorBeds(s).length;
+  const legacyBeds = s => buildings(s, 'hut') * 2 + buildings(s, 'damagedHut');
+  const shelters = s => legacyBeds(s) + indoorSleeping(s).length;
   const protectedFood = s => 30 + buildings(s, 'pantry') * 16 + indoorFurniture(s, 'shelf').length * 8;
-  const floodLoss = s => buildings(s, 'pantry') ? 2 : 8;
+  const floodLoss = s => buildings(s, 'pantry') || indoorFurniture(s, 'shelf').length ? 2 : 8;
   const hasLens = s => !!s.trails?.completed.some(entry => entry.site === 'ridge');
   function buildRestriction(s, type) {
     if (s.result) return 'Экспедиция завершена.';
+    if (legacyBuildings.includes(type)) return 'Эта постройка встречается в старых сохранениях.';
     if (type !== 'beacon') return '';
     if (!hasLens(s)) return 'Нужна линза из сторожки на гребне.';
     if (s.tiles.some(t => t.type === 'beacon' || t.order === 'beacon')) return 'Одной башни достаточно.';
@@ -1383,11 +1381,17 @@
     if (s.result) return null;
     const report = settlementReport(s);
     let type, reason;
-    if (report.beds + report.bedsQueued < living(s).length) {
+    if (report.beds < report.occupied) {
       const roof = s.tiles.findIndex(tile => tile.type === 'damagedHut' && !tile.order);
       if (roof >= 0 && route(paths(s, home), home, roof, true)) return { type: 'mend', pos: roof, reason: 'Вернётся сухое место для сна.' };
-      type = 'hut'; reason = 'Хижина добавит два места для сна.';
-    } else if (report.fields < 2 && s.stock.food < report.foodPerDay * 2) {
+      if (report.beds + report.bedsQueued < report.occupied) {
+        const indoors = indoorTiles(s), reachable = paths(s, home);
+        const space = s.tiles.some((tile, pos) => indoors[pos] && reachable[pos] >= 0 && canPlace(s, pos, 'sleepSpot'));
+        return space ? { type: 'sleepSpot', reason: 'Отметьте место для сна в закрытой комнате.' } :
+          { type: 'wall', reason: 'Проведите контур стен и поставьте дверь.' };
+      }
+    }
+    if (report.fields < 2 && s.stock.food < report.foodPerDay * 2) {
       type = 'plot'; reason = 'Урожая будет больше к холодам.';
     } else if (!report.herbBeds && s.stock.meds < 2) {
       type = 'herbs'; reason = 'Травы пополнят запас лекарств.';
@@ -1402,18 +1406,6 @@
     const fuel = modeOf(s).fuel;
     return { people: group.length, readyBeds, fields, fuel, wood: s.stock.wood,
       done: Number(readyBeds >= group.length) + Number(fields >= 2) + Number(s.stock.wood >= fuel) };
-  }
-  function queueStarter(s, type) {
-    if (s.result || !['hut', 'field'].includes(type)) return [];
-    const report = settlementReport(s);
-    const count = type === 'hut' ? Math.ceil((report.occupied - report.beds - report.bedsQueued) / 2) : 2 - report.fields;
-    const queued = [];
-    for (let i = 0; i < count; i++) {
-      const pos = placementNearCamp(s, type);
-      if (!setOrder(s, pos, type)) break;
-      queued.push(pos);
-    }
-    return queued;
   }
   const bondKey = (a, b) => Math.min(a.id, b.id) + ':' + Math.max(a.id, b.id);
   const bond = (s, a, b) => s.bonds?.[bondKey(a, b)] ?? 0;
@@ -1570,6 +1562,8 @@
     if (type === 'dismantle') return !!removable(tile) && !(tile.type === 'beacon' && s.signal);
     if (Object.hasOwn(repairs, type)) return tile.type === repairs[type].from;
     if (type === 'field') return !tile.floor && ['grass', 'stump'].includes(tile.type);
+    if (type === 'sleepSpot') return bareGround(tile) && !tile.stockpile;
+    if (type === 'bed' && tile.type === 'sleepSpot') return true;
     if (modular.includes(type) && tile.type === 'tree') return true;
     if (type === 'door' && wallProject(tile.type)) return true;
     if (floors.includes(type)) return !tile.floor && (bareGround(tile) || furniture.includes(tile.type));
@@ -1625,6 +1619,11 @@
       else if (type === 'mineArea') {
         if (!tile.order) { tile.order = miningJob(tile); count++; }
       }
+      else if (type === 'sleepSpot') {
+        tile.foundation = tile.type === 'path' ? 'path' : 'grass';
+        tile.type = type;
+        count++;
+      }
       else if (canPlace(s, pos, type)) {
         if (tile.order) {
           if (tile.afterCut) {
@@ -1674,51 +1673,6 @@
       tile.order = 'wood';
       tile.afterCut = type;
     } else tile.order = type;
-  }
-  function roomPlan(anchor, s, kind = 'room') {
-    if (!Object.hasOwn(roomTemplates, kind) || !Number.isInteger(anchor) || anchor < 0 ||
-        anchor % W > W - 4 || Math.floor(anchor / W) > H - 4) return [];
-    const plan = [];
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-      const edge = x === 0 || x === 3 || y === 0 || y === 3;
-      const type = edge ? 'wall' : y === 1 ? roomTemplates[kind].furniture[x - 1] : 'floor';
-      plan.push({ pos: anchor + y * W + x, type });
-    }
-    if (s && !plan.every(({ pos, type }) => canPlace(s, pos, type))) return [];
-    const doors = [13, 14, 8, 4, 11, 7, 1, 2];
-    const before = s ? paths(s, home) : null;
-    const landmarks = s?.trails?.locations.filter(site => before[site.pos] >= 0) ?? [];
-    const entrance = !s ? 13 : doors.find(i => reachableRoom(s, plan, plan[i].pos, landmarks));
-    if (entrance === undefined) return [];
-    plan[entrance].type = 'door';
-    return plan;
-  }
-  function reachableRoom(s, plan, door, landmarks) {
-    const inside = new Set(plan.map(({ pos }) => pos));
-    const walls = new Set(plan.filter(({ pos, type }) => type === 'wall' && pos !== door).map(({ pos }) => pos));
-    const after = paths(s, home, walls, inside);
-    if (after[door] < 0 || plan.some(({ pos }) => !walls.has(pos) && after[pos] < 0) ||
-        landmarks.some(({ pos }) => after[pos] < 0)) return false;
-    return [...walls].every(pos => workNeighbors(pos).some(near => after[near] >= 0));
-  }
-  function nearbyRoom(s, kind = 'room') {
-    const candidates = [];
-    for (let pos = 0; pos < s.tiles.length; pos++) {
-      const plan = roomPlan(pos, s, kind);
-      if (plan.length) candidates.push({
-        pos, score: distance(home, pos + W + 1) + plan.filter(cell => s.tiles[cell.pos].type === 'tree').length
-      });
-    }
-    return candidates.sort((a, b) => a.score - b.score)[0]?.pos;
-  }
-  function queueRoom(s, anchor, kind = 'room') {
-    const plan = roomPlan(anchor, s, kind);
-    if (!plan.length) return false;
-    for (const { pos, type } of plan) {
-      markProject(s.tiles[pos], type);
-      if (roomTemplates[kind].furniture.includes(type)) s.tiles[pos].orderFloor = true;
-    }
-    return true;
   }
   function treatment(s, healer, patient, healerPaths) {
     const patientPaths = patient === healer ? healerPaths : paths(s, patient.pos);
@@ -1951,8 +1905,12 @@
     const night = s.tick % DAY >= 37 || s.tick % DAY < 5;
     const nearby = campCrew(s);
     if (c.energy < 24 || (night && c.energy < 72)) {
-      const bed = indoorBeds(s)[nearby.indexOf(c) - buildings(s, 'hut') * 2 - buildings(s, 'damagedHut')];
-      const pos = bed ?? home;
+      const slot = nearby.indexOf(c) - legacyBeds(s);
+      const indoors = slot < 0 ? [] : indoorSleeping(s);
+      const outdoor = slot < indoors.length ? [] : s.tiles.flatMap((tile, pos) =>
+        (tile.type === 'sleepSpot' || tile.type === 'bed') && previous[pos] >= 0 && !indoors.includes(pos) ? [pos] : []);
+      const assigned = indoors[slot] ?? outdoor[slot - indoors.length];
+      const pos = previous[assigned] >= 0 ? assigned : home;
       return { job: 'rest', pos, path: route(previous, c.pos, pos, false) || [] };
     }
     const others = nearby.filter(person => person !== c && person.task);
@@ -2211,7 +2169,8 @@
     if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
     if (job === 'rest') {
       const sheltered = campCrew(s).indexOf(c) < shelters(s);
-      c.energy = clamp(c.energy + (sheltered ? 9 : 6) * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
+      const recovery = sheltered ? (tile.type === 'sleepSpot' ? 8 : 9) : 6;
+      c.energy = clamp(c.energy + recovery * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
       if (c.energy >= 96) c.task = null;
       return;
     }
@@ -2508,8 +2467,8 @@
     moveAnimals(s);
     const wolves = activeAnimals(s).filter(animal => animal.kind === 'wolf');
     const warmBeds = s.weather === 'cold' && s.fuel ? heatedBeds(s) : [];
-    const assignedBeds = warmBeds.length ? indoorBeds(s) : [];
-    const hutBeds = warmBeds.length ? buildings(s, 'hut') * 2 + buildings(s, 'damagedHut') : 0;
+    const assignedBeds = warmBeds.length ? indoorSleeping(s) : [];
+    const hutBeds = warmBeds.length ? legacyBeds(s) : 0;
     const skipped = [];
     const rationedMeal = s.rations === 'light' && s.tick % DAY === 16;
     const mealtime = s.tick % 16 === 0 || (s.weather === 'cold' && s.tick % DAY === 40);
@@ -2604,10 +2563,10 @@
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal,
     modes, modeOf, endings, codeFor, seedFromCode, project, settlementReport, campSuggestion, rations, setRations,
-    modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, roomPlan, queueRoom, nearbyRoom, roomTemplates, roomCost,
+    modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
-    tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
+    tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
     accessibleDeposits, distance, assignPatrol, recallPatrol, stackAt, stackLimit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;

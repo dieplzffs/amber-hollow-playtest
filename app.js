@@ -30,7 +30,6 @@
   const view = { x: 0, y: 0, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
   let elapsed = 0, savedAt = state.tick, peopleKey = '', tipTimer, scenario = state.scenario ?? 'pioneers', profession = 'build';
-  let roomKind = 'room';
   let mode = 'valley', seedCode = '', report = null, kit = state.kit ?? 'balanced';
   let lastLog = state.log[0], unread = 0, noticeTimer;
   let routeId = null, routeGuide = null;
@@ -317,7 +316,7 @@
         shape.onclick = () => { perimeter = !perimeter; placementHint(); };
         tip.append(shape);
       }
-      const button = el('button', batchPlacement() ? 'Готово' : 'Отмена');
+      const button = el('button', repeatPlacement() ? 'Готово' : 'Отмена');
       button.onclick = () => { placing = null; target = null; updateDraft(); message(''); selectTab(); };
       tip.append(button);
     } else if (text) tipTimer = setTimeout(() => { tip.hidden = true; }, 2600);
@@ -330,11 +329,11 @@
     clampView();
   }
   const pointers = new Map();
-  let moved = false, origin, mark = null, draft = [], validDraft = [], roomDraft;
+  let moved = false, origin, mark = null, draft = [], validDraft = [];
   const wallPlacement = () => C.walls.includes(placing);
-  const templatePlacement = () => Object.hasOwn(C.roomTemplates, placing);
   const batchPlacement = () => wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
+  const repeatPlacement = () => batchPlacement() || C.furniture.includes(placing);
   function mapCell(p) {
     const x = Math.floor((p.x - view.x) / (A.T * view.scale));
     const y = Math.floor((p.y - view.y) / (A.T * view.scale));
@@ -342,7 +341,6 @@
   }
   function placementDraft(start, end) {
     if (start === null || end === null) return [];
-    if (templatePlacement()) return C.roomPlan(end, undefined, placing).map(cell => cell.pos);
     const x = start % C.W, y = Math.floor(start / C.W);
     let toX = end % C.W, toY = Math.floor(end / C.W);
     if (wallPlacement() && !perimeter) {
@@ -360,11 +358,10 @@
   }
   function updateDraft(start = null, end = null) {
     draft = placementDraft(start, end);
-    roomDraft = draft.length && templatePlacement() ? C.roomPlan(end, state, placing) : null;
-    validDraft = !draft.length ? [] : roomDraft ? roomDraft.map(cell => cell.pos) : C.placementCells(state, draft, placing);
+    validDraft = draft.length ? C.placementCells(state, draft, placing) : [];
     draftTotal.hidden = !draft.length;
     if (!draft.length) return;
-    const cost = roomDraft?.length ? C.roomCost(placing) : (C.project(placing)?.cost ?? 0) * validDraft.length;
+    const cost = (C.project(placing)?.cost ?? 0) * validDraft.length;
     const blocked = draft.length - validDraft.length;
     draftTotal.textContent = plural(validDraft.length, ['клетка', 'клетки', 'клеток']) + (cost ? ' · до ' + cost + supplyName(placing) : '') +
       (blocked ? ' · пропуск ' + blocked : '');
@@ -401,7 +398,7 @@
       view.y += (p.y - previous.y) / 2;
       zoom((p.x + other.x) / 2, (p.y + other.y) / 2, gap(p, other) / Math.max(1, gap(previous, other)));
     } else if (mark !== null) {
-      if (batchPlacement() || templatePlacement()) updateDraft(mark, mapCell(p));
+      if (batchPlacement()) updateDraft(mark, mapCell(p));
       else updateDraft(mapCell(p), mapCell(p));
     } else {
       const started = !moved;
@@ -461,28 +458,20 @@
       return;
     }
     target = pos;
-    placing = null;
+    const repeat = placing === type && repeatPlacement();
+    if (!repeat) placing = null;
     view.follow = null;
     close();
-    message(type === 'dismantle' ? 'Разборка добавлена в очередь' : C.project(type).name + ' в очереди на постройку');
+    if (repeat) placementHint(type === 'sleepSpot' ? 'Спальное место отмечено' : 'Добавлено в очередь');
+    else message(type === 'sleepSpot' ? 'Спальное место отмечено' : type === 'dismantle' ? 'Разборка добавлена в очередь' :
+      C.project(type).name + ' в очереди на постройку');
+    hud();
     save();
-  }
-  function placeRoom(pos, kind) {
-    if (!C.queueRoom(state, pos, kind)) return false;
-    target = pos;
-    placing = null;
-    view.follow = null;
-    close(); save(); message(kind === 'room' ? 'Спальня добавлена в очередь' : C.roomTemplates[kind].name + ' в очереди на постройку');
-    return true;
   }
   function actOnTile(pos) {
     if (state.result) return;
     target = pos;
     if (placing) {
-      if (templatePlacement()) {
-        if (!placeRoom(pos, placing)) message('Нужен участок 4×4 без воды и построек. Выберите верхний левый угол.', true);
-        return;
-      }
       queueBuild(pos, placing);
       return;
     }
@@ -501,30 +490,32 @@
   }
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
-  const toolName = type => C.roomTemplates[type]?.name ?? ({ cancel: 'Отмена чертежей', dismantle: 'Разобрать',
+  const toolName = type => ({ cancel: 'Отмена чертежей', dismantle: 'Разобрать',
     mineArea: 'Добыть руду и камень', clearArea: 'Расчистить деревья', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
-  function placementHint() {
-    const help = templatePlacement() ? 'верхний левый угол участка' :
-      batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
-    message(toolName(placing) + ' · ' + help, true);
+  function placementHint(status) {
+    const help = batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
+    message(toolName(placing) + ' · ' + (status ?? help), true);
   }
   function setCatalog(visible) {
     palette.hidden = !visible;
     game.classList.toggle('catalog-open', visible);
   }
-  function selectTool(id) {
-    placing = id; perimeter = false; target = null;
+  function selectTool(id, contour = false) {
+    placing = id; perimeter = contour; target = null;
+    buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(id));
     setCatalog(false);
     close();
     placementHint();
   }
   const toolGroups = [
-    ['Каркас', ['wall', 'stoneWall', 'door', 'floor', 'ironWall', 'stoneFloor', 'blockWall', 'tileFloor']],
-    ['Быт', ['bed', 'table', 'room', 'hut', 'stove', 'lamp', 'hospitalBed', 'shelf', 'storeRoom', 'medicalRoom']],
-    ['Хозяйство', ['kitchen', 'field', 'plot', 'herbs', 'pantry', 'infirmary', 'beacon', 'smelter', 'pen', 'stonecutter']],
-    ['Работы', ['stockpile', 'removeStockpile', 'dismantle', 'cancel', 'mineArea', 'clearArea']]
+    ['Конструкции', ['wall', 'door', 'floor', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
+    ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
+    ['Хозяйство', ['kitchen', 'stonecutter', 'smelter', 'pen', 'beacon']],
+    ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
+    ['Приказы', ['dismantle', 'cancel', 'mineArea', 'clearArea']]
   ];
+  let buildCategory = 0;
   const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
     stockpile: 'stockpile', removeStockpile: 'close' };
   function showCatalog() {
@@ -535,14 +526,11 @@
     selectTab('build');
     const tools = $('build-tools'), categories = $('build-categories');
     tools.replaceChildren(); categories.replaceChildren();
-    for (const [group, ids] of toolGroups) {
-      const jump = el('button', group);
-      const firstCard = tools.children.length;
-      jump.onclick = () => {
-        tools.scrollLeft = tools.children[firstCard].offsetLeft - tools.firstElementChild.offsetLeft;
-      };
-      categories.append(jump);
-      for (const id of ids) {
+    const pickCategory = index => {
+      buildCategory = index;
+      for (const [i, button] of [...categories.children].entries()) button.setAttribute('aria-pressed', String(i === index));
+      tools.replaceChildren();
+      for (const id of toolGroups[index][1]) {
         const restriction = C.buildRestriction(state, id);
         const name = toolName(id);
         const card = el('button');
@@ -551,17 +539,20 @@
         card.title = restriction || C.project(id)?.text || name;
         card.disabled = !!restriction;
         const price = C.project(id)?.cost;
-        const template = Object.hasOwn(C.roomTemplates, id);
         const detail = restriction ? 'Закрыто' : price ? price + supplyName(id) :
-          template ? 'Шаблон' : id === 'field' ? 'Без затрат' : '';
+          C.project(id) ? 'Без затрат' : '';
         card.append(icon, el('b', name), el('small', detail));
-        card.onclick = () => {
-          if (template) { roomKind = id; open('roomPlan'); }
-          else selectTool(id);
-        };
+        card.onclick = () => selectTool(id);
         tools.append(card);
       }
+      tools.scrollLeft = 0;
+    };
+    for (const [index, [group]] of toolGroups.entries()) {
+      const tab = el('button', group);
+      tab.onclick = () => pickCategory(index);
+      categories.append(tab);
     }
+    pickCategory(Math.max(0, buildCategory));
     setCatalog(true);
   }
   function open(name, buildPosition = null) {
@@ -576,7 +567,7 @@
     game.classList.toggle('inspector-open', !modalPanels.has(name));
     buildingAt = buildPosition;
     selectTab(name === 'person' ? 'crew' : name === 'route' ? 'trails' :
-      ['roomPlan', 'buildQueue'].includes(name) ? 'build' : name);
+      name === 'buildQueue' ? 'build' : name);
     if (name === 'journal') readJournal();
     paintSheet();
     if (!sheet.open) {
@@ -961,7 +952,9 @@
     const suggestion = C.campSuggestion(state);
     if (suggestion) {
       const building = C.project(suggestion.type);
-      put(action('В очередь · ' + building.name, suggestion.reason + ' ' + building.cost + ' древесины.', () => {
+      if (suggestion.pos === undefined) put(action(suggestion.type === 'wall' ? 'Разметить стены' : 'Отметить места для сна',
+        suggestion.reason, () => selectTool(suggestion.type, suggestion.type === 'wall')));
+      else put(action('В очередь · ' + building.name, suggestion.reason + ' ' + building.cost + ' древесины.', () => {
         recenter(suggestion.pos);
         queueBuild(suggestion.pos, suggestion.type);
       }));
@@ -982,20 +975,17 @@
       card.append(trailIcon(icon), text);
       plan.append(card);
     };
-    const queue = type => {
-      const cells = C.queueStarter(state, type);
-      if (cells.length) { save(); hud(); recenter(cells[0]); paintSheet(); }
-      else description('Рядом с костром нет свободного участка. Его можно выбрать в стройке.');
-    };
     const sheltered = progress.readyBeds >= progress.people;
-    const pendingShelter = !sheltered && progress.readyBeds + forecast.bedsQueued >= progress.people;
-    step('camp', 'Укрыть поселенцев', progress.readyBeds + ' из ' + progress.people + ' спальных мест' +
-      (forecast.bedsQueued ? ' · в очереди +' + forecast.bedsQueued : ''), sheltered,
-      sheltered || pendingShelter ? null : action('Наметить хижины', 'Два места за 10 древесины', () => queue('hut')));
+    const shelterTools = el('div', undefined, 'arrival-tools');
+    shelterTools.append(action('Стены', '', () => selectTool('wall', true)), action('Дверь', '', () => selectTool('door')),
+      action('Спальные места', '', () => selectTool('sleepSpot')));
+    step('camp', 'Укрыть поселенцев', progress.readyBeds + ' из ' + progress.people + ' спальных мест под крышей.' +
+      (sheltered ? '' : ' Проведите контур 4×4, замените секцию стен дверью и отметьте места внутри.'), sheltered,
+      sheltered ? null : shelterTools);
     const planted = progress.fields >= 2;
     step('food', 'Посеять еду', progress.fields + ' из 2 участков засеяно' +
       (forecast.fields > progress.fields ? ' · в очереди ' + (forecast.fields - progress.fields) : ''), planted,
-      planted || forecast.fields >= 2 ? null : action('Разметить посевы', 'Посадка без расхода древесины', () => queue('field')));
+      planted || forecast.fields >= 2 ? null : action('Разметить посевы', 'Протяните по свободным клеткам', () => selectTool('field')));
     const fuelReady = progress.wood >= progress.fuel;
     step('wood', 'Запасти дрова', progress.wood + ' в запасе · ' + progress.fuel + ' на морозную ночь', fuelReady,
       fuelReady ? null : action('Отметить деревья', '', () => selectTool('clearArea')));
@@ -1105,7 +1095,7 @@
     section('Стартовые условия');
     for (const [id, label, detail] of [
       ['pioneers', 'Пустая поляна', 'Трое поселенцев и костёр. Жильё и посевы нужно устроить.'],
-      ['standard', 'Тропа вдоль реки', 'Хижина, грядка и сбалансированные припасы.'],
+      ['standard', 'Тропа вдоль реки', 'Грядка и сбалансированные припасы у переправы.'],
       ...C.unlocks.filter(u => u.type === 'Старт' && meta.unlocked.includes(u.id)).map(u => [u.id, u.name, u.text])
     ]) put(action(label, detail, () => { scenario = id; paintSheet(); }, scenario === id ? 'chosen' : ''));
     if (scenario === 'pioneers') {
@@ -1208,7 +1198,7 @@
         if (C.buildings(state, 'beacon')) beaconControls();
         else if (C.hasLens(state)) {
           description('Линза уже в лагере. Постройте башню и подайте сигнал с 9-го дня.');
-          put(action('Открыть стройку', '', () => open('build')));
+          put(action('Разместить сигнальную башню', '', () => selectTool('beacon')));
         } else {
           description('Найдите линзу в сторожке на гребне. Башня позволит позвать помощь до оттепели.');
           if (state.trails.locations.some(entry => entry.id === 'ridge')) {
@@ -1250,7 +1240,7 @@
       description('Кнопка ▶ запускает время. Поселенцы сами едят, отдыхают и берут работу. В лагере можно назначить приоритеты каждому человеку. Выключенная работа остаётся в очереди для остальных.');
       description('Перетаскивайте карту одним пальцем. Разводите два пальца для увеличения. Касание клетки показывает её содержимое, касание портрета открывает историю поселенца.');
       description('Кнопка с четырьмя углами скрывает или возвращает панели. Кнопка с прицелом возвращает камеру к костру.');
-      description('В разделе «Стройка» выберите постройку и коснитесь свободной клетки. Сделайте хижину, чтобы у всех было укрытие, и посадите грядки на случай нехватки еды.');
+      description('В «Стройке» проведите контур стен, поставьте дверь и отметьте спальные места внутри. Крыша появится над закрытой комнатой с доступом через дверь. Размечайте посевы и склады в разделе «Зоны».');
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
     } else if (panel === 'restart') {
@@ -1265,23 +1255,14 @@
       description('Оставшиеся дни этой экспедиции будут потеряны.');
       put(action('Свернуть лагерь', '', () => { C.finish(state, meta, false, true); save(); nextInterrupt(); }, 'primary'),
         action('Вернуться', '', () => open('menu')));
-    } else if (panel === 'roomPlan') {
-      const { name, use, text } = C.roomTemplates[roomKind];
-      title(name);
-      description(text + ' Поселенцы расчистят деревья перед стройкой.');
-      const position = C.nearbyRoom(state, roomKind);
-      put(action('Разместить рядом с лагерем', 'До ' + C.roomCost(roomKind) + ' древесины · ' + use, () => {
-        if (placeRoom(position, roomKind)) recenter(position + C.W + 1);
-      }, 'primary', position === undefined));
-      put(action('Выбрать место на карте', '', () => {
-        selectTool(roomKind);
-      }));
     } else if (panel === 'build') {
       title('Стройка');
-      for (const [id, b] of Object.entries(C.builds)) {
-        const restriction = C.buildRestriction(state, id);
-        const button = action(b.name, b.cost + supplyName(id) + ' · ' + b.text + (restriction ? ' · ' + restriction : ''),
-          () => queueBuild(buildingAt, id), 'build-option', !!restriction);
+      const options = toolGroups.flatMap(([, ids]) => ids).filter(id => Object.hasOwn(C.builds, id) && C.canPlace(state, buildingAt, id));
+      if (!options.length) description('Выберите свободную клетку рядом с проходом.');
+      for (const id of options) {
+        const b = C.builds[id];
+        const button = action(b.name, (b.cost ? b.cost + supplyName(id) : 'Без затрат') + ' · ' + b.text,
+          () => queueBuild(buildingAt, id), 'build-option');
         const labels = el('span');
         labels.append(...button.childNodes);
         button.append(A.buildThumb(id), labels);
@@ -1396,9 +1377,10 @@
         }
         put(action('Снять задание', '', () => { C.setOrder(state, target, null); save(); close(); }));
       } else if (C.modular.includes(tile.type) || (tile.floor && ['grass', 'stump', 'path'].includes(tile.type))) {
-        if (tile.type === 'bed') {
-          description(C.indoorBeds(state).includes(target) ? 'Спальное место в закрытой комнате.' :
-            'Чтобы здесь спать, окружите комнату стенами и оставьте дверь для входа.');
+        if (tile.type === 'bed' || tile.type === 'sleepSpot') {
+          description(C.indoorFurniture(state, tile.type).includes(target) ? 'Спальное место под крышей.' :
+            'Здесь можно спать. Стены и дверь защитят спящего от непогоды.');
+          if (tile.type === 'sleepSpot') put(action('Поставить кровать', '4 древесины · лучше восстанавливает силы', () => queueBuild(target, 'bed')));
         } else if (tile.type === 'table') description(C.indoorFurniture(state, 'table').includes(target) ?
           'Каждая трапеза поднимает настроение на 3.' : 'Стол поднимает настроение во время еды в закрытой комнате с доступным входом.');
         else if (tile.type === 'shelf') description(C.indoorFurniture(state, 'shelf').includes(target) ?
@@ -1792,7 +1774,7 @@
       const blend = state.pause || sheetPausesTime() ? 1 : Math.min(1, elapsed / tickMs);
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
-      A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches, roomDraft,
+      A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
         settings.graphics);
       drawnAt = now;
     }
