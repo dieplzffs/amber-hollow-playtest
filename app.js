@@ -60,13 +60,13 @@
     task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
   const eventInfo = {
     traveler: ['Путник на переправе', 'Савва держит сумку с травами над водой. Ему нужна крыша, а в лагере пригодится лекарь.', 'Принять Савву', 'Принять 2 лекарства'],
-    cache: ['Тропа за перевалом', 'На старой тропе нашли следы стоянки. Поиски припасов займут силы, а у огня можно передохнуть.', 'Искать припасы', 'Остаться у костра'],
+    cache: ['Тропа за перевалом', 'На старой тропе нашли следы стоянки. Можно поискать припасы или передохнуть в лагере.', 'Искать припасы', 'Остаться в лагере'],
     gale: ['Ветер с перевала', 'Первый порыв раскачивает крыши. Можно укрепить их сейчас, пока край настила ещё держится.',
       'Укрепить крыши', 'Сберечь древесину'],
-    merchant: ['Меняла у костра', 'В мешке у менялы два лекарства. Взамен он просит десять поленьев, чтобы пережить ночную дорогу.', 'Отдать 10 древесины', 'Оставить дрова']
+    merchant: ['Меняла в лагере', 'В мешке у менялы два лекарства. Взамен он просит десять поленьев, чтобы пережить ночную дорогу.', 'Отдать 10 древесины', 'Оставить древесину']
   };
   const tileLabels = { tree: 'Дерево', stump: 'Пень', path: 'Тропа', grass: 'Поляна', water: 'Река',
-    bridge: 'Мостки', rock: 'Камень', hut: 'Хижина', plot: 'Грядка', fire: 'Костёр', infirmary: 'Лазарет',
+    bridge: 'Мостки', rock: 'Камень', hut: 'Хижина', plot: 'Грядка', infirmary: 'Лазарет',
     pantry: 'Амбар', herbs: 'Аптекарская грядка', beacon: 'Сигнальная башня', wreck: 'Размытые мостки', damagedHut: 'Хижина с повреждённой крышей',
     wall: 'Деревянная стена', stoneWall: 'Каменная стена', door: 'Деревянная дверь', bed: 'Кровать', table: 'Стол с лавкой',
     pond: 'Пруд', fishing: 'Рыбное место', boulder: 'Валун', ruins: 'Брошенная стоянка',
@@ -872,7 +872,7 @@
       button.append(trailIcon(route.icon), labels);
       put(button);
     }
-    if (!state.trails.locations.length) description('От костра пока нет открытого пути за границу долины.');
+    if (!state.trails.locations.length) description('Из лагеря пока нет открытого пути за границу долины.');
     section('Места на карте');
     for (const site of sites.filter(site => !dens.includes(site))) put(action(site.name, site.text, () => {
       view.follow = null;
@@ -1100,7 +1100,7 @@
       ['Ночлег', report.beds + ' / ' + report.occupied + (report.bedsQueued ? ' · +' + report.bedsQueued + ' в плане' : '')],
       ['Пища на сутки', '≈ ' + report.foodPerDay + (state.rations === 'light' ? ' · экономия' : '')],
       ['Защищено от сырости', report.protectedFood + ' пищи'],
-      ['Отопление в мороз', report.fuelPerNight + ' древесины']
+      ['Склад', plural(report.storage, ['клетка', 'клетки', 'клеток'])]
     ]) {
       const item = el('div', undefined, 'brief-item');
       item.append(el('small', key), el('b', value));
@@ -1156,9 +1156,9 @@
     step('food', 'Посеять еду', progress.fields + ' из 2 участков засеяно' +
       (forecast.fields > progress.fields ? ' · в очереди ' + (forecast.fields - progress.fields) : ''), planted,
       planted || forecast.fields >= 2 ? null : action('Разметить посевы', 'Протяните по свободным клеткам', () => selectTool('field')));
-    const fuelReady = progress.wood >= progress.fuel;
-    step('wood', 'Запасти дрова', progress.wood + ' в запасе · ' + progress.fuel + ' на морозную ночь', fuelReady,
-      fuelReady ? null : action('Срезать растения', 'Деревья дадут древесину для топлива.', () => selectTool('clearArea')));
+    const storageReady = progress.storage >= 3;
+    step('stockpile', 'Разметить склад', progress.storage + ' из 3 клеток для древесины, еды и лекарств.', storageReady,
+      storageReady ? null : action('Складская зона', 'Поселенцы соберут туда припасы', () => selectTool('stockpile')));
     put(plan);
     if (state.pause && !state.result) put(action('Запустить время', 'Поселенцы сами выполнят приказы', () => {
       state.pause = false;
@@ -1275,7 +1275,7 @@
     put(profiles);
     section('Стартовые условия');
     for (const [id, label, detail] of [
-      ['pioneers', 'Пустая поляна', 'Трое поселенцев и костёр. Жильё и посевы нужно устроить.'],
+      ['pioneers', 'Пустая поляна', 'Трое поселенцев и походные припасы. Место для жилья, склада и полей выбираете вы.'],
       ['standard', 'Тропа вдоль реки', 'Грядка и сбалансированные припасы у переправы.'],
       ...C.unlocks.filter(u => u.type === 'Старт' && meta.unlocked.includes(u.id)).map(u => [u.id, u.name, u.text])
     ]) put(action(label, detail, () => { scenario = id; paintSheet(); }, scenario === id ? 'chosen' : ''));
@@ -1346,7 +1346,7 @@
         save(); paintSheet();
       }, settings.sound ? 'chosen' : ''));
       if (audio?.supported) put(action(settings.music ? 'Музыка включена' : 'Музыка выключена',
-        'Мелодии костра, ночи и боя', () => {
+        'Музыка лагеря, ночи и боя', () => {
           settings.music = !settings.music;
           audio.setMusic(settings.music);
           save(); paintSheet();
@@ -1420,12 +1420,12 @@
       title('Как выжить');
       description('Кнопка ▶ запускает время. Поселенцы сами едят, отдыхают и берут работу. В лагере можно назначить приоритеты каждому человеку. Выключенная работа остаётся в очереди для остальных.');
       description('Перетаскивайте карту одним пальцем. Разводите два пальца для увеличения. Касание клетки показывает её содержимое, касание портрета открывает историю поселенца.');
-      description('Кнопка с четырьмя углами скрывает или возвращает панели. Кнопка с прицелом возвращает камеру к костру.');
+      description('Кнопка с четырьмя углами скрывает или возвращает панели. Кнопка с прицелом возвращает камеру к месту высадки.');
       description('В «Стройке» проведите контур стен, поставьте дверь и отметьте спальные места внутри. Крыша появится над закрытой комнатой с доступом через дверь. Размечайте посевы и склады в разделе «Зоны».');
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Развивайте лагерь сколько угодно. Зима сменяется оттепелью. Угли за завершённую экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
-      description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к костру.');
+      description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к месту высадки.');
       description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — срезать растения.');
       description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
       description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
@@ -1602,7 +1602,7 @@
           put(action('Поставить дверь в стене', '3 древесины', () => queueBuild(target, 'door')));
         }
         else if (tile.type === 'stove') description(C.indoorTiles(state)[target] ?
-          'Во время морозов жаровня греет кровати в этой комнате, если у лагеря есть дрова.' :
+          'Во время морозов жаровня греет спящих в этой комнате.' :
           'Жаровня греет только закрытую комнату.');
         else description(C.indoorTiles(state)[target] ? 'Пол в закрытом помещении.' : 'Пол под открытым небом.');
         if (C.furniture.includes(tile.type) && !tile.floor) {
@@ -1704,7 +1704,7 @@
         description('Пока крыша пропускает осадки, в хижине осталось одно сухое место.');
         put(action('Починить крышу', C.project('mend').cost + ' древесины', () => queueBuild(target, 'mend'), 'primary', !!state.result));
       } else {
-        const details = { hut: 'Два места для сна.', infirmary: 'Лекарства действуют сильнее.', fire: 'Здесь отдыхают и лечат больных.',
+        const details = { hut: 'Два места для сна.', infirmary: 'Лекарства действуют сильнее.',
           water: 'Реку можно перейти по мосткам.', bridge: 'Переправа через реку.',
           path: 'По тропе могут ходить поселенцы.', pond: 'Ищите рыбу у берега.', reeds: 'Камыши на мелководье.',
           clearedRuin: 'Поселенцы забрали припасы.' };
@@ -1893,11 +1893,11 @@
       if (state.result) put(action('Подготовить экспедицию', '', () => openNewExpedition(), 'primary'));
       else description('Наследие можно открыть после завершения экспедиции.');
     } else if (panel === 'result') {
-      title(state.result.ending === 'rescue' ? 'Помощь пришла' : state.result.won ? 'Огонь уцелел' : 'Экспедиция завершена');
+      title(state.result.ending === 'rescue' ? 'Помощь пришла' : state.result.won ? 'Лагерь выстоял' : 'Экспедиция завершена');
       description('Дней пережито · ' + state.result.survived + '. Углей получено · ' + state.result.embers + '.');
       const survivors = C.living(state).map(c => c.name);
       const fallen = state.colonists.filter(c => c.dead).map(c => c.name);
-      if (survivors.length) description('У костра · ' + survivors.join(', '));
+      if (survivors.length) description('Выжили · ' + survivors.join(', '));
       if (fallen.length) description('Погибли в долине · ' + fallen.join(', '));
       if (state.trails.completed.length) description('Осмотрено мест · ' + state.trails.completed.length);
       put(action('Наследие', 'Потратить угли на новые возможности', () => open('legacy'), 'primary'),

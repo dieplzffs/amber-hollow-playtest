@@ -29,7 +29,7 @@
   const paths = ['#a28760', '#af9569', '#987d56'];
   const water = ['#3d676a', '#487877', '#315960'];
   const wet = type => type === 'water' || type === 'pond' || type === 'fishing' || type === 'bridge' || type === 'wreck';
-  const track = type => type === 'path' || type === 'fire' || type === 'bridge' || type === 'wreck';
+  const track = type => type === 'path' || type === 'bridge' || type === 'wreck';
   const biomes = {
     meadow: ['#6c7a48', '#73834d', '#687748'],
     marsh: ['#536d55', '#5c7357', '#526b52'],
@@ -138,7 +138,6 @@
     roofHatch: new Path2D('M-7 -6 L-1 -14 M-3 -6 L2 -14 M1 -5 L5 -12 M5 -5 L8 -8 M-8 -3 L8 -2 M-8 1 L8 2 M-8 5 L9 6'),
     roof: new Path2D('M-12 -5 L-4 -16 L5 -15 L12 -5 L3 -6 Z'),
     roofBreak: new Path2D('M2 -14 L1 -11 L5 -10 L5 -6'),
-    flame: new Path2D('M-3 4 Q-6 0 -2 -4 L-1 -1 Q-2 -6 1 -9 Q1 -5 4 -2 Q6 3 2 5Z'),
     field: new Path2D('M-10 6Q-12-1-9-6Q-1-8 9-6Q12 0 10 6Q0 8-10 6Z'),
     furrows: new Path2D('M-7-4Q-4 1-7 5M-2-5Q1 1-2 6M3-5Q6 0 3 5M7-4Q9 0 8 4'),
     wheatStalk: new Path2D('M0 5Q0 0-1-5M0 3Q2 1 3 1M0 1Q-2 0-3-2'),
@@ -494,11 +493,6 @@
       ['#c19967', 'M-5-2Q0-6 5-2V0Q0 4-5 0Z'],
       [null, 'M-2-1Q0-2 2-1']
     ],
-    fire: [
-      ['#756c5d', 'M-10 2Q-10-3-3-4L4-4 10 0 8 6 2 8-5 7Z'],
-      ['#51473c', 'M-7 2-5-1 4-2 7 1 4 5-4 5Z'],
-      [null, 'M-7 5L6-1M-6 0L6 5']
-    ],
     spring: [
       ['#58857e', 'M-10 3Q-12-3-5-5 2-8 8-3Q13 3 8 7L-5 8Z'],
       [null, 'M-7 2Q-3-2 1 0T7 1M-3 5Q1 2 5 4']
@@ -811,7 +805,7 @@
     if (overview.width !== W || overview.height !== H) { overview.width = W; overview.height = H; }
     const image = overviewContext.createImageData(W, H), palette = ink ? inkPalettes : valleyPalettes;
     const symbols = { tree: ink ? '#405042' : '#43593c', ironVein: '#7d8c9a', copperVein: '#ac7757', rock: '#8a8980',
-      boulder: '#76786f', path: '#ab885d', bridge: '#c5a77a', wreck: '#765642', fire: '#edb574', field: '#947647' };
+      boulder: '#76786f', path: '#ab885d', bridge: '#c5a77a', wreck: '#765642', field: '#947647' };
     const colors = new Map();
     for (let pos = 0; pos < s.tiles.length; pos++) {
       const tile = s.tiles[pos];
@@ -955,7 +949,7 @@
       else if (isWater) {
         banks(ctx, x, y, col, row, s.tiles, variation, snow, ink);
         if (tile.type === 'bridge' || tile.type === 'wreck') drawBridge(ctx, x, y, tile.type);
-      } else if (tile.type === 'path' || tile.type === 'fire') {
+      } else if (tile.type === 'path') {
         drawTrack(ctx, x, y, col, row, s.tiles, variation, shade, ink);
       } else if (!indoors[index]) {
         if (C.berryBush(tile)) berries(ctx, x, y, !snow && !(s.tick < tile.bareUntil), ink);
@@ -1572,10 +1566,10 @@
     }
     g.restore();
   }
-  function firelight(g, x, y, radius, strength, ember = false) {
+  function lampGlow(g, x, y, radius, strength) {
     const light = g.createRadialGradient(x, y, 1, x, y, radius);
     light.addColorStop(0, 'rgba(255,215,150,' + strength + ')');
-    light.addColorStop(.43, 'rgba(242,157,71,' + strength * (ember ? .34 : .52) + ')');
+    light.addColorStop(.43, 'rgba(242,157,71,' + strength * .52 + ')');
     light.addColorStop(1, '#f69d4800');
     rect(g, light, x - radius, y - radius, radius * 2, radius * 2);
   }
@@ -1650,28 +1644,8 @@
       ground.width / rasterScale, ground.height / rasterScale);
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
-    const camp = Colony.campPosition(s);
-    const fx = camp % W * T + 12, fy = Math.floor(camp / W) * T + 12;
-    const flicker = reduced ? 0 : Math.sin(timestamp / 106) * .5 + Math.sin(timestamp / 71) * .5;
     if (s.tick > 4 && daylight < 1) {
       rect(g, `rgba(24, 33, 60, ${.51 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);
-    }
-    const embers = s.weather === 'cold' && !s.fuel && (hour >= 23 || hour < 6);
-    const radius = embers ? 12 : 23 + (1 - daylight) * 30 + flicker * 2;
-    firelight(g, fx, fy, radius, embers ? .29 : .32 + (1 - daylight) * .41, embers);
-    g.save();
-    g.translate(fx, fy);
-    g.scale(1, embers ? .55 : 1 + flicker * .15);
-    inkShape(g, inkShapes.flame, '#d77a49', '#5e4435');
-    g.scale(.52, .62);
-    inkShape(g, inkShapes.flame, '#ffcf82', null);
-    g.restore();
-    if (!embers && !reduced) {
-      for (let i = 0; i < 4; i++) {
-        const rise = (Math.floor(timestamp / 100) + i * 7) % 28;
-        inkOval(g, rise < 11 ? '#eab977' : '#d6d4b650',
-          fx + Math.sin(rise / 7 + i) * 2.7 + rise / 8, fy - 10 - rise, .65 + rise / 23, .65 + rise / 31);
-      }
     }
     beam(g, s, timestamp);
     if (target !== null) outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
@@ -1719,7 +1693,7 @@
       }
       if (tile.type === 'lamp' && daylight < .93) {
         const lx = col * T + 12, ly = row * T + 10;
-        firelight(g, lx, ly, 31, .66 * (1 - daylight));
+        lampGlow(g, lx, ly, 31, .66 * (1 - daylight));
         rect(g, '#ffe7b0', lx - 1, ly - 2, 2, 3);
       }
       if (tile.type === 'spring' && !reduced) {
