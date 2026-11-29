@@ -105,9 +105,6 @@
     cracks: new Path2D('M-8 -6 L-3 -1 L2 -4 L4 -2 L8 -5 M-3 -1 L-5 6 M4 -2 L7 3 M-8 2 L-7 4'),
     cabin: new Path2D('M-9 -5 L9 -5 L10 7 L-10 7 Z M-11 -5 L-4 -15 L5 -14 L12 -4 L3 -6 Z'),
     roofHatch: new Path2D('M-7 -6 L-1 -14 M-3 -6 L2 -14 M1 -5 L5 -12 M5 -5 L8 -8 M-8 -3 L8 -2 M-8 1 L8 2 M-8 5 L9 6'),
-    coat: new Path2D('M-3 -9 Q-5 -7 -6 1 Q-1 4 5 1 L4 -6 Q2 -10 -3 -9Z'),
-    scarf: new Path2D('M-4 -9 Q0 -7 4 -10 L4 -7 L-1 -6 L-3 -4 L-4 -5 L-2 -7Z'),
-    cap: new Path2D('M-5 -11 Q-7 -14 -4 -16 Q0 -20 4 -15 L6 -14 L3 -13 Q0 -15 -3 -13 L-4 -10Z'),
     animal: new Path2D('M-11 -4 Q-10 -11 -3 -10 Q4 -12 7 -7 L11 -7 L12 -3 Q8 1 4 0 Q-3 1 -8 0Z'),
     deer: new Path2D('M-10 -5 Q-12 -10 -4 -10 L3 -9 Q7 -12 6 -15 Q10 -17 11 -14 L15 -13 L13 -10 L10 -10 Q10 -5 6 -3 L-5 -1Z'),
     rabbit: new Path2D('M-8 1 Q-11 -2 -6 -5 Q-4 -9 1 -6 Q0 -11 2 -13 Q5 -14 4 -7 Q8 -7 8 -2 Q6 1 2 1Z')
@@ -746,56 +743,78 @@
       }
     });
   }
-  const hair = ['#513b31','#735138','#493b33','#55544a','#4f302b'];
-  function person(g, c, x, y, frame, face = false) {
-    const skin = ['#d9a57a','#ca9d74','#d8b390','#c39772','#ba8b6d'][c.id];
-    const coat = c.color;
-    const swing = frame % 2;
-    if (face) {
-      rect(g, '#30382e', 0, 0, 24, 26);
-      rect(g, '#44493a', 2, 2, 20, 22);
-      rect(g, coat, 4, 19, 16, 7);
-      rect(g, '#33352b', 7, 17, 10, 4);
-      rect(g, skin, 7, 6, 11, 12);
-      rect(g, hair[c.id], 6, 5, 12, 5);
-      rect(g, hair[c.id], 6, 9, 2, c.id % 2 ? 4 : 9);
-      if (c.id === 2) rect(g, '#778f7b', 6, 6, 13, 2);
-      if (c.id === 3) rect(g, '#686356', 9, 15, 9, 3);
-      rect(g, '#382d25', 10, 12, 1, 1); rect(g, '#382d25', 15, 12, 1, 1);
-      rect(g, '#a76d54', 12, 15, 3, 1);
-    } else {
-      rect(g, '#30372c', x - 5, y + 2, 11, 3);
-      rect(g, '#302f25', x - 3, y + swing, 2, 4);
-      rect(g, '#39342a', x + 2, y + (1 - swing), 2, 4);
-      rect(g, '#34342b', x - 5, y - 7, 10, 8);
-      rect(g, coat, x - 4, y - 7, 8, 7);
-      rect(g, '#253329', x - 4, y - 13, 8, 7);
-      rect(g, skin, x - 3, y - 12, 6, 5);
-      rect(g, hair[c.id], x - 3, y - 13, 6, 2);
-      rect(g, '#40382e', x + 1, y - 10, 1, 1);
+  const heads = [
+    [[-4,-3],[-2,-5],[2,-5],[4,-3],[4,2],[2,4],[-2,4],[-4,2]],
+    [[-3,-4],[2,-5],[4,-2],[3,2],[1,5],[-1,5],[-3,2]],
+    [[-5,-2],[-3,-5],[3,-5],[5,-2],[5,2],[3,3],[-3,3],[-5,1]],
+    [[-4,-4],[4,-4],[4,2],[2,5],[-2,5],[-4,3]],
+    [[-4,-4],[-1,-5],[3,-4],[4,-1],[3,3],[0,4],[-3,3],[-5,0]]
+  ];
+  const bodies = [
+    { lift: 0, coat: [[-4,-8],[4,-8],[6,-5],[5,1],[-5,1],[-6,-5]], trim: [[-5,-5],[5,-5],[5,-3],[-5,-3]] },
+    { lift: -1, coat: [[-3,-10],[3,-10],[4,-5],[4,2],[-4,2],[-4,-5]], trim: [[-1,-9],[1,-9],[1,1],[-1,1]] },
+    { lift: 1, coat: [[-4,-7],[4,-7],[7,-4],[6,1],[-6,1],[-7,-4]], trim: [[-6,-1],[6,-1],[6,1],[-6,1]] },
+    { lift: 0, coat: [[-3,-8],[3,-8],[5,-4],[7,2],[-7,2],[-5,-4]], trim: [[-4,-7],[-2,-7],[3,0],[1,0]] },
+    { lift: 0, coat: [[-4,-8],[4,-8],[7,-5],[6,-2],[4,-3],[4,1],[-4,1],[-4,-3],[-6,-2],[-7,-5]], trim: [[-4,-5],[4,-5],[2,-2],[-2,-2]] }
+  ];
+  const hairstyles = [
+    { front: [[-5,-3],[-4,-6],[2,-6],[5,-4],[5,0],[3,-2],[-1,-2],[-4,0]] },
+    { back: [[-4,-5],[3,-6],[5,-3],[5,4],[3,6],[-5,5],[-5,-3]], front: [[-5,-3],[-4,-6],[1,-7],[4,-5],[5,-3],[0,-3],[-4,0]] },
+    { front: [[-4,-4],[-1,-5],[3,-4],[3,-3],[-2,-3],[-4,-2]], cropped: true },
+    { front: [[-5,-2],[-6,-6],[-3,-5],[-2,-8],[0,-6],[3,-8],[4,-5],[5,-3],[3,-2],[1,-4],[-2,-3],[-4,0]] },
+    { back: [[1,-4],[4,-8],[7,-8],[8,-5],[6,-3],[3,-2]], front: [[-5,-3],[-2,-6],[3,-6],[5,-3],[4,-1],[1,-3],[-2,-2],[-4,0]] },
+    { back: [[-4,-5],[-6,-2],[-6,5],[-5,7],[-3,5],[-4,0],[-1,-4]], front: [[-5,-3],[-3,-6],[3,-6],[5,-3],[1,-2],[0,-4],[-4,-1]] }
+  ];
+  const complexion = ['#f0c79c', '#d8a67c', '#b87f5c', '#985d47', '#805040', '#e6b590'];
+  const hairDye = ['#412f2c', '#895539', '#c09457', '#615146', '#a6a39a', '#723c34'];
+  const accents = ['#e7c374', '#aebbcf', '#bfc999', '#d8a4a1', '#e4c7a2', '#82b1a6'];
+  function settlerLayer(g, points, fill, ink, outline = true) {
+    g.beginPath();
+    for (const [i, [x, y]] of points.entries()) {
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
     }
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+    if (!outline) return;
+    g.strokeStyle = ink ? inkEdge : '#272922';
+    g.lineJoin = ink ? 'round' : 'miter';
+    g.lineWidth = ink ? .9 : .7;
+    g.stroke();
   }
-  function inkPerson(g, c, x, y, frame) {
+  function drawSettler(g, c, x, y, frame, ink, face = false) {
+    const look = c.appearance;
+    const body = bodies[look.body], hair = hairstyles[look.hair];
+    const tint = hairDye[look.hairColor], accent = accents[look.accent];
     g.save();
     g.translate(x, y);
-    inkOval(g, '#291e2556', 0, 4, 7, 2);
-    g.strokeStyle = inkEdge;
-    g.lineWidth = 1.6;
-    g.lineCap = 'round';
-    const step = frame ? (frame % 3) - 1 : 0;
-    g.beginPath(); g.moveTo(-2, 1); g.lineTo(-3 + step, 5); g.moveTo(2, 1); g.lineTo(3 - step, 5); g.stroke();
-    inkShape(g, inkShapes.coat, c.color);
-    inkShape(g, inkShapes.scarf, ['#dbaf67', '#8a5147', '#dab389', '#b88855', '#aabc86'][c.id]);
-    inkOval(g, '#e0b897', .1, -12.5, 3.9, 4.6, true);
-    inkShape(g, inkShapes.cap, hair[c.id]);
-    inkOval(g, inkEdge, .45, -12.4, .43, .95);
-    inkOval(g, inkEdge, 2.35, -12.2, .38, .83);
-    inkOval(g, '#925e49', 1.1, -10, .78, .32);
-    if (c.task?.job === 'hunt') {
+    if (!face) {
+      if (ink) inkOval(g, '#291e2556', 0, 4, 7, 2);
+      else rect(g, '#30372c', -6, 3, 12, 2);
+      const step = frame ? (frame % 3) - 1 : 0;
+      rect(g, '#292520', -4 + step, 0, 2, 4 + step);
+      rect(g, '#292520', 2 - step, 0, 2, 4 - step);
+    }
+    settlerLayer(g, body.coat, c.color, ink);
+    settlerLayer(g, body.trim, accent, ink, false);
+    if (ink && !face && c.task?.job === 'hunt') {
       g.strokeStyle = '#322820'; g.lineWidth = 1.2;
       g.beginPath(); g.moveTo(4, -4); g.lineTo(10, -10); g.stroke();
       poly(g, '#cbb8a0', 9, -9, [[-1,0],[4,-4],[2,2]]);
     }
+    g.translate(0, -11 + body.lift);
+    if (hair.back) settlerLayer(g, hair.back, tint, ink);
+    settlerLayer(g, heads[look.head], complexion[look.skin], ink);
+    settlerLayer(g, hair.front, tint, ink, !hair.cropped);
+    if (ink) {
+      inkOval(g, inkEdge, -1.2, .2, .45, .85);
+      inkOval(g, inkEdge, 2.1, .2, .43, .85);
+    } else {
+      rect(g, '#352c27', -2, 0, 1, 1);
+      rect(g, '#352c27', 2, 0, 1, 1);
+    }
+    rect(g, '#784637', 0, 2, 1.4, .55);
     g.restore();
   }
   function portrait(c, graphics) {
@@ -803,11 +822,17 @@
     canvas.width = 24; canvas.height = 26; canvas.className = graphics === 'ink' ? 'portrait ink' : 'portrait';
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
-    if (graphics === 'ink') {
+    const ink = graphics === 'ink';
+    if (ink) {
       rect(g, '#514236', 0, 0, 24, 26);
       inkOval(g, '#695342', 12, 13, 11, 12);
-      inkPerson(g, c, 12, 20, 0);
-    } else person(g, c, 0, 0, 0, true);
+    } else {
+      rect(g, '#30382e', 0, 0, 24, 26);
+      rect(g, '#44493a', 2, 2, 20, 22);
+    }
+    g.translate(12, 25);
+    g.scale(1.45, 1.19);
+    drawSettler(g, c, 0, 0, 0, ink, true);
     return canvas;
   }
   const perkScenes = {
@@ -1319,7 +1344,7 @@
       if (c.id === selected) {
         g.strokeStyle = '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
-      (ink ? inkPerson : person)(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90));
+      drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink);
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2);
       if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }

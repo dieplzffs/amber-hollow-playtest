@@ -190,6 +190,10 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .journal-entries{display:grid;gap:6px}
 dialog{position:fixed;inset:auto 0 0;width:min(100%,570px);max-width:none;max-height:85dvh;margin:0 auto;color:var(--cream);background:#202620;border:1px solid #4c5143;border-radius:20px 20px 0 0;padding:0;box-shadow:0 -14px 85px #0007;overscroll-behavior:contain}
 dialog::backdrop{background:#0f140e87}
+dialog[data-panel=animal]{z-index:12}
+.animal-controls{display:grid;gap:8px}
+.animal-controls:empty{display:none}
+dialog[data-panel=animal] p[hidden]{display:none}
 .sheet-frame{max-height:min(80dvh,650px);display:flex;flex-direction:column;padding:8px var(--edge) calc(18px + env(safe-area-inset-bottom))}
 .handle{margin:0 auto 7px;width:32px;height:4px;border-radius:4px;background:#565b4e}
 .sheet-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}.sheet-header h2{font-size:25px}

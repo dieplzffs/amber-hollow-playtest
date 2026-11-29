@@ -35,6 +35,7 @@
   let routeId = null, routeGuide = null;
   let journalFilter = 'all';
   let workPerson = null;
+  let updateAnimalCard = null;
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
   const taskLabels = { build: 'Строит', wood: 'Рубит дерево', farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
@@ -556,17 +557,22 @@
       if (name === 'result') audio?.cue(state.result.won ? 'win' : 'loss');
       else if (name === 'perk' || name === 'event') audio?.cue(name);
     }
+    if (sheet.open && (name === 'animal') !== (panel === 'animal')) sheet.close();
     panel = name;
     buildingAt = buildPosition;
     selectTab(name === 'person' ? 'crew' : name === 'route' ? 'trails' :
       ['roomPlan', 'buildQueue'].includes(name) ? 'build' : name);
     if (name === 'journal') readJournal();
     paintSheet();
-    if (!sheet.open) sheet.showModal();
+    if (!sheet.open) {
+      if (name === 'animal') sheet.show();
+      else sheet.showModal();
+    }
   }
   function close() {
     if (saveConflict) return;
     panel = null;
+    updateAnimalCard = null;
     buildingAt = null;
     if (sheet.open) sheet.close();
     selectTab(placing ? 'build' : undefined);
@@ -696,6 +702,7 @@
   function inspectAnimal(animal) {
     selectedAnimal = animal.id;
     target = animal.pos;
+    view.follow = null;
     recenter(animal.pos);
     open('animal');
   }
@@ -719,33 +726,63 @@
     }
   }
   function paintAnimal() {
-    const animal = C.activeAnimals(state).find(entry => entry.id === selectedAnimal);
-    if (!animal) { paintWildlife(); return; }
-    title(C.animalName(animal));
-    if (animal.kind === 'boar') {
-      description('Здоровье ' + C.animalHP(animal) + ' из ' + C.species.boar.hp + '. Раненый кабан отвечает на удары.');
-    }
-    if (animal.pen !== undefined) {
-      description(state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
-        'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
-      return;
-    }
-    if (animal.order) {
-      const worker = C.living(state).find(c => c.task?.animal === animal.id);
-      description((animal.order === 'hunt' ? 'Отмечено для охоты.' : 'Отмечено для приручения.') +
-        (worker ? ' Занимается ' + worker.name + '.' : ''));
-      put(action('Снять задание', '', () => { C.orderAnimal(state, animal.id, null); save(); paintSheet(); }));
-      return;
-    }
+    const animal = state.animals.find(entry => entry.id === selectedAnimal);
+    if (!animal) { title('Животное недоступно'); return; }
+    const health = el('p'), status = el('p'), controls = el('div', undefined, 'animal-controls');
+    put(health, status, controls);
+    let phase = null, hunt, tame;
     function mark(order) {
       if (C.orderAnimal(state, animal.id, order)) { save(); close(); message('Задание добавлено в очередь'); }
     }
-    const hunt = C.animalRestriction(state, animal, 'hunt');
-    put(action('Отметить для охоты', hunt || '+' + C.species[animal.kind].food + ' пищи', () => mark('hunt'), 'primary', !!hunt));
-    if (animal.kind === 'goat') {
-      const tame = C.animalRestriction(state, animal, 'tame');
-      put(action('Приручить', tame || C.tameCost + ' пищи · отвести в свободный загон', () => mark('tame'), '', !!tame));
+    function setText(node, text) {
+      if (node.textContent !== text) node.textContent = text;
+      node.hidden = !text;
     }
+    updateAnimalCard = () => {
+      target = animal.pos;
+      const nextPhase = animal.returnAt !== undefined ? 'gone' : animal.pen !== undefined ? 'pen' : animal.order ?? 'wild';
+      if (phase !== nextPhase) {
+        phase = nextPhase;
+        title(C.animalName(animal));
+        controls.replaceChildren();
+        if (phase === 'wild') {
+          hunt = action('Отметить для охоты', ' ', () => mark('hunt'), 'primary');
+          controls.append(hunt);
+          if (animal.kind === 'goat') {
+            tame = action('Приручить', ' ', () => mark('tame'));
+            controls.append(tame);
+          }
+        } else if (phase === 'hunt' || phase === 'tame') {
+          controls.append(action('Снять задание', '', () => {
+            if (C.orderAnimal(state, animal.id, null)) save();
+            updateAnimalCard();
+          }));
+        }
+      }
+      setText(health, animal.kind === 'boar' && phase !== 'gone' ?
+        'Здоровье ' + C.animalHP(animal) + ' из ' + C.species.boar.hp + '. Раненый кабан отвечает на удары.' : '');
+      if (phase === 'wild') {
+        setText(status, '');
+        const restriction = C.animalRestriction(state, animal, 'hunt');
+        hunt.disabled = !!restriction;
+        setText(hunt.lastElementChild, restriction || '+' + C.species[animal.kind].food + ' пищи');
+        if (tame) {
+          const limitation = restriction || C.animalRestriction(state, animal, 'tame');
+          tame.disabled = !!limitation;
+          setText(tame.lastElementChild, limitation || C.tameCost + ' пищи · отвести в свободный загон');
+        }
+      } else if (phase === 'gone') {
+        setText(status, 'Охота завершена. Поселенцы заберут добычу с земли.');
+      } else if (phase === 'pen') {
+        setText(status, state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
+          'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
+      } else {
+        const worker = C.living(state).find(c => c.task?.animal === animal.id);
+        setText(status, (phase === 'hunt' ? 'Отмечено для охоты.' : 'Отмечено для приручения.') +
+          (worker ? ' Занимается ' + worker.name + '.' : ''));
+      }
+    };
+    updateAnimalCard();
   }
   function paintRoute() {
     const route = T.routes[routeId];
@@ -1011,6 +1048,7 @@
     }, 'primary'));
   }
   function paintSheet() {
+    updateAnimalCard = null;
     body.replaceChildren();
     body.scrollTop = 0;
     sheet.dataset.panel = panel;
@@ -1494,6 +1532,9 @@
   $('notice').onclick = () => { journalFilter = 'all'; open('journal'); };
   $('close').onclick = close;
   sheet.addEventListener('cancel', e => { e.preventDefault(); if (!guarded()) close(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panel === 'animal') { e.preventDefault(); close(); }
+  });
   function onBackdrop(event) {
     const bounds = sheet.getBoundingClientRect();
     return event.target === sheet &&
@@ -1524,14 +1565,15 @@
   const tickMs = 455;
   let drawnAt = -Infinity, effects = [];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const sheetPausesTime = () => sheet.open && panel !== 'animal';
   function frame(now) {
     if (last !== null) {
-      if (sheet.open) {
+      if (sheetPausesTime()) {
         for (const event of effects) event.start += now - last;
       } else if (!state.pause) elapsed += Math.min(80, now - last) * state.speed;
     }
     last = now;
-    while (elapsed >= tickMs && !state.pause && !sheet.open) {
+    while (elapsed >= tickMs && !state.pause && !sheetPausesTime()) {
       elapsed -= tickMs;
       const stage = state.trails.active?.stage;
       if (!C.advance(state, meta)) break;
@@ -1542,9 +1584,10 @@
       hud();
       if (state.tick - savedAt >= 8 || state.offers.length || state.event || state.result || stage !== state.trails.active?.stage) save();
       if (state.offers.length || state.event || state.result) nextInterrupt();
+      else if (panel === 'animal') updateAnimalCard?.();
     }
     if (now - drawnAt >= 29 || drawnAt === -Infinity) {
-      const blend = state.pause || sheet.open ? 1 : Math.min(1, elapsed / tickMs);
+      const blend = state.pause || sheetPausesTime() ? 1 : Math.min(1, elapsed / tickMs);
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches, roomDraft,

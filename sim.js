@@ -259,6 +259,22 @@
     return s.rng / 4294967296;
   }
   const sample = (s, items) => items[Math.floor(random(s) * items.length)];
+  function settlerAppearance(seed, id) {
+    const visual = { rng: (seed ^ 0xc934ea51) >>> 0 };
+    // Each silhouette family deals distinct parts to the cast without consuming the game's RNG.
+    const part = count => {
+      const pieces = Array.from({ length: count }, (_, index) => index);
+      for (let i = count - 1; i > 0; i--) {
+        const swap = Math.floor(random(visual) * (i + 1));
+        [pieces[i], pieces[swap]] = [pieces[swap], pieces[i]];
+      }
+      return pieces[id % count];
+    };
+    return {
+      head: part(5), body: part(5), hair: part(6),
+      skin: part(6), hairColor: part(6), accent: part(6)
+    };
+  }
   const emptyMeta = () => ({ embers: 0, runs: 0, wins: 0, best: 0, rescues: 0, unlocked: [], history: [] });
   function expandTerrain(seed, oldTiles) {
     const coast = row => oldTiles.slice(row * oldW, (row + 1) * oldW).findIndex(tile => tile.type === 'water');
@@ -317,6 +333,7 @@
     s.meals ??= 0;
     s.piles ??= [];
     for (const c of s.colonists) {
+      c.appearance ??= settlerAppearance(s.seed, c.id);
       for (const job of Object.keys(workTypes)) c.skills[job] ??= { level: 1, xp: 0 };
     }
     if (s.tiles.length === oldW * oldH) {
@@ -403,7 +420,7 @@
     const third = Object.hasOwn(professions, options.profession) && meta.unlocked.includes(options.profession) ? professions[options.profession] : null;
     if (third !== null) s.profession = options.profession;
     [0, 1, third ?? 2].forEach((index, i) => {
-      s.colonists.push(colonist(index, i === 0 ? home - 1 : home + i * W));
+      s.colonists.push(colonist(s.seed, index, i === 0 ? home - 1 : home + i * W));
     });
     prepareTrails(s);
     expandSave(s);
@@ -416,10 +433,10 @@
     note(s, arrivals[scenario], 'story');
     return s;
   }
-  function colonist(id, pos) {
+  function colonist(seed, id, pos) {
     const [name, job, trait, color, bio] = people[id];
     const skills = Object.fromEntries(Object.keys(workTypes).map(key => [key, { level: 1, xp: 0 }]));
-    return { id, name, job, trait, color, bio, pos, from: pos, hp: 100, mood: 78, energy: 96,
+    return { id, name, job, trait, color, bio, appearance: settlerAppearance(seed, id), pos, from: pos, hp: 100, mood: 78, energy: 96,
       hunger: 0, sick: 0, dead: false, task: null, skills, perks: [] };
   }
   function note(s, text, kind = 'story', scope = 'camp') {
@@ -1803,7 +1820,7 @@
     } else if (s.event === 'story') {
       if (!resolveStory(s, choice)) return false;
     } else if (s.event === 'traveler') {
-      if (choice === 0) { s.colonists.push(colonist(3, home)); note(s, 'Савва остался у костра и взялся за лечение.', 'good', 'people'); }
+      if (choice === 0) { s.colonists.push(colonist(s.seed, 3, home)); note(s, 'Савва остался у костра и взялся за лечение.', 'good', 'people'); }
       else { s.stock.meds += 2; note(s, 'Путник оставил два лекарства и ушёл вниз по реке.', 'good', 'people'); }
     } else if (s.event === 'flood') {
       if (choice === 0) {
