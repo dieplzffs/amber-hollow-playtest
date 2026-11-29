@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Янтарная долина</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=f2f4860720a7">
-  <script defer src="trail.js?v=f2f4860720a7"></script>
-  <script defer src="sim.js?v=f2f4860720a7"></script>
-  <script defer src="art.js?v=f2f4860720a7"></script>
-  <script defer src="audio.js?v=f2f4860720a7"></script>
-  <script defer src="app.js?v=f2f4860720a7"></script>
+  <link rel="stylesheet" href="style.css?v=d27d9a291e28">
+  <script defer src="trail.js?v=d27d9a291e28"></script>
+  <script defer src="sim.js?v=d27d9a291e28"></script>
+  <script defer src="art.js?v=d27d9a291e28"></script>
+  <script defer src="audio.js?v=d27d9a291e28"></script>
+  <script defer src="app.js?v=d27d9a291e28"></script>
 </head>
 <body>
   <main class="game" aria-label="Янтарная долина">
@@ -37,6 +37,9 @@
         <button class="icon-button glass" id="menu" aria-label="Меню"><i data-icon="settings"></i></button>
       </div>
     </div>
+    <button id="perk-queue" class="glass perk-queue" type="button" hidden>
+      <i data-icon="mark" aria-hidden="true"></i><span>Перки</span><b id="perk-count"></b>
+    </button>
     <div class="map-tools">
       <button class="icon-button glass" id="center" aria-label="Центрировать карту"><i data-icon="center"></i></button>
       <button class="icon-button glass" id="immersive" aria-label="Скрыть интерфейс" aria-pressed="false"><i data-icon="expand"></i></button>

@@ -36,6 +36,8 @@
   let journalFilter = 'all';
   let workPerson = null;
   let updateAnimalCard = null;
+  let updatePanel = null;
+  const modalPanels = new Set(['event', 'result', 'saveConflict']);
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
   const taskLabels = { build: 'Строит', wood: 'Рубит дерево', farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
@@ -202,6 +204,11 @@
     $('speed').textContent = state.speed + '×';
     $('speed').setAttribute('aria-label', 'Скорость ' + state.speed + '×');
     $('trail-badge').hidden = !state.trails.active;
+    const count = state.offers.length;
+    const queue = $('perk-queue');
+    queue.hidden = !count;
+    game.classList.toggle('perk-ready', count > 0);
+    if ($('perk-count').textContent !== String(count)) $('perk-count').textContent = count;
     updateJournal();
     const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), c.id === selected])]);
     if (peopleKey === signature) return;
@@ -557,22 +564,25 @@
       if (name === 'result') audio?.cue(state.result.won ? 'win' : 'loss');
       else if (name === 'perk' || name === 'event') audio?.cue(name);
     }
-    if (sheet.open && (name === 'animal') !== (panel === 'animal')) sheet.close();
+    if (sheet.open && (modalPanels.has(name) !== modalPanels.has(panel))) sheet.close();
     panel = name;
+    game.classList.toggle('inspector-open', !modalPanels.has(name));
     buildingAt = buildPosition;
     selectTab(name === 'person' ? 'crew' : name === 'route' ? 'trails' :
       ['roomPlan', 'buildQueue'].includes(name) ? 'build' : name);
     if (name === 'journal') readJournal();
     paintSheet();
     if (!sheet.open) {
-      if (name === 'animal') sheet.show();
-      else sheet.showModal();
+      if (modalPanels.has(name)) sheet.showModal();
+      else sheet.show();
     }
   }
   function close() {
     if (saveConflict) return;
     panel = null;
     updateAnimalCard = null;
+    updatePanel = null;
+    game.classList.remove('inspector-open');
     buildingAt = null;
     if (sheet.open) sheet.close();
     selectTab(placing ? 'build' : undefined);
@@ -580,11 +590,10 @@
   function nextInterrupt() {
     if (saveConflict) return;
     if (state.result) open('result');
-    else if (state.offers.length) open('perk');
     else if (state.event) open('event');
     else close();
   }
-  function guarded() { return panel === 'perk' || panel === 'event' || panel === 'saveConflict'; }
+  function guarded() { return panel === 'event' || panel === 'saveConflict'; }
   function title(name) { $('sheet-title').textContent = name; }
   function description(text) { body.append(el('p', text)); }
   function section(name) { body.append(el('h3', name)); }
@@ -617,16 +626,32 @@
       people.append(button);
     }
     put(people);
-    description(C.away(state, person) ? 'В походе. Назначения начнут действовать по возвращении.' :
-      taskLabel(person.task) + ' · ' + C.jobs[person.job]);
-    description('1 — высокий, 2 — обычный, 3 — низкий, × — выключен. Поселенец сам берёт доступную работу и получает опыт в её ветке.');
+    const assignment = el('p');
+    put(assignment);
+    description('1 — высокий · 2 — обычный · 3 — низкий · × — выключен');
     const rows = el('div', undefined, 'work-list');
+    const refresh = [() => {
+      const text = person.dead ? 'Погиб в долине' : C.away(state, person) ? 'В походе · назначения действуют по возвращении' :
+        taskLabel(person.task) + ' · ' + C.jobs[person.job];
+      if (assignment.textContent !== text) assignment.textContent = text;
+    }];
     for (const [job, info] of Object.entries(C.workTypes)) {
       const skill = person.skills[job];
       const row = el('div', undefined, 'work-row');
       row.dataset.workType = job;
+      row.title = info.detail;
       const heading = el('div', undefined, 'work-title');
-      heading.append(trailIcon(info.icon), el('strong', info.name), el('span', 'Ур. ' + skill.level, 'work-level'));
+      heading.append(trailIcon(info.icon), el('strong', info.name));
+      const xp = el('small', '', 'work-xp'), progress = meter(0, false);
+      const skillInfo = el('div', undefined, 'work-skill');
+      skillInfo.append(heading, xp, progress);
+      refresh.push(() => {
+        const text = 'Ур. ' + skill.level + ' · ' + skill.xp + '/' + C.xpTarget(skill.level);
+        if (xp.textContent !== text) {
+          xp.textContent = text;
+          progress.firstElementChild.style.width = Math.min(100, 100 * skill.xp / C.xpTarget(skill.level)) + '%';
+        }
+      });
       const options = el('div', undefined, 'work-options');
       options.setAttribute('role', 'group');
       options.setAttribute('aria-label', info.name);
@@ -643,12 +668,12 @@
         };
         options.append(button);
       }
-      row.append(heading, el('p', info.detail, 'work-detail'), options,
-        el('small', skill.xp + '/' + C.xpTarget(skill.level) + ' опыта', 'work-xp'),
-        meter(100 * skill.xp / C.xpTarget(skill.level), false));
+      row.append(skillInfo, options);
       rows.append(row);
     }
     put(rows);
+    updatePanel = () => refresh.forEach(update => update());
+    updatePanel();
   }
   const tripHours = ticks => plural(Math.ceil(ticks / 2), ['час', 'часа', 'часов']);
   function inspectRoute(id) {
@@ -1053,6 +1078,7 @@
   }
   function paintSheet() {
     updateAnimalCard = null;
+    updatePanel = null;
     body.replaceChildren();
     body.scrollTop = 0;
     sheet.dataset.panel = panel;
@@ -1214,6 +1240,20 @@
       paintAnimal();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
+      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile,
+        state.tick < tile.ready, ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
+      const originalTile = tileState();
+      let progress;
+      updatePanel = () => {
+        if (originalTile !== tileState()) {
+          const scroll = body.scrollTop;
+          paintSheet(); body.scrollTop = scroll;
+        } else if (progress) {
+          const percent = Math.floor((tile.buildWork ?? 0) / C.project(C.blueprint(tile)).time * 100);
+          const detail = 'Готовность ' + percent + '%';
+          if (progress.textContent !== detail) progress.textContent = detail;
+        }
+      };
       title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
       const piles = state.piles.filter(pile => pile.pos === target);
@@ -1243,7 +1283,10 @@
         else missingWorker(C.workType(job, tile.order));
         if (plan) {
           const spec = C.project(plan);
-          if (tile.buildWork) description('Готовность ' + Math.floor(tile.buildWork / spec.time * 100) + '%');
+          if (!tile.afterCut) {
+            progress = el('p', 'Готовность ' + Math.floor((tile.buildWork ?? 0) / spec.time * 100) + '%');
+            put(progress);
+          }
           if (tile.delivered) description('Завезено ' + tile.delivered + supplyName(plan));
           else if (tile.delivered === undefined && spec.cost && state.stock[C.material(plan)] < spec.cost)
             description('По чертежу нужно до ' + spec.cost + supplyName(plan));
@@ -1367,22 +1410,46 @@
       portrait.append(portraitFor(c), el('p', c.bio));
       put(portrait);
       description(C.traits[c.trait].join(' · '));
-      const trip = C.journeyOf(state, c);
-      description(c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
-        (c.sick ? condition(c) + ' · ' : '') + taskLabel(c.task));
-      if (c.carry) description('Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.');
-      if (!c.dead && !state.result) put(action('Назначить работы', '', () => openWork(c.id)));
-      if (!c.dead && !C.away(state, c)) put(action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
+      const activity = el('p'), cargo = el('p');
+      put(activity, cargo);
+      const work = action('Назначить работы', '', () => openWork(c.id));
+      const follow = action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
         recenter(c.pos);
         close();
-      }));
+      });
+      put(work, follow);
       const stats = el('div', undefined, 'stats');
-      for (const [label, val, low] of [['Здоровье', c.hp, 55], ['Настроение', c.mood, 35], ['Силы', c.energy, 25], ['Голод', c.hunger, -1]]) {
+      const vitals = [];
+      for (const [label, key, low] of [['Здоровье', 'hp', 55], ['Настроение', 'mood', 35], ['Силы', 'energy', 25], ['Голод', 'hunger', -1]]) {
         const row = el('div', undefined, 'stat');
-        row.append(el('span', label), el('b', Math.round(val) + '%'), meter(val, val < low || (label === 'Голод' && val > 47)));
+        const amount = el('b'), bar = meter(0, false);
+        row.append(el('span', label), amount, bar);
         stats.append(row);
+        vitals.push(() => {
+          const value = Math.round(c[key]);
+          if (amount.textContent !== value + '%') {
+            amount.textContent = value + '%';
+            bar.firstElementChild.style.width = value + '%';
+            bar.classList.toggle('warning', value < low || (key === 'hunger' && value > 47));
+          }
+        });
       }
+      updatePanel = () => {
+        const trip = C.journeyOf(state, c);
+        const text = c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
+          (c.sick ? condition(c) + ' · ' : '') + taskLabel(c.task);
+        if (activity.textContent !== text) activity.textContent = text;
+        cargo.hidden = !c.carry;
+        if (c.carry) {
+          const load = 'Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.';
+          if (cargo.textContent !== load) cargo.textContent = load;
+        }
+        work.hidden = c.dead || !!state.result;
+        follow.hidden = c.dead || C.away(state, c);
+        vitals.forEach(update => update());
+      };
+      updatePanel();
       body.append(stats);
       const contacts = state.colonists.filter(other => other !== c).sort((a, b) => C.bond(state, c, b) - C.bond(state, c, a));
       if (contacts.length) {
@@ -1432,7 +1499,11 @@
         const perk = C.perks.find(p => p.id === id);
         const rank = 1 + c.perks.filter(key => key === id).length;
         options.append(perkCard(perk, rank, () => {
-          if (C.pick(state, id)) { save(); nextInterrupt(); }
+          if (C.pick(state, id)) {
+            save(); hud();
+            if (state.offers.length) paintSheet();
+            else close();
+          }
         }));
       }
       put(header, el('p', 'Выбери одну способность', 'perk-instruction'), options);
@@ -1530,6 +1601,10 @@
     A.icon($('immersive').firstElementChild, hidden ? 'collapse' : 'expand');
   };
   $('menu').onclick = () => open('menu');
+  $('perk-queue').onclick = () => {
+    if (panel === 'perk') close();
+    else if (state.offers.length) open('perk');
+  };
   $('mission').onclick = () => open('mission');
   $('arrival').onclick = () => open('arrival');
   $('materials').onclick = () => open('materials');
@@ -1537,7 +1612,7 @@
   $('close').onclick = close;
   sheet.addEventListener('cancel', e => { e.preventDefault(); if (!guarded()) close(); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && panel === 'animal') { e.preventDefault(); close(); }
+    if (e.key === 'Escape' && sheet.open && !modalPanels.has(panel)) { e.preventDefault(); close(); }
   });
   function onBackdrop(event) {
     const bounds = sheet.getBoundingClientRect();
@@ -1569,7 +1644,7 @@
   const tickMs = 455;
   let drawnAt = -Infinity, effects = [];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const sheetPausesTime = () => sheet.open && panel !== 'animal';
+  const sheetPausesTime = () => sheet.open && modalPanels.has(panel);
   function frame(now) {
     if (last !== null) {
       if (sheetPausesTime()) {
@@ -1580,15 +1655,23 @@
     while (elapsed >= tickMs && !state.pause && !sheetPausesTime()) {
       elapsed -= tickMs;
       const stage = state.trails.active?.stage;
+      const priorOffer = state.offers[0], offerCount = state.offers.length;
       if (!C.advance(state, meta)) break;
       for (const event of C.takeEffects(state)) {
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
         effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
       }
       hud();
-      if (state.tick - savedAt >= 8 || state.offers.length || state.event || state.result || stage !== state.trails.active?.stage) save();
-      if (state.offers.length || state.event || state.result) nextInterrupt();
-      else if (panel === 'animal') updateAnimalCard?.();
+      if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
+          state.event || state.result || stage !== state.trails.active?.stage) save();
+      if (state.event || state.result) nextInterrupt();
+      else if (panel === 'perk' && priorOffer !== state.offers[0]) {
+        if (state.offers.length) paintSheet();
+        else close();
+      } else {
+        updateAnimalCard?.();
+        updatePanel?.();
+      }
     }
     if (now - drawnAt >= 29 || drawnAt === -Infinity) {
       const blend = state.pause || sheetPausesTime() ? 1 : Math.min(1, elapsed / tickMs);
@@ -1601,6 +1684,6 @@
     requestAnimationFrame(frame);
   }
   resize(); hud();
-  if (state.offers.length || state.event || state.result) nextInterrupt();
+  if (state.event || state.result) nextInterrupt();
   requestAnimationFrame(frame);
 })();

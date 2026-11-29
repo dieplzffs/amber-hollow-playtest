@@ -461,7 +461,13 @@
     for (const c of s.colonists) {
       c.appearance ??= settlerAppearance(s.seed, c.id);
       for (const job of Object.keys(workTypes)) c.skills[job] ??= { level: 1, xp: 0 };
+      if (!s.skillCurve) {
+        for (const skill of Object.values(c.skills)) {
+          skill.xp = Math.round(skill.xp * xpTarget(skill.level) / (skill.level * 5));
+        }
+      }
     }
+    s.skillCurve = 2;
     const legacy = s.tiles.length === oldW * oldH;
     if (legacy || s.tiles.length === coreW * coreH) {
       const core = legacy ? expandTerrain(s.seed, s.tiles) : s.tiles;
@@ -520,7 +526,7 @@
     const mode = modes[wantedMode].unlock && !meta.unlocked.includes(modes[wantedMode].unlock) ? 'valley' : wantedMode;
     const scenario = options.scenario === 'pioneers' ? 'pioneers' :
       Object.hasOwn(layouts, options.scenario) && meta.unlocked.includes(options.scenario) ? options.scenario : 'standard';
-    const s = { version: 1, seed: seed >>> 0, rng: seed >>> 0, tick: 0, stock: { wood: 18, food: 16, meds: 2 },
+    const s = { version: 1, skillCurve: 2, seed: seed >>> 0, rng: seed >>> 0, tick: 0, stock: { wood: 18, food: 16, meds: 2 },
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', fuel: true, signal: null,
       pause: true, speed: 1, unlocked: [...meta.unlocked] };
@@ -956,7 +962,7 @@
   }
   function sendJourney(s, id, guide, plan) {
     const quote = journeyQuote(s, id, guide, plan);
-    if (!quote || quote.reason || s.event || s.offers.length) return false;
+    if (!quote || quote.reason || s.event) return false;
     const { person, food, walk } = quote;
     dropCarried(s, person);
     s.stock.food -= food;
@@ -985,7 +991,7 @@
   }
   function recallJourney(s) {
     const trip = s.trails?.active;
-    if (!trip || s.result || s.event || s.offers.length || !['walking', 'outbound'].includes(trip.stage)) return false;
+    if (!trip || s.result || s.event || !['walking', 'outbound'].includes(trip.stage)) return false;
     const person = s.colonists.find(c => c.id === trip.guide);
     if (trip.stage === 'walking') {
       s.stock.food += trip.food;
@@ -1118,7 +1124,7 @@
   }
   function lightSignal(s) {
     const check = signalStatus(s);
-    if (check.reason || s.signal || s.event || s.offers.length) return false;
+    if (check.reason || s.signal || s.event) return false;
     s.stock.wood -= signalFuel;
     s.signal = { lit: s.tick, due: s.tick + DAY };
     note(s, 'Огонь на башне виден с перевала. Помощь придёт через сутки.', 'good');
@@ -1736,12 +1742,12 @@
     }
     return task;
   }
-  const xpTarget = level => 5 + (level - 1) * 5;
+  const xpTarget = level => 18 + (level - 1) * 12;
   function award(s, c, job, points) {
-    if (job === 'forage' && proc(s, c, 'stash', .18)) s.stock.meds++;
+    if (points && job === 'forage' && proc(s, c, 'stash', .18)) s.stock.meds++;
     const skill = c.skills[job] ?? (c.skills[job] = { level: 1, xp: 0 });
     skill.xp += points;
-    if (skill.xp < xpTarget(skill.level)) return;
+    if (skill.xp < xpTarget(skill.level) || s.offers.some(offer => offer.id === c.id && offer.job === job)) return;
     skill.xp -= xpTarget(skill.level);
     skill.level++;
     const owned = [...c.perks, ...s.offers.filter(o => o.id === c.id).flatMap(o => o.cards)];
@@ -1765,6 +1771,7 @@
     if (id === 'breath') person.energy = 100;
     if (id === 'resolve') person.mood = clamp(person.mood + 20);
     s.offers.shift();
+    award(s, person, offer.job, 0);
     return true;
   }
   function axeStrike(s, c, task, speed, required) {
@@ -2123,7 +2130,7 @@
     return true;
   }
   function advance(s, meta) {
-    if (s.pause || s.offers.length || s.event || s.result) return false;
+    if (s.pause || s.event || s.result) return false;
     s.tick++;
     const profile = modeOf(s);
     if (s.tick % DAY === 0 && day(s) <= LAST_DAY) {
@@ -2201,6 +2208,7 @@
       if (c.hp <= 0) {
         dropCarried(s, c);
         c.dead = true; c.task = null;
+        s.offers = s.offers.filter(offer => offer.id !== c.id);
         group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
         note(s, `${c.name} больше не вернётся к костру.`, 'bad', 'people');
       } else if (journeyOf(s, c)) walkToTrail(s, c, journeyOf(s, c));
