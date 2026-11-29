@@ -38,7 +38,7 @@
   let updateAnimalCard = null;
   let updatePanel = null;
   let patrolDen = null;
-  const modalPanels = new Set(['event', 'result', 'saveConflict']);
+  const modalPanels = new Set(['event', 'result', 'saveConflict', 'restart']);
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
   const taskLabels = { build: 'Строит', wood: 'Рубит дерево', farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
@@ -1078,6 +1078,17 @@
       open('new');
     }, 'primary', !state.result), action('К архиву', '', () => open('archive')));
   }
+  function startRun(seed, options) {
+    state = C.create(seed, meta, options);
+    effects = [];
+    seedCode = '';
+    journalFilter = 'all';
+    view.follow = null;
+    peopleKey = ''; selected = null; selectedAnimal = null; target = null; placing = null; elapsed = 0;
+    workPerson = null; patrolDen = null;
+    lastLog = state.log[0]; readJournal();
+    close(); updateDraft(); message(''); recenter(C.home, true); hud(); save();
+  }
   function paintNew() {
     title('Новая экспедиция');
     section('Зима');
@@ -1126,14 +1137,7 @@
         input.focus();
         return;
       }
-      state = C.create(seed, meta, { scenario, profession, mode, kit });
-      effects = [];
-      seedCode = '';
-      journalFilter = 'all';
-      view.follow = null;
-      peopleKey = ''; selected = null; target = null; placing = null; elapsed = 0;
-      lastLog = state.log[0]; readJournal();
-      close(); message(''); recenter(C.home, true); hud(); save();
+      startRun(seed, { scenario, profession, mode, kit });
     }, 'primary'));
   }
   function paintSheet() {
@@ -1152,6 +1156,7 @@
       put(action('Загрузить сохранение', '', () => window.location.reload(), 'primary'));
     } else if (panel === 'menu') {
       title('Янтарная долина');
+      put(action('Перезапустить забег', 'Начать заново на той же карте', () => open('restart')));
       if (!state.result) {
         if (state.tick === 0 && !state.trails.active && !state.tiles.some(tile => tile.order) && state.log.length === 1) {
           put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => open('new')));
@@ -1239,6 +1244,13 @@
       description('В разделе «Стройка» выберите постройку и коснитесь свободной клетки. Сделайте хижину, чтобы у всех было укрытие, и посадите грядки на случай нехватки еды.');
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
+    } else if (panel === 'restart') {
+      title('Перезапустить забег?');
+      description('Прогресс текущего забега будет сброшен. Карта, стартовые условия, наследие и настройки сохранятся.');
+      put(action('Начать заново', '', () => {
+        const { seed, scenario, profession, mode, kit } = state;
+        startRun(seed, { scenario, profession, mode, kit });
+      }, 'primary'), action('Отмена', '', () => open('menu')));
     } else if (panel === 'abandon') {
       title('Свернуть лагерь?');
       description('Оставшиеся дни этой экспедиции будут потеряны.');
