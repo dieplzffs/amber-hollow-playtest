@@ -492,7 +492,7 @@
     const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
     if (trail) inspectRoute(trail.id);
     else if (den) inspectDen(den);
-    else if (state.tiles[pos].stockpile || state.piles.some(pile => pile.pos === pos)) open('tile');
+    else if (state.tiles[pos].stockpile || C.stackAt(state, pos) || state.piles.some(pile => pile.pos === pos)) open('tile');
     else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
     else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
     else if (C.removable(state.tiles[pos])) open('tile');
@@ -1324,7 +1324,8 @@
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
       const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile,
-        state.tick < tile.ready, ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
+        state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
+        ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
       let progress;
       updatePanel = () => {
@@ -1349,8 +1350,13 @@
         }, '', !!state.result));
         missingWorker('haul');
       }
+      const stored = C.stackAt(state, target);
+      if (stored) {
+        section('Хранится в ячейке');
+        description(stored.amount + ' / ' + C.stackLimit(stored.key) + ' ' + C.haulLabels[stored.key]);
+      }
       if (tile.stockpile) {
-        description('Сюда носят древесину, камень, руду и добычу. Ресурсы поступают в общий запас после доставки.');
+        description('Одна ячейка вмещает один вид припасов. Лимит — 75 единиц, для лекарств — 25.');
         put(action('Снять складскую разметку', '', () => {
           if (C.queuePlacement(state, [target], 'removeStockpile')) save();
           paintSheet();

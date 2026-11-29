@@ -993,13 +993,37 @@
     windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
   const bundleShape = roundedPath(-5, -4, 10.5, 6, 1.7);
   const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
-  function drawCargo(g, item, x, y) {
-    const color = ({ food: '#c48070', wood: '#bd8a57', copperOre: '#ba8468', ironOre: '#a8a9a2' })[item.key] ?? '#abb297';
+  const logBundle = new Path2D('M-7-1-4-5 5-5 7-2 5 0 7 2 4 4H-6L-7 2-4 1Z');
+  const logEnds = new Path2D('M-3-4Q-6-2-3 0M-4 2Q-3 0-1 2M-2-2H5M0 2H5');
+  const stoneBundle = new Path2D('M-7 2-5-3-2-4 0-2 2-6 5-5 7-1 6 3 1 4-2 3-5 4Z');
+  const stoneFaces = new Path2D('M-5-2-2 1 0-1M1-1 3 1 6-1M3 1 2 3');
+  const metalBundle = new Path2D('M-7 2-5-1H0L-1-5H5L7-1H3L7 4H-6Z');
+  const medicineMark = new Path2D('M0-3V2M-2-1H2');
+  const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
+    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
+  function drawCargo(g, item, x, y, count = false) {
     g.save();
     g.translate(x, y);
-    inkShape(g, bundleShape, color);
-    inkShape(g, bundleTie, null, '#675348');
+    const color = cargoColors[item.key];
+    if (item.key === 'wood') {
+      inkShape(g, logBundle, color);
+      inkShape(g, logEnds, null, '#775439');
+    } else if (['stone', 'copperOre', 'ironOre'].includes(item.key)) {
+      inkShape(g, stoneBundle, color);
+      inkShape(g, stoneFaces, null, '#605b53');
+    } else if (['copper', 'iron', 'blocks'].includes(item.key)) {
+      inkShape(g, metalBundle, color);
+    } else {
+      inkShape(g, bundleShape, color);
+      inkShape(g, item.key === 'meds' ? medicineMark : bundleTie, null, '#675348');
+    }
     if (item.urgent) inkOval(g, '#f7d58e', 5, -6, 1.2, 1.3, true);
+    if (count) {
+      g.font = 'bold 7px system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.lineWidth = 1.65; g.strokeStyle = '#252521'; g.fillStyle = '#fff1d4';
+      const label = String(item.amount);
+      g.strokeText(label, 0, 9); g.fillText(label, 0, 9);
+    }
     g.restore();
   }
   function recoil(actor, pos, kind, effects, timestamp, reduced) {
@@ -1211,7 +1235,12 @@
       rect(g, '#edb574', x + 1, y + 1, Math.ceil(tile.buildWork / duration * 16), 1);
     }
     const animals = Colony.activeAnimals(s);
-    for (const pile of s.piles) drawCargo(g, pile, pile.pos % W * T + 12, Math.floor(pile.pos / W) * T + 17);
+    for (const pile of [...s.piles, ...s.stacks]) {
+      const col = pile.pos % W, row = Math.floor(pile.pos / W);
+      if (col >= left && col < right && row >= firstRow && row < lastRow) {
+        drawCargo(g, pile, col * T + 12, row * T + 13, view.scale >= .9);
+      }
+    }
     for (const animal of animals) {
       const [dx, dy] = Colony.species[animal.kind].hp ? recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced) : [0, 0];
       const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);

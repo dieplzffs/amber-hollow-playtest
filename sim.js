@@ -194,7 +194,9 @@
     boar: { name: 'Кабан', food: 16, interval: 4, hp: 16, damage: 8 },
     wolf: { name: 'Волк', food: 6, hp: 17, damage: 8 }
   };
-  const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды', food: 'пищи' };
+  const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
+    copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств' };
+  const stackLimit = key => key === 'meds' ? 25 : 75;
   const tameCost = 4, milkAmount = 5, milkInterval = 42;
   const mealMood = 4, mealHunger = 28;
   const landmarks = [
@@ -516,6 +518,7 @@
   function expandSave(s) {
     s.meals ??= 0;
     s.piles ??= [];
+    s.stacks ??= [];
     for (const c of s.colonists) {
       c.appearance ??= settlerAppearance(s.seed, c.id);
       for (const job of Object.keys(workTypes)) c.skills[job] ??= { level: 1, xp: 0 };
@@ -545,6 +548,7 @@
       }
       for (const site of s.trails?.locations ?? []) site.pos = convert(site.pos);
       for (const pile of s.piles) pile.pos = convert(pile.pos);
+      for (const stack of s.stacks) stack.pos = convert(stack.pos);
       for (const animal of s.animals ?? []) {
         for (const key of ['pos', 'from', 'origin', 'pen', 'waterSource']) {
           if (animal[key] !== undefined) animal[key] = convert(animal[key]);
@@ -566,6 +570,12 @@
     }
     connectFrontier(s);
     for (const key of Object.keys(materials)) s.stock[key] ??= 0;
+    if (s.storageVersion !== 1) {
+      const oldPiles = s.piles;
+      s.piles = [];
+      for (const pile of oldPiles) addPile(s, pile.pos, pile.key, pile.amount, pile.urgent);
+      s.storageVersion = 1;
+    }
     if (!s.animals) {
       addValleyLife(s);
       delete s.frontierWildlife;
@@ -1082,8 +1092,8 @@
     const site = s.outposts?.[wolf.den];
     if (site && !site.cleared && !s.animals.some(animal => animal.den === wolf.den && !animal.defeated)) {
       site.cleared = true;
-      addPile(s, site.pos, 'food', 16);
       addPile(s, site.pos, 'iron', 4);
+      addPile(s, site.pos, 'food', 16);
       note(s, 'Логово расчищено. Найден запас пищи и железа.', 'good', 'trails');
     }
   }
@@ -1160,7 +1170,7 @@
     const { person, food, walk } = quote;
     dropCarried(s, person);
     delete person.patrol;
-    s.stock.food -= food;
+    spendStock(s, 'food', food);
     person.task = null;
     s.trails.active = { site: id, guide, plan, food, path: walk, stage: 'walking', departed: s.tick };
     note(s, `${person.name} отправляется в путь. Цель — ${T.routes[id].name}.`, 'story', 'trails');
@@ -1320,7 +1330,7 @@
   function lightSignal(s) {
     const check = signalStatus(s);
     if (check.reason || s.signal || s.event) return false;
-    s.stock.wood -= signalFuel;
+    spendStock(s, 'wood', signalFuel);
     s.signal = { lit: s.tick, due: s.tick + DAY };
     note(s, 'Огонь на башне виден с перевала. Помощь придёт через сутки.', 'good');
     return true;
@@ -1467,7 +1477,7 @@
     const atOdds = s.story.kind === 'quarrel';
     if (choice === 0) {
       if (!affordable) return false;
-      s.stock[stock] -= storyCost;
+      spendStock(s, stock, storyCost);
       for (const person of [first, second]) person.mood = clamp(person.mood + 12);
       changeBond(s, first, second, 3);
       note(s, atOdds ? `${first.name} и ${second.name} выслушали друг друга за общей трапезой.` :
@@ -1594,8 +1604,23 @@
     for (const pos of placementCells(s, cells, type)) {
       const tile = s.tiles[pos];
       if (type === 'cancel') count += Number(setOrder(s, pos, null));
-      else if (type === 'stockpile') { tile.stockpile = true; count++; }
-      else if (type === 'removeStockpile') { delete tile.stockpile; count++; }
+      else if (type === 'stockpile') {
+        tile.stockpile = true;
+        const pile = pileAt(s, pos);
+        if (pile) {
+          s.piles.splice(s.piles.indexOf(pile), 1);
+          storeCargo(s, pos, pile.key, pile.amount);
+        }
+        count++;
+      }
+      else if (type === 'removeStockpile') {
+        delete tile.stockpile;
+        emptyStorage(s, pos);
+        for (const person of s.colonists) {
+          if (person.task?.job === 'deliver' && person.task.pos === pos) person.task = null;
+        }
+        count++;
+      }
       else if (type === 'clearArea') count += Number(setOrder(s, pos, 'wood'));
       else if (type === 'mineArea') {
         if (!tile.order) { tile.order = miningJob(tile); count++; }
@@ -1718,11 +1743,62 @@
       clinic: place.clinic, hospital: place.bed, rendezvous: true, patientWalk: place.patientWalk };
   }
   const storageCell = tile => tile.stockpile && bareGround(tile) && (!tile.order || floors.includes(tile.order));
-  const pileAt = (s, pos, key) => s.piles.find(pile => pile.pos === pos && pile.key === key);
-  function addPile(s, pos, key, amount) {
-    const existing = pileAt(s, pos, key);
-    if (existing) existing.amount += amount;
-    else s.piles.push({ pos, key, amount });
+  const pileAt = (s, pos) => s.piles.find(pile => pile.pos === pos);
+  const stackAt = (s, pos) => s.stacks.find(stack => stack.pos === pos);
+  function addPile(s, pos, key, amount, urgent) {
+    const place = cell => {
+      const pile = pileAt(s, cell);
+      if (!stackAt(s, cell) && (!pile || pile.key === key)) {
+        const placed = Math.min(amount, stackLimit(key) - (pile?.amount ?? 0));
+        if (placed > 0) {
+          const stack = pile ?? { pos: cell, key, amount: 0 };
+          if (!pile) s.piles.push(stack);
+          stack.amount += placed;
+          if (urgent) stack.urgent = true;
+          amount -= placed;
+        }
+      }
+    };
+    const cells = [pos], visited = new Set(cells);
+    for (let i = 0; amount > 0 && i < cells.length; i++) {
+      const cell = cells[i];
+      place(cell);
+      for (const neighbor of neighbors(cell)) {
+        if (!visited.has(neighbor) && passable(s.tiles[neighbor])) {
+          cells.push(neighbor);
+          visited.add(neighbor);
+        }
+      }
+    }
+    for (let cell = 0; amount > 0 && cell < s.tiles.length; cell++) {
+      if (!visited.has(cell) && passable(s.tiles[cell])) place(cell);
+    }
+  }
+  function storeCargo(s, pos, key, amount) {
+    const stack = stackAt(s, pos);
+    if (stack) stack.amount += amount;
+    else s.stacks.push({ pos, key, amount });
+    s.stock[key] += amount;
+  }
+  function spendStock(s, key, amount) {
+    s.stock[key] -= amount;
+    for (let i = 0; amount > 0 && i < s.stacks.length;) {
+      const stack = s.stacks[i];
+      if (stack.key !== key) { i++; continue; }
+      const spent = Math.min(amount, stack.amount);
+      stack.amount -= spent;
+      amount -= spent;
+      if (!stack.amount) s.stacks.splice(i, 1);
+      else i++;
+    }
+  }
+  function emptyStorage(s, pos) {
+    const stack = stackAt(s, pos);
+    if (!stack) return;
+    s.stacks.splice(s.stacks.indexOf(stack), 1);
+    s.stock[stack.key] -= stack.amount;
+    const target = passable(s.tiles[pos]) ? pos : neighbors(pos).find(near => passable(s.tiles[near])) ?? pos;
+    addPile(s, target, stack.key, stack.amount);
   }
   function dropCarried(s, person) {
     if (!person.carry) return;
@@ -1740,34 +1816,66 @@
     if (s.tiles.some(storageCell)) addPile(s, pos, key, amount);
     else s.stock[key] += amount;
   }
-  function storageDestination(s, c, previous) {
-    const sites = s.tiles.flatMap((tile, pos) => storageCell(tile) && previous[pos] >= 0 ? [pos] : []);
-    if (sites.length) {
-      let best = null;
-      for (const pos of sites) {
-        const path = route(previous, c.pos, pos, false);
-        if (!best || path.length < best.path.length) best = { job: 'deliver', pos, path };
-      }
-      return best;
+  const campStorage = (s, pos) => pos === home || distance(pos, home) <= 3 &&
+    bareGround(s.tiles[pos]) && !s.tiles[pos].order;
+  function storagePlan(s, c, previous) {
+    const marked = s.tiles.flatMap((tile, pos) => tile.stockpile ? [pos] : []);
+    const cells = marked.length ? marked.filter(pos => storageCell(s.tiles[pos])) :
+      [home, ...workNeighbors(home).flatMap(pos => [pos, ...neighbors(pos)])].filter((pos, i, list) =>
+        list.indexOf(pos) === i && campStorage(s, pos));
+    const occupied = new Set(s.piles.map(pile => pile.pos));
+    const fixed = new Map(s.stacks.map(stack => [stack.pos, stack]));
+    const reservations = new Map();
+    for (const other of campCrew(s)) {
+      const task = other.task;
+      if (other === c || !other.carry || task?.job !== 'deliver') continue;
+      const pending = reservations.get(task.pos);
+      if (pending) pending.amount += task.amount ?? other.carry.amount;
+      else reservations.set(task.pos, { key: other.carry.key, amount: task.amount ?? other.carry.amount });
     }
-    const path = route(previous, c.pos, home, false);
-    return path ? { job: 'deliver', pos: home, path } : null;
+    const available = (pos, key) => {
+      if (previous[pos] < 0 || occupied.has(pos)) return 0;
+      const stack = fixed.get(pos), pending = reservations.get(pos);
+      if (stack && stack.key !== key || pending && pending.key !== key) return 0;
+      return stackLimit(key) - (stack?.amount ?? 0) - (pending?.amount ?? 0);
+    };
+    return { cells, available, fixed, camp: !marked.length };
+  }
+  function storageDestination(s, c, previous, plan = storagePlan(s, c, previous)) {
+    const { key, amount } = c.carry;
+    let best = null, bestScore = Infinity;
+    for (const pos of plan.cells) {
+      const free = plan.available(pos, key);
+      if (free <= 0) continue;
+      const path = route(previous, c.pos, pos, false);
+      const score = path.length - (plan.fixed.has(pos) ? 8 : 0) - (plan.camp && pos === home ? 8 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = { job: 'deliver', pos, path, amount: Math.min(free, amount) };
+      }
+    }
+    return best;
   }
   function haulWork(s, c, task) {
     const { pos, key } = task;
     if (task.job === 'deliver') {
-      if (c.carry && (pos === home || storageCell(s.tiles[pos]))) {
-        const { key, amount } = c.carry;
-        s.stock[key] += amount;
-        effect(s, pos, 'delivery', '+' + amount + ' ' + haulLabels[key]);
-        delete c.carry;
-        award(s, c, 'haul', 2);
+      if (c.carry) {
+        const { key } = c.carry;
+        const plan = storagePlan(s, c, paths(s, c.pos));
+        const amount = plan.cells.includes(pos) ? Math.min(plan.available(pos, key), task.amount ?? c.carry.amount, c.carry.amount) : 0;
+        if (amount > 0) {
+          storeCargo(s, pos, key, amount);
+          c.carry.amount -= amount;
+          effect(s, pos, 'delivery', '+' + amount + ' ' + haulLabels[key]);
+          if (!c.carry.amount) delete c.carry;
+          award(s, c, 'haul', 2);
+        }
       }
       c.task = null;
       return;
     }
-    const pile = pileAt(s, pos, key);
-    if (pile) {
+    const pile = pileAt(s, pos);
+    if (pile?.key === key) {
       const capacity = 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
       c.carry = { key, amount: 0 };
       const pickup = source => {
@@ -1786,6 +1894,8 @@
           effect(s, next.pos, 'delivery', 'Подхват по пути!');
         }
       }
+      c.task = storageDestination(s, c, paths(s, c.pos));
+      return;
     }
     c.task = null;
   }
@@ -1864,7 +1974,13 @@
     }
     const piles = workPriority(c, 'haul') ? s.piles : [];
     const suppliesReachable = piles.length ? paths(s, home) : null;
+    const storage = piles.length ? storagePlan(s, c, previous) : null;
+    const spaceFor = new Set();
+    for (const key of new Set(piles.map(pile => pile.key))) {
+      if (storage.cells.some(pos => storage.available(pos, key) > 0)) spaceFor.add(key);
+    }
     for (const pile of piles) {
+      if (!spaceFor.has(pile.key)) continue;
       if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
       const adjacent = !passable(s.tiles[pile.pos]);
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
@@ -1988,7 +2104,7 @@
   function finishCooking(s, c, pos) {
     const saved = proc(s, c, 'panScrape', .20);
     const bowls = proc(s, c, 'doubleDish', .30) ? 2 : 1;
-    s.stock.food -= Number(!saved);
+    spendStock(s, 'food', Number(!saved));
     s.meals += bowls;
     effect(s, pos, bowls === 2 ? 'twoBowls' : 'bowl',
       bowls === 2 ? 'Две миски!' : saved ? 'Ингредиенты сбережены' : '+1 блюдо');
@@ -2103,7 +2219,7 @@
     if (job === 'heal' && task.rendezvous && patient.pos !== pos) return;
     if (job === 'build' && tile.delivered === undefined) {
       tile.delivered = cost(tile, c);
-      s.stock[material(tile.order)] -= tile.delivered;
+      spendStock(s, material(tile.order), tile.delivered);
     }
     const craft = workType(job, task.project ?? tile.order);
     const specialist = craft === c.job || (craft === 'hunt' && c.job === 'forage');
@@ -2144,7 +2260,7 @@
         huntFinished(s, c, animal);
       } else {
         const pen = penFor(s, animal);
-        s.stock.food -= foodToTame(c);
+        spendStock(s, 'food', foodToTame(c));
         animal.pen = animal.pos = animal.from = pen;
         animal.milkAt = s.tick + milkInterval;
         if (has(c, 'milkWelcome')) {
@@ -2155,16 +2271,16 @@
       }
       delete animal.order;
     } else if (job === 'smelt') {
-      s.stock[recipes[task.metal].ore] -= 2;
+      spendStock(s, recipes[task.metal].ore, 2);
       if (proc(s, c, 'hotKiln', .30)) effect(s, pos, 'bonus', 'Без дров!');
-      else s.stock.wood--;
+      else spendStock(s, 'wood', 1);
       const amount = proc(s, c, 'doubleCast', .30) ? 4 : 2;
       s.stock[task.metal] += amount;
       if (amount > 2) effect(s, pos, 'bonus', 'Двойная отливка!');
       delete tile.smelt;
       note(s, `${c.name} заканчивает плавку. В запасе +${amount} ${materials[task.metal][1]}.`, 'construction');
     } else if (job === 'cutStone') {
-      s.stock.stone -= 2;
+      spendStock(s, 'stone', 2);
       const amount = proc(s, c, 'wideChisel', .35) ? 5 : 3;
       s.stock.blocks += amount;
       if (amount > 3) effect(s, pos, 'bonus', '+2 блока');
@@ -2271,6 +2387,7 @@
         if (tile.orderFloor && !tile.floor) { tile.floor = true; tile.floorCost = 0; }
         tile.type = restoring?.to ?? order;
         delete tile.stockpile;
+        emptyStorage(s, pos);
       }
       clearOrder(tile);
       if (modular.includes(order)) effect(s, pos, 'hammer', null);
@@ -2279,7 +2396,7 @@
       if (!modular.includes(order)) note(s, restoring ? restoring.restored :
         `Постройка «${project(order).name}» завершена.`, 'construction');
     } else {
-      s.stock.meds--;
+      spendStock(s, 'meds', 1);
       const hospital = task.hospital && tile.type === 'hospitalBed' && indoorTiles(s)[pos];
       const clinic = hospital || (task.rendezvous ? task.clinic : buildings(s, 'infirmary') > 0);
       patient.sick = Math.max(0, patient.sick - (c.job === 'heal' || clinic ? 64 : 44));
@@ -2310,11 +2427,11 @@
     } else if (s.event === 'flood') {
       if (choice === 0) {
         if (s.stock.wood < 8) return false;
-        s.stock.wood -= 8;
+        spendStock(s, 'wood', 8);
         note(s, 'Лагерь укрепил склад и мостки перед разливом.');
       } else {
         const loss = Math.min(s.stock.food, floodLoss(s));
-        s.stock.food -= loss;
+        spendStock(s, 'food', loss);
         note(s, loss ? 'Вода унесла припасы: ' + loss + ' пищи.' : 'Вода ушла. Потерь припасов нет.', loss ? 'bad' : 'story');
         const bridge = s.tiles.find(t => t.type === 'bridge');
         if (bridge) {
@@ -2325,13 +2442,13 @@
     } else if (s.event === 'merchant') {
       if (choice === 0) {
         if (s.stock.wood < 10) return false;
-        s.stock.wood -= 10; s.stock.meds += 2;
+        spendStock(s, 'wood', 10); s.stock.meds += 2;
         note(s, 'Меняла взял десять поленьев за два лекарства.', 'good');
       } else note(s, 'Меняла ушёл по тропе. Дрова оставили для холодных ночей.');
     } else if (s.event === 'gale') {
       if (choice === 0) {
         if (s.stock.wood < 6) return false;
-        s.stock.wood -= 6;
+        spendStock(s, 'wood', 6);
         note(s, 'Поселенцы укрепили крыши до первого порыва.');
       } else {
         const roof = s.tiles.find(tile => tile.type === 'hut');
@@ -2357,7 +2474,7 @@
       const surplus = s.stock.food - protectedFood(s);
       if (today >= 5 && s.weather !== 'cold' && surplus > 8) {
         const spoiled = Math.ceil(surplus / 5);
-        s.stock.food -= spoiled;
+        spendStock(s, 'food', spoiled);
         note(s, 'Часть открытых припасов испортилась: ' + spoiled + ' пищи.', 'bad');
       }
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
@@ -2380,7 +2497,7 @@
     }
     if (s.tick % DAY === 34 && s.weather === 'cold') {
       s.fuel = s.stock.wood >= profile.fuel;
-      if (s.fuel) s.stock.wood -= profile.fuel;
+      if (s.fuel) spendStock(s, 'wood', profile.fuel);
       else note(s, 'Костру не хватает дров на холодную ночь.', 'bad');
     }
     const group = campCrew(s);
@@ -2406,7 +2523,7 @@
         if (s.meals || s.stock.food) {
           if (s.meals) serveDish(s, c);
           else {
-            s.stock.food--;
+            spendStock(s, 'food', 1);
             c.hunger = Math.max(0, c.hunger - 22);
           }
           if (warmMeal) c.mood = clamp(c.mood + 3);
@@ -2491,7 +2608,7 @@
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, queueStarter, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
-    accessibleDeposits, distance, assignPatrol, recallPatrol };
+    accessibleDeposits, distance, assignPatrol, recallPatrol, stackAt, stackLimit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;
 })(globalThis);
