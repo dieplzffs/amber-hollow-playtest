@@ -37,6 +37,7 @@
   let workPerson = null;
   let updateAnimalCard = null;
   let updatePanel = null;
+  let patrolDen = null;
   const modalPanels = new Set(['event', 'result', 'saveConflict']);
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
@@ -44,7 +45,7 @@
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
-    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Отступает',
+    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
   const taskLabel = task => task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
@@ -74,6 +75,7 @@
   };
   function save() {
     if (saveConflict) return;
+    A.invalidateTerrain();
     const data = JSON.stringify({ meta, state, settings });
     try {
       if (!nativeSave && localStorage.getItem(key) !== browserSave) {
@@ -484,7 +486,9 @@
     const trail = state.trails.locations.find(location => location.pos === pos);
     const person = C.campCrew(state).find(c => c.pos === pos);
     const animal = C.activeAnimals(state).find(entry => entry.pos === pos && entry.pen === undefined);
+    const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
     if (trail) inspectRoute(trail.id);
+    else if (den) inspectDen(den);
     else if (state.tiles[pos].stockpile || state.piles.some(pile => pile.pos === pos)) open('tile');
     else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
     else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
@@ -704,6 +708,12 @@
     } else description('Выберите место и отправьте одного поселенца. Остальные продолжат работу в лагере.');
     put(action('Обзор долины', 'Показать все метки на одной карте', overview));
     put(action('Живность и рудники', 'Найти животных и залежи на карте', () => open('wildlife')));
+    const sites = C.mapSites(state);
+    const dens = sites.filter(site => site.id === 'wolfRun' || site.id === 'watchDen');
+    if (dens.length) {
+      section('Боевые вылазки');
+      for (const den of dens) put(action(den.name, state.outposts[den.id].cleared ? 'Расчищено' : den.text, () => inspectDen(den.id)));
+    }
     for (const location of state.trails.locations) {
       const route = T.routes[location.id];
       const visited = state.trails.completed.find(entry => entry.site === location.id);
@@ -716,13 +726,58 @@
     }
     if (!state.trails.locations.length) description('От костра пока нет открытого пути за границу долины.');
     section('Места на карте');
-    for (const site of C.mapSites(state)) put(action(site.name, site.text, () => {
+    for (const site of sites.filter(site => !dens.includes(site))) put(action(site.name, site.text, () => {
       view.follow = null;
       target = C.landmarkPosition(site);
       recenter(target, true);
       close();
       message(site.name);
     }));
+  }
+  function inspectDen(id) {
+    if (!state.outposts[id]) return;
+    patrolDen = id;
+    view.follow = null;
+    target = state.outposts[id].pos;
+    recenter(target, true);
+    open('patrol');
+  }
+  function paintPatrol() {
+    const site = state.outposts[patrolDen];
+    const info = C.mapSites(state).find(entry => entry.id === patrolDen);
+    title(info.name);
+    const status = el('p');
+    put(status);
+    const buttons = [];
+    for (const person of C.living(state)) {
+      const button = action(person.name, ' ', () => {
+        const sent = person.patrol === site.pos ? C.recallPatrol(state, person.id) : C.assignPatrol(state, person.id, patrolDen);
+        if (sent) { save(); updatePanel(); }
+        else status.textContent = 'Нет доступного пути к логову.';
+      });
+      buttons.push([person, button]);
+      put(button);
+    }
+    const follow = action('Следить за дозором', '', () => {
+      const person = C.campCrew(state).find(c => c.patrol === site.pos);
+      if (person) { view.follow = person.id; recenter(person.pos); close(); }
+    }, 'primary');
+    put(follow);
+    updatePanel = () => {
+      const wolves = C.activeAnimals(state).filter(animal => animal.den === patrolDen).length;
+      const text = site.cleared ? 'Логово расчищено. Пища и железо ждут переноски.' :
+        'Волков в логове: ' + wolves + '. Соберите дозор из нескольких поселенцев.';
+      if (status.textContent !== text) status.textContent = text;
+      for (const [person, button] of buttons) {
+        const assigned = person.patrol === site.pos;
+        const available = !person.dead && !C.away(state, person) && person.hp >= 55 && C.workPriority(person, 'combat');
+        button.disabled = !assigned && (!available || !!site.cleared || !!state.result);
+        const label = assigned ? 'Отозвать из дозора' : available ? 'Отправить в дозор' : 'Недоступен для боя';
+        if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
+      }
+      follow.hidden = !C.campCrew(state).some(person => person.patrol === site.pos);
+    };
+    updatePanel();
   }
   function inspectAnimal(animal) {
     selectedAnimal = animal.id;
@@ -768,12 +823,15 @@
     }
     updateAnimalCard = () => {
       target = animal.pos;
-      const nextPhase = animal.returnAt !== undefined ? 'gone' : animal.pen !== undefined ? 'pen' : animal.order ?? 'wild';
+      const nextPhase = animal.defeated || animal.returnAt !== undefined ? 'gone' : animal.kind === 'wolf' ? 'wolf' :
+        animal.pen !== undefined ? 'pen' : animal.order ?? 'wild';
       if (phase !== nextPhase) {
         phase = nextPhase;
         title(C.animalName(animal));
         controls.replaceChildren();
-        if (phase === 'wild') {
+        if (phase === 'wolf') {
+          controls.append(action('Логово и дозор', '', () => inspectDen(animal.den)));
+        } else if (phase === 'wild') {
           hunt = action('Отметить для охоты', ' ', () => mark('hunt'), 'primary');
           controls.append(hunt);
           if (animal.kind === 'goat') {
@@ -787,10 +845,12 @@
           }));
         }
       }
-      setText(health, animal.kind === 'boar' && phase !== 'gone' ?
-        'Здоровье ' + C.animalHP(animal) + ' из ' + C.species.boar.hp + '. Раненый кабан отвечает на удары.' : '');
+      const hp = C.species[animal.kind].hp;
+      setText(health, hp && phase !== 'gone' ? 'Здоровье ' + C.animalHP(animal) + ' из ' + hp + '.' +
+        (animal.kind === 'boar' ? ' Раненый кабан отвечает на удары.' : '') : '');
       setText(behavior, phase === 'gone' || phase === 'pen' ? '' : C.animalBehavior[animal.behavior] ?? '');
-      if (phase === 'wild') {
+      if (phase === 'wolf') setText(status, 'Преследует поселенцев рядом с логовом.');
+      else if (phase === 'wild') {
         setText(status, '');
         const restriction = C.animalRestriction(state, animal, 'hunt');
         hunt.disabled = !!restriction;
@@ -801,7 +861,7 @@
           setText(tame.lastElementChild, limitation || C.tameCost + ' пищи · отвести в свободный загон');
         }
       } else if (phase === 'gone') {
-        setText(status, 'Охота завершена. Поселенцы заберут добычу с земли.');
+        setText(status, animal.defeated ? 'Волк повержен.' : 'Охота завершена. Поселенцы заберут добычу с земли.');
       } else if (phase === 'pen') {
         setText(status, state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
           'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
@@ -1238,6 +1298,8 @@
       paintWildlife();
     } else if (panel === 'animal') {
       paintAnimal();
+    } else if (panel === 'patrol') {
+      paintPatrol();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
       const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile,

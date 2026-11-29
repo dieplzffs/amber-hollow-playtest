@@ -696,16 +696,35 @@
     const type = Colony.blueprint(tile) ?? tile?.type;
     return Colony.walls.includes(type) || type === 'door';
   }
-  function landscape(s, ink) {
+  let landscapeState, landscapeTick, landscapeInk, groundBounds;
+  function invalidateTerrain() { landscapeState = null; }
+  function landscape(s, ink, canvas, view) {
+    const bound = (value, size) => Math.max(0, Math.min(size, value));
+    const x0 = bound(Math.floor(-view.x / (view.scale * T)), W);
+    const x1 = bound(Math.ceil((canvas.width - view.x) / (view.scale * T)), W);
+    const y0 = bound(Math.floor(-view.y / (view.scale * T)), H);
+    const y1 = bound(Math.ceil((canvas.height - view.y) / (view.scale * T)), H);
+    const fits = groundBounds && x0 >= groundBounds[0] + Number(groundBounds[0] > 0) &&
+      y0 >= groundBounds[1] + Number(groundBounds[1] > 0) &&
+      x1 <= groundBounds[2] - Number(groundBounds[2] < W) && y1 <= groundBounds[3] - Number(groundBounds[3] < H);
+    if (fits && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink) return;
+    if (!fits) groundBounds = [bound(x0 - 5, W), bound(y0 - 5, H), bound(x1 + 5, W), bound(y1 + 5, H)];
+    landscapeState = s;
+    landscapeTick = s.tick;
+    landscapeInk = ink;
     const snow = s.weather === 'cold';
-    const key = s.seed + ':' + snow + ':' + ink + ':' + s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
+    const key = s.seed + ':' + snow + ':' + ink + ':' + groundBounds.join(',') + ':' +
+      s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
       (t.stockpile ? 'S' : '') + (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
       (s.tick >= t.ready ? '+' : '') + (s.tick < t.bareUntil ? '-' : '')).join('|');
     if (key === groundKey) return;
     groundKey = key;
     const indoors = s.tiles.some(tile => Colony.walls.includes(tile.type)) ? Colony.indoorTiles(s) : [];
+    const contains = index => index % W >= groundBounds[0] && index % W < groundBounds[2] &&
+      Math.floor(index / W) >= groundBounds[1] && Math.floor(index / W) < groundBounds[3];
     ctx.clearRect(-SIDE, -OVERHANG, ground.width, ground.height);
     s.tiles.forEach((tile, index) => {
+      if (!contains(index)) return;
       const x = index % W * T, y = Math.floor(index / W) * T;
       const variation = index * 199 + s.seed;
       (ink ? inkTerrain : terrain)(ctx, x, y, variation, tile.variant, tile.type, snow, tile.biome);
@@ -751,6 +770,7 @@
       }
     });
     s.tiles.forEach((tile, index) => {
+      if (!contains(index)) return;
       const x = index % W * T, y = Math.floor(index / W) * T;
       const behind = s.tiles[index - W];
       if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) ||
@@ -896,6 +916,9 @@
     hotKiln: [['sun', 4, -5], ['beam', -5, 10]],
     wideChisel: [['hammer', -7, -6], ['beam', 7, 11]],
     doubleCast: [['beam', -8, 4], ['beam', 8, -4], ['star', 14, 10]],
+    braceShield: [['beam', -5, 3], ['star', 8, -10]],
+    sweep: [['axe', 0, 1], ['wind', -11, 10]],
+    rally: [['heart', 0, 1], ['star', 13, -9]],
     herbal: [['leaf', -8, -5], ['flask', 9, 5]],
     healingEcho: [['flask', -9, 5], ['flask', 10, -3], ['star', -1, -14]],
     panScrape: [['dish', 1, 7], ['leaf', -4, -9], ['star', 13, -13]],
@@ -917,6 +940,7 @@
     resolve: [['pine', -7, 2], ['pine', 8, 8], ['sun', 7, -12]]
   };
   const perkColors = {
+    combat: ['#472d2c', '#e5a192'],
     wood: ['#3b281e', '#e9a972'], farm: ['#29321f', '#c5d585'], build: ['#362b21', '#e6bc84'],
     heal: ['#1c3430', '#b5e5c5'], cook: ['#3c2a22', '#ffd094'], forage: ['#273625', '#c0cda0'],
     mine: ['#293442', '#bec9e1'], haul: ['#34351e', '#dae58b'], hunt: ['#492923', '#efa083'],
@@ -1086,7 +1110,14 @@
     g.save();
     g.translate(x, y);
     g.scale(face, 1);
-    if (ink) inkAnimal(g, kind, step);
+    if (kind === 'wolf') {
+      if (ink) inkOval(g, '#291e2558', 0, 3, 13, 2);
+      rect(g, '#2d3030', -7, -2, 2, 6 - step);
+      rect(g, '#2d3030', 5, -2, 2, 5 + step);
+      poly(g, '#252a2c', 0, 0, [[-14,-3],[-9,-9],[-2,-9],[3,-10],[6,-14],[8,-10],[11,-13],[11,-8],[15,-5],[13,-2],[5,-3],[-2,1],[-10,-2]]);
+      poly(g, ink ? '#8b8d8b' : '#798890', 0, 0, [[-10,-5],[-7,-8],[1,-8],[6,-9],[12,-5],[7,-4],[3,-3],[-1,-1],[-6,-2]]);
+      rect(g, '#f4b177', 9, -7, 1, 1);
+    } else if (ink) inkAnimal(g, kind, step);
     else if (kind === 'boar') {
       rect(g, '#26332870', -8, 2, 16, 3);
       rect(g, '#47352b', -6, -1, 3, 5 + step);
@@ -1132,9 +1163,9 @@
       rect(g, '#e3d6b99c', x + 5, y - 13, 3, 1);
       rect(g, '#e3d6b972', x + 8, y - 16, 2, 1);
     }
-    if (kind === 'boar' && (animal.order || animal.hp !== undefined)) {
+    if (kind === 'wolf' || kind === 'boar' && (animal.order || animal.hp !== undefined)) {
       rect(g, '#302a24', x - 8, y - 19, 17, 4);
-      rect(g, '#dcb16f', x - 7, y - 18, Math.ceil(15 * Colony.animalHP(animal) / Colony.species.boar.hp), 2);
+      rect(g, kind === 'wolf' ? '#e78170' : '#dcb16f', x - 7, y - 18, Math.ceil(15 * Colony.animalHP(animal) / Colony.species[kind].hp), 2);
     } else if (animal.order) {
       poly(g, '#323d30', x, y, [[-5,-18],[0,-23],[5,-18],[0,-13]]);
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
@@ -1280,7 +1311,7 @@
     reduced = false, roomDraft = null, graphics = 'pixel') {
     const ink = graphics === 'ink';
     forest(s, ink);
-    landscape(s, ink);
+    landscape(s, ink, canvas, view);
     const g = canvas.getContext('2d');
     g.imageSmoothingEnabled = ink;
     rect(g, ink ? '#352e2a' : '#27362d', 0, 0, canvas.width, canvas.height);
@@ -1371,7 +1402,7 @@
     const animals = Colony.activeAnimals(s);
     for (const pile of s.piles) drawCargo(g, pile, pile.pos % W * T + 12, Math.floor(pile.pos / W) * T + 17);
     for (const animal of animals) {
-      const [dx, dy] = animal.kind === 'boar' ? recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced) : [0, 0];
+      const [dx, dy] = Colony.species[animal.kind].hp ? recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced) : [0, 0];
       const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
       const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
       if (animal.pen === undefined) drawAnimal(g, animal, x, y, timestamp, ink);
@@ -1384,13 +1415,17 @@
     }
     for (const c of Colony.campCrew(s).sort((a, b) => a.pos - b.pos)) {
       const [rx, ry] = recoil(c.id, c.pos, 'counter', effects, timestamp, reduced);
-      const [wx, wy] = c.task?.job === 'hunt' ? recoil(c.id, c.pos, 'windup', effects, timestamp, reduced) : [0, 0];
+      const [wx, wy] = c.defense || c.task?.job === 'hunt' ? recoil(c.id, c.pos, 'windup', effects, timestamp, reduced) : [0, 0];
       const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + wx);
       const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + wy);
       if (c.id === selected) {
         g.strokeStyle = '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
       drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink);
+      if (c.defense || c.patrol !== undefined) {
+        poly(g, '#c7cfcd', x + 5, y - 5, [[-1,0],[5,-7],[6,-5],[1,2]]);
+        rect(g, '#946945', x + 4, y - 4, 3, 2);
+      }
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2);
       if (c.carry) drawCargo(g, c.carry, x + 4, y - 2);
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
@@ -1458,5 +1493,5 @@
   function icon(element, id) {
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
-  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, T, WIDTH, HEIGHT, MARGIN };
+  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, T, WIDTH, HEIGHT, MARGIN };
 })();
