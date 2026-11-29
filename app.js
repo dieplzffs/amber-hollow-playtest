@@ -58,13 +58,6 @@
   const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
     task?.job === 'butcher' ? (task.source !== undefined ? 'Идёт за тушей' : task.path.length ? 'Несёт тушу к столу' : 'Разделывает тушу') :
     task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
-  const eventInfo = {
-    traveler: ['Путник на переправе', 'Савва держит сумку с травами над водой. Ему нужна крыша, а в лагере пригодится лекарь.', 'Принять Савву', 'Принять 2 лекарства'],
-    cache: ['Тропа за перевалом', 'На старой тропе нашли следы стоянки. Можно поискать припасы или передохнуть в лагере.', 'Искать припасы', 'Остаться в лагере'],
-    gale: ['Ветер с перевала', 'Первый порыв раскачивает крыши. Можно укрепить их сейчас, пока край настила ещё держится.',
-      'Укрепить крыши', 'Сберечь древесину'],
-    merchant: ['Меняла в лагере', 'В мешке у менялы два лекарства. Взамен он просит десять поленьев, чтобы пережить ночную дорогу.', 'Отдать 10 древесины', 'Оставить древесину']
-  };
   const tileLabels = { tree: 'Дерево', stump: 'Пень', path: 'Тропа', grass: 'Поляна', water: 'Река',
     bridge: 'Мостки', rock: 'Камень', hut: 'Хижина', plot: 'Грядка', infirmary: 'Лазарет',
     pantry: 'Амбар', herbs: 'Аптекарская грядка', beacon: 'Сигнальная башня', wreck: 'Размытые мостки', damagedHut: 'Хижина с повреждённой крышей',
@@ -1868,16 +1861,10 @@
         story.options.forEach((option, i) => put(action(option, story.effects[i], () => resolve(i),
           i === 0 ? 'primary' : '', i === 0 && !story.affordable)));
       } else {
-        const flood = state.event === 'flood';
-        const [name, text, ...options] = flood ? ['Река поднимается', 'Вода уже у склада и мостков.',
-          'Укрепить склад и мостки', 'Переждать половодье'] : eventInfo[state.event];
-        title(name); description(text);
-        const gale = state.event === 'gale';
-        options.forEach((option, i) => {
-          const detail = flood ? (i === 0 ? '8 древесины' : 'До ' + C.floodLoss(state) + ' пищи и повреждение переправы') :
-            gale ? (i === 0 ? '6 древесины' : 'Одна хижина потеряет место для сна') : '';
-          const price = flood ? 8 : gale ? 6 : state.event === 'merchant' ? 10 : 0;
-          put(action(option, detail, () => resolve(i), i === 0 ? 'primary' : '', i === 0 && state.stock.wood < price));
+        const incident = C.describeIncident(state);
+        title(incident.title); description(incident.text);
+        incident.options.forEach(({ name, detail, disabled }, i) => {
+          put(action(name, detail, () => resolve(i), i === 0 ? 'primary' : '', disabled));
         });
       }
     } else if (panel === 'legacy') {
@@ -2122,6 +2109,7 @@
       elapsed -= tickMs;
       const stage = state.trails.active?.stage;
       const priorOffer = state.offers[0], offerCount = state.offers.length;
+      const nextIncident = state.incidents.next;
       if (!C.advance(state, meta)) break;
       for (const event of C.takeEffects(state)) {
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
@@ -2130,7 +2118,8 @@
       }
       hud();
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
-          state.event || state.result || state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
+          state.event || state.result || nextIncident !== state.incidents.next ||
+          state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
       if (state.event || state.result) nextInterrupt();
       else if (panel === 'perk' && priorOffer !== state.offers[0]) {
         if (state.offers.length) paintSheet();

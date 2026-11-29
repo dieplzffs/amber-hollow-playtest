@@ -286,7 +286,6 @@
   function scheduledWeather(profile, date) {
     const phase = seasonDay(date);
     if (profile.cold.includes(phase)) return 'cold';
-    if (phase === 6) return 'rain';
     if (phase === WINTER_DAYS + 1) return 'clear';
     return null;
   }
@@ -316,7 +315,7 @@
   const keepsakes = [
     'Ива хочет вырезать на столбе зарубки в память о тех, кто остался за перевалом.',
     'Тихон хочет сделать полку для жестяной коробки с семенами.',
-    'Марта предлагает починить старую скамью, чтобы по вечерам хватало места у огня.',
+    'Марта предлагает починить старую скамью для общих ужинов.',
     'Савва хочет вырезать деревянные бирки для трав, собранных на болотах.',
     'Рада хочет вырезать на доске карту троп, которыми ходил её караван.'
   ];
@@ -349,6 +348,14 @@
     return s.rng / 4294967296;
   }
   const sample = (s, items) => items[Math.floor(random(s) * items.length)];
+  const rollInt = (rng, min, max) => min + Math.floor(random(rng) * (max - min + 1));
+  function prepareIncidents(s) {
+    if (s.incidents) return;
+    const seed = s.seed ^ 0x93ddc21b;
+    const incidents = { rng: Math.imul(seed ^ (seed >>> 16), 0x45d9f3b) >>> 0 };
+    incidents.next = s.tick + (s.tick === 0 ? DAY * 2 : DAY / 2) + rollInt(incidents, 2, DAY);
+    s.incidents = incidents;
+  }
   function settlerAppearance(seed, id) {
     const visual = { rng: (seed ^ 0xc934ea51) >>> 0 };
     // Each silhouette family deals distinct parts to the cast without consuming the game's RNG.
@@ -590,6 +597,7 @@
   })];
   function expandSave(s) {
     delete s.fuel;
+    prepareIncidents(s);
     if (s.result?.won && (s.result.ending === 'thaw' ||
         (!s.result.ending && s.result.survived === WINTER_DAYS)) && living(s).length) {
       s.thawCredit = s.result.embers;
@@ -1936,18 +1944,16 @@
       }
     });
   }
-  function beginStory(s) {
-    const group = campCrew(s);
+  function beginStory(s, group, rng) {
     const pairs = group.flatMap((a, i) => group.slice(i + 1).map(b => [a, b]));
     if (!pairs.length) return;
     const fresh = pairs.filter(([a, b]) => bondKey(a, b) !== s.lastStoryPair);
     const pool = fresh.length ? fresh : pairs;
     const stressed = pool.filter(([a, b]) => Math.min(a.mood, b.mood) < 60 || bond(s, a, b) < 0);
     const candidates = stressed.length ? stressed : pool;
-    const shortOnFood = day(s) === 9 && s.stock.food < group.length * 4;
-    // Use the map seed without advancing the weather and perk generator.
-    const [a, b] = candidates[(s.seed + day(s)) % candidates.length];
-    const initiator = (s.seed ^ day(s)) & 1 ? b : a;
+    const shortOnFood = s.stock.food < group.length * 4;
+    const [a, b] = sample(rng, candidates);
+    const initiator = random(rng) < .5 ? b : a;
     s.story = { kind: stressed.length || shortOnFood ? 'quarrel' : 'hearth', ids: [initiator.id, initiator === a ? b.id : a.id] };
     s.lastStoryPair = bondKey(a, b);
     s.event = 'story';
@@ -3260,52 +3266,179 @@
       job === 'build' ? (modular.includes(task.project) || task.project === 'dismantle' ? 1 : 3) : 2);
     if (c.task === task) c.task = null;
   }
+  function rollIncident(s, traveling) {
+    const clock = s.incidents;
+    if (s.tick < clock.next) return;
+    if (s.signal && s.tick < s.signal.due + DAY / 2) {
+      clock.next = s.signal.due + DAY / 2;
+      return;
+    }
+    if (s.event || traveling) {
+      clock.next = s.tick + DAY / 2;
+      return;
+    }
+    const group = campCrew(s);
+    if (!group.length) return;
+    const shortOnFood = s.stock.food < group.length * 4;
+    const wetWeather = s.weather === 'rain' || s.weather === 'fog';
+    const strained = group.some(c => c.mood < 60 || c.hunger >= 36);
+    const exposed = s.weather === 'cold' ? group.slice(shelters(s)).filter(c => !c.sick) : [];
+    const healthy = group.filter(c => !c.sick);
+    const visitors = [3, 4].filter(id => !s.colonists.some(c => c.id === id));
+    const crossing = s.weather === 'rain' && !buildings(s, 'wreck') ? [...tilePositions(s, 'bridge')] : [];
+    const roof = wetWeather ? [...tilePositions(s, 'hut')] : [];
+    const weights = {
+      traveler: !clock.visitorSeen && visitors.length ? shortOnFood ? 2 : 6 : 0,
+      cache: shortOnFood ? 7 : 4,
+      merchant: s.stock.wood >= 6 ? s.stock.meds < 3 ? 5 : 3 : 0,
+      story: group.length >= 2 ? strained || shortOnFood ? 7 : 5 : 0,
+      flood: crossing.length ? s.mode === 'severe' ? 5 : 3 : 0,
+      gale: roof.length ? 4 : 0,
+      illness: healthy.length === group.length ? exposed.length ? 6 : wetWeather || strained ? 4 : 1 : 0
+    };
+    const eligible = Object.keys(weights).filter(kind => weights[kind] > 0);
+    const fresh = eligible.filter(kind => kind !== clock.last);
+    const pool = fresh.length ? fresh : eligible;
+    const kind = pool[weightedIndex(clock, pool, event => weights[event])];
+    clock.last = kind;
+    clock.next = s.tick + rollInt(clock, DAY, DAY * 3);
+    if (kind === 'illness') {
+      const frost = exposed.length > 0;
+      const patient = sample(clock, frost ? exposed : healthy);
+      patient.sick = frost ? rollInt(clock, 36, 52) : rollInt(clock, 48, 68);
+      patient.ailment = frost ? 'frost' : 'fever';
+      note(s, frost ? `${patient.name} получает обморожение, оставшись без укрытия.` :
+        `${patient.name} заболевает болотной лихорадкой.`, 'bad', 'people');
+      return;
+    }
+    if (kind === 'story') {
+      beginStory(s, group, clock);
+      return;
+    }
+    const data = { kind };
+    if (kind === 'traveler') {
+      data.visitor = sample(clock, visitors);
+      data.meds = rollInt(clock, 1, 3);
+    } else if (kind === 'flood') {
+      data.target = sample(clock, crossing);
+      data.wood = rollInt(clock, 6, 9);
+    } else if (kind === 'gale') {
+      data.target = sample(clock, roof);
+      data.wood = rollInt(clock, 4, 7);
+    } else if (kind === 'merchant') {
+      const goods = s.stock.meds < 2 ? 'meds' : sample(clock, ['meds', 'food']);
+      data.wood = rollInt(clock, 6, Math.min(11, s.stock.wood));
+      data.stock = goods === 'meds' ? { meds: rollInt(clock, 1, 4) } : { food: rollInt(clock, 7, 14) };
+    } else {
+      const goods = shortOnFood ? 'food' : sample(clock, ['food', 'food', 'wood', 'meds']);
+      data.stock = goods === 'meds' ? { meds: rollInt(clock, 2, 4) } : { [goods]: rollInt(clock, 7, 13) };
+      data.effort = rollInt(clock, 8, 14);
+    }
+    s.event = kind;
+    clock.active = data;
+  }
+  function incidentDetails(s) {
+    const active = s.incidents?.active;
+    if (active && active.kind === s.event) return active;
+    // Older saves store just the event name. Keep their original terms until resolved.
+    if (s.event === 'traveler') return { visitor: 3, meds: 2 };
+    if (s.event === 'flood') return { wood: 8, target: s.tiles.findIndex(tile => tile.type === 'bridge') };
+    if (s.event === 'gale') return { wood: 6, target: s.tiles.findIndex(tile => tile.type === 'hut') };
+    if (s.event === 'merchant') return { wood: 10, stock: { meds: 2 } };
+    if (s.event === 'cache') return { stock: { food: 8 }, effort: 12 };
+    return {};
+  }
+  function describeIncident(s) {
+    const { wood, visitor, meds, stock, effort } = incidentDetails(s);
+    const disabled = wood !== undefined && s.stock.wood < wood;
+    switch (s.event) {
+      case 'traveler': {
+        const [name, job, , , bio] = people[visitor];
+        return { title: 'Путник на переправе', text: bio, options: [
+          { name: name === 'Савва' ? 'Принять Савву' : 'Принять Раду', detail: jobs[job] + ' присоединится к лагерю',
+            disabled: s.colonists.some(c => c.id === visitor) },
+          { name: 'Принять припасы', detail: T.supplies({ meds }) }
+        ] };
+      }
+      case 'flood': return { title: 'Река поднимается', text: 'После дождя вода уже у склада и мостков.', options: [
+        { name: 'Укрепить склад и мостки', detail: wood + ' древесины', disabled },
+        { name: 'Переждать половодье', detail: 'До ' + floodLoss(s) + ' пищи и повреждение переправы' }
+      ] };
+      case 'gale': return { title: 'Ветер с перевала', text: 'Первый порыв раскачивает крыши. Можно укрепить настил.', options: [
+        { name: 'Укрепить крыши', detail: wood + ' древесины', disabled },
+        { name: 'Сберечь древесину', detail: 'Одна хижина потеряет место для сна' }
+      ] };
+      case 'merchant': return { title: 'Меняла в лагере', text: 'Путник предлагает обменять припасы на древесину.', options: [
+        { name: 'Отдать ' + wood + ' древесины', detail: 'Получить ' + T.supplies(stock), disabled },
+        { name: 'Оставить древесину' }
+      ] };
+      case 'cache': return { title: 'Тропа за перевалом', text: 'На тропе нашли оставленные припасы. Поиски займут силы.', options: [
+        { name: 'Искать припасы', detail: '+' + T.supplies(stock) + ' · −' + effort + ' сил у поселенцев в лагере' },
+        { name: 'Остаться в лагере', detail: '+10 настроения у поселенцев в лагере' }
+      ] };
+      default: return null;
+    }
+  }
   function chooseEvent(s, choice) {
     if (!s.event || ![0, 1].includes(choice)) return false;
+    prepareIncidents(s);
+    const data = incidentDetails(s);
+    if (choice === 0 && data.wood !== undefined && s.stock.wood < data.wood) return false;
     if (s.event === 'journey') {
       if (!resolveJourney(s, choice)) return false;
     } else if (s.event === 'story') {
       if (!resolveStory(s, choice)) return false;
     } else if (s.event === 'traveler') {
-      if (choice === 0) { s.colonists.push(colonist(s.seed, 3, campGround(s))); note(s, 'Савва остался в лагере и взялся за лечение.', 'good', 'people'); }
-      else { s.stock.meds += 2; note(s, 'Путник оставил два лекарства и ушёл вниз по реке.', 'good', 'people'); }
+      const [name] = people[data.visitor];
+      if (choice === 0) {
+        if (s.colonists.some(c => c.id === data.visitor)) return false;
+        s.colonists.push(colonist(s.seed, data.visitor, campGround(s)));
+        note(s, name + ' присоединяется к лагерю.', 'good', 'people');
+      } else {
+        s.stock.meds += data.meds;
+        note(s, 'Путник продолжает путь. Лагерь получает ' + T.supplies({ meds: data.meds }) + '.', 'good', 'people');
+      }
+      s.incidents.visitorSeen = true;
     } else if (s.event === 'flood') {
       if (choice === 0) {
-        if (s.stock.wood < 8) return false;
-        spendStock(s, 'wood', 8);
+        spendStock(s, 'wood', data.wood);
         note(s, 'Лагерь укрепил склад и мостки перед разливом.');
       } else {
         const loss = Math.min(s.stock.food, floodLoss(s));
         spendStock(s, 'food', loss);
         note(s, loss ? 'Вода унесла припасы: ' + loss + ' пищи.' : 'Вода ушла. Потерь припасов нет.', loss ? 'bad' : 'story');
-        const bridge = s.tiles.findIndex(t => t.type === 'bridge');
-        if (bridge >= 0) {
-          changeTile(s, bridge, 'wreck');
+        if (s.tiles[data.target]?.type === 'bridge') {
+          changeTile(s, data.target, 'wreck');
           note(s, 'Половодье размыло мостки. Переправу можно восстановить.', 'bad');
         }
       }
     } else if (s.event === 'merchant') {
       if (choice === 0) {
-        if (s.stock.wood < 10) return false;
-        spendStock(s, 'wood', 10); s.stock.meds += 2;
-        note(s, 'Меняла взял десять поленьев за два лекарства.', 'good');
+        spendStock(s, 'wood', data.wood);
+        for (const [key, amount] of Object.entries(data.stock)) s.stock[key] += amount;
+        note(s, 'Торговля принесла припасы · ' + T.supplies(data.stock) + '.', 'good');
       } else note(s, 'Меняла ушёл по тропе. Древесину оставили в запасе.');
     } else if (s.event === 'gale') {
       if (choice === 0) {
-        if (s.stock.wood < 6) return false;
-        spendStock(s, 'wood', 6);
+        spendStock(s, 'wood', data.wood);
         note(s, 'Поселенцы укрепили крыши до первого порыва.');
       } else {
-        const roof = s.tiles.find(tile => tile.type === 'hut');
-        if (roof) {
-          changeTile(s, s.tiles.indexOf(roof), 'damagedHut');
+        if (s.tiles[data.target]?.type === 'hut') {
+          changeTile(s, data.target, 'damagedHut');
           note(s, 'Ветер сорвал часть крыши. В хижине осталось одно сухое место.', 'bad');
         }
       }
     } else if (s.event === 'cache') {
-      if (choice === 0) { s.stock.food += 8; living(s).forEach(c => { c.energy = clamp(c.energy - 12); }); note(s, 'Поиски принесли восемь порций еды.', 'good'); }
-      else { living(s).forEach(c => { c.mood = clamp(c.mood + 10); }); note(s, 'Тихий день в лагере вернул бодрость.', 'good'); }
+      if (choice === 0) {
+        for (const [key, amount] of Object.entries(data.stock)) s.stock[key] += amount;
+        for (const c of campCrew(s)) c.energy = clamp(c.energy - data.effort);
+        note(s, 'В старом тайнике нашли припасы · ' + T.supplies(data.stock) + '.', 'good');
+      } else {
+        for (const c of campCrew(s)) c.mood = clamp(c.mood + 10);
+        note(s, 'Тихий день в лагере вернул бодрость.', 'good');
+      }
     } else return false;
+    delete s.incidents.active;
     s.event = null;
     return true;
   }
@@ -3325,22 +3458,6 @@
       }
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
       if (phase === WINTER_DAYS + 1) note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
-      if (today === 3) s.event = s.colonists.some(c => c.id === 3) ? 'cache' : 'traveler';
-      if (today === 6) s.event = 'flood';
-      if (today === 7 && s.mode === 'severe' && buildings(s, 'hut')) s.event = 'gale';
-      if (phase === 10) s.event = sample(s, ['cache', 'merchant']);
-      if (phase === 4 || phase === 8 || phase === 12) {
-        const healthy = campCrew(s).filter(c => !c.sick);
-        const exposed = campCrew(s).slice(shelters(s)).filter(c => !c.sick);
-        const frost = phase === 12 && exposed.length > 0;
-        const patient = sample(s, frost ? exposed : healthy);
-        if (patient) {
-          patient.sick = frost ? 48 : 64;
-          patient.ailment = frost ? 'frost' : 'fever';
-          note(s, frost ? `${patient.name} получает обморожение после ночи на улице.` : `${patient.name} заболевает болотной лихорадкой.`, 'bad', 'people');
-        }
-      }
-      if (phase === 10 && s.weather === 'cold') note(s, 'В мороз ягоды не найти. На холоде лагерь ест чаще.', 'bad');
     }
     const group = campCrew(s);
     for (const pos of [...tilePositions(s, 'stump')]) {
@@ -3389,10 +3506,13 @@
     }
     if (skipped.length) note(s, 'Без трапезы остались: ' + skipped.join(', ') + '.', 'bad');
     if (s.tick % DAY === 35) updateBonds(s, campCrew(s));
-    if (s.tick % DAY === 0 && [5, 9].includes(day(s))) beginStory(s);
+    const traveling = !!s.trails?.active;
     updateJourney(s);
     if (!living(s).length) finish(s, meta, false);
-    else if (s.tick === s.signal?.due) note(s, 'Помощь прибыла. Эвакуироваться можно через меню экспедиции.', 'good');
+    else {
+      if (s.tick === s.signal?.due) note(s, 'Помощь прибыла. Эвакуироваться можно через меню экспедиции.', 'good');
+      rollIncident(s, traveling);
+    }
     runtime.delete(s);
     return true;
   }
@@ -3411,6 +3531,7 @@
     }
     s.result = { won, survived, embers, ending };
     s.offers = []; s.event = null; s.story = null; s.pause = true;
+    if (s.incidents) delete s.incidents.active;
     meta.embers += embers; meta.runs++; meta.wins += Number(won);
     meta.best = Math.max(meta.best, survived);
     meta.rescues = (meta.rescues ?? 0) + Number(ending === 'rescue');
@@ -3437,7 +3558,7 @@
   }
   return { W, H, DAY, WINTER_DAYS, home, campPosition, settlerFacing, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
     traits, perks, perkRarityWeights, unlocks, builds, weather, ailments, focusLabels,
-    emptyMeta, create, advance, pick, chooseEvent, describeStory, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
+    emptyMeta, create, advance, pick, chooseEvent, describeStory, describeIncident, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, campSuggestion, rations, setRations,
