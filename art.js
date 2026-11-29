@@ -338,6 +338,24 @@
   };
   const propPaths = Object.fromEntries(Object.entries(props).map(([type, parts]) =>
     [type, parts.map(([fill, shape]) => [fill, new Path2D(shape)])]));
+  const wideKitchen = [
+    ['#865b44', 'M-20-2H20V8H16V5H-16V8H-20Z'],
+    ['#bb8d5f', 'M-22 0-19-7H19L22 0V3H-22Z'],
+    ['#e3bb82', 'M-18-4H-6V0H-19Z'],
+    ['#8ba7a4', 'M6-6H17L16-2Q12 0 7-2Z'],
+    ['#ced8c3', 'M6-6Q7-10 12-10T17-6Q12-4 6-6Z'],
+    [null, 'M11-10V-12H13V-10M4-5H6M17-5H19M-3 1V3M-18 5H-5M0 5H16'],
+    ['#796353', 'M-2-5H4L3-3H-4Z']
+  ].map(([fill, shape]) => [fill, new Path2D(shape)]);
+  function drawWideKitchen(g, x, y, rotation = 0) {
+    g.save();
+    g.translate(x + T / 2, y + T / 2);
+    g.rotate(rotation * Math.PI / 2);
+    g.translate(T / 2, 0);
+    inkOval(g, '#291e254a', 0, 7, 21, 2.5);
+    for (const [fill, shape] of wideKitchen) inkShape(g, shape, fill);
+    g.restore();
+  }
   const bedShape = roundedPath(-7, -10, 14, 18, 2);
   const pillowShape = roundedPath(-5, -8, 10, 4.5, 1.5);
   const quiltShape = roundedPath(-5, -3, 10, 9, 1.5);
@@ -485,6 +503,12 @@
     canvas.width = 64; canvas.height = 68;
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
+    if (type === 'kitchen') {
+      g.translate(2, 17);
+      g.scale(1.25, 1.25);
+      drawWideKitchen(g, 0, 0);
+      return canvas;
+    }
     g.scale(2, 2);
     if (type === 'beacon') { g.translate(6, 15); g.scale(.8, .8); }
     else g.translate(4, 9);
@@ -541,6 +565,13 @@
       outline(5, 5, 13, 13); outline(9, 9, 5, 5);
     }
   }
+  function outlineCells(g, cells, color) {
+    const [first, last = first] = cells;
+    const x = first % W, y = Math.floor(first / W), otherX = last % W, otherY = Math.floor(last / W);
+    g.strokeStyle = color;
+    g.strokeRect(Math.min(x, otherX) * T + .5, Math.min(y, otherY) * T + .5,
+      (Math.abs(x - otherX) + 1) * T - 1, (Math.abs(y - otherY) + 1) * T - 1);
+  }
   function wallNeighbor(pos, offset) {
     if ((offset === -1 && pos % W === 0) || (offset === 1 && pos % W === W - 1)) return undefined;
     return pos + offset;
@@ -579,7 +610,7 @@
       visible.push(index);
       key += tile.type + (tile.biome ?? '') + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
         (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
-        (tile.rotation ?? '-') + (tile.orderRotation ?? '-') +
+        (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') +
         (s.tick >= tile.ready ? '+' : '') + (s.tick < tile.bareUntil ? '-' : '') + '|';
     }
     // A wall outside the visible band can still enclose a room inside it.
@@ -642,9 +673,10 @@
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       const behind = s.tiles[index - W];
-      if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) ||
+      if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || behind.type === 'kitchenPart' ||
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
-      sprite(ctx, x, y, index, tile, s.tick, snow, ink);
+      if (tile.type === 'kitchen' && Colony.kitchenCells(s, index).length === 2) drawWideKitchen(ctx, x, y, tile.rotation);
+      else sprite(ctx, x, y, index, tile, s.tick, snow, ink);
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
         const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
@@ -661,8 +693,15 @@
       const blueprint = Colony.blueprint(tile);
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
-        rect(ctx, '#1e382ccf', x + 1, y + 1, T - 2, T - 2);
-        planMark(ctx, x, y, blueprint, color, offset => neighboringWalls(s.tiles, index, offset, true), tile.orderRotation);
+        const cells = Colony.kitchenCells(s, index);
+        for (const pos of cells) rect(ctx, '#1e382ccf', pos % W * T + 1, Math.floor(pos / W) * T + 1, T - 2, T - 2);
+        if (blueprint === 'kitchen' && cells.length === 2) {
+          drawWideKitchen(ctx, x, y, tile.orderRotation);
+          outlineCells(ctx, cells, color);
+        } else for (const pos of cells) {
+          planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
+            offset => neighboringWalls(s.tiles, index, offset, true), tile.orderRotation);
+        }
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
       } else if (tile.order) {
         ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
@@ -1245,10 +1284,7 @@
       }
     }
     beam(g, s, timestamp);
-    if (target !== null) {
-      const tx = (target % W) * T, ty = Math.floor(target / W) * T;
-      g.strokeStyle = '#e7bd88'; g.strokeRect(tx + .5, ty + .5, T - 1, T - 1);
-    }
+    if (target !== null) outlineCells(g, Colony.kitchenCells(s, target), '#e7bd88');
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -1257,6 +1293,18 @@
       for (const pos of draft) {
         const valid = validCells.has(pos);
         const x = pos % W * T, y = Math.floor(pos / W) * T;
+        if (placing === 'kitchen') {
+          const cells = Colony.kitchenFootprint(pos, rotation);
+          for (const cell of cells) rect(g, valid ? '#9fe4ba60' : '#df745e66',
+            cell % W * T + 1, Math.floor(cell / W) * T + 1, T - 2, T - 2);
+          if (cells.length === 2) {
+            g.save(); g.globalAlpha = .7;
+            drawWideKitchen(g, x, y, rotation);
+            g.restore();
+          }
+          outlineCells(g, cells, valid ? '#d9ffe3' : '#ffbcaa');
+          continue;
+        }
         rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
         planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
           offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true), rotation);

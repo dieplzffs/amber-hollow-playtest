@@ -399,12 +399,13 @@
   }
   function updateDraft(start = null, end = null) {
     draft = placementDraft(start, end);
-    validDraft = draft.length ? C.placementCells(state, draft, placing) : [];
+    validDraft = draft.length ? C.placementCells(state, draft, placing, placementRotation) : [];
     draftTotal.hidden = !draft.length;
     if (!draft.length) return;
     const cost = (C.project(placing)?.cost ?? 0) * validDraft.length;
     const blocked = draft.length - validDraft.length;
-    draftTotal.textContent = plural(validDraft.length, ['клетка', 'клетки', 'клеток']) + (cost ? ' · до ' + cost + supplyName(placing) : '') +
+    draftTotal.textContent = placing === 'kitchen' ? '2 клетки · ' + (blocked ? 'нужны две свободные клетки с проходом' : cost + supplyName(placing)) :
+      plural(validDraft.length, ['клетка', 'клетки', 'клеток']) + (cost ? ' · до ' + cost + supplyName(placing) : '') +
       (blocked ? ' · пропуск ' + blocked : '');
   }
   function point(event) {
@@ -522,10 +523,10 @@
   function queueBuild(pos, type) {
     if (!C.setOrder(state, pos, type, placing === type ? placementRotation : undefined)) {
       if (sheet.open) close();
-      message('Нужна свободная доступная клетка', !!placing);
+      message(type === 'kitchen' ? 'Нужны две свободные клетки с проходом' : 'Нужна свободная доступная клетка', !!placing);
       return;
     }
-    target = pos;
+    target = C.kitchenAnchor(state, pos);
     const repeat = placing === type && repeatPlacement();
     if (!repeat) { placing = null; placementRotation = undefined; copying = false; }
     view.follow = null;
@@ -540,11 +541,13 @@
     if (state.result) return;
     if (moveTargeting) { moveSelected(pos); return; }
     if (selectedGroup.size) { selectedGroup.clear(); selected = null; hud(); }
-    target = pos;
     if (placing) {
       queueBuild(pos, placing);
       return;
     }
+    const anchor = C.kitchenAnchor(state, pos);
+    target = anchor;
+    if (anchor !== pos) { open('tile'); return; }
     const trail = state.trails.locations.find(location => location.pos === pos);
     const person = C.campCrew(state).find(c => c.pos === pos);
     const animal = C.activeAnimals(state).find(entry => entry.pos === pos && entry.pen === undefined);
@@ -566,12 +569,14 @@
   function placementHint(status) {
     const help = batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
     const turn = placementRotation === undefined ? '' : ' · ' + placementRotation * 90 + '°';
-    message(toolName(placing) + turn + ' · ' + (status ?? (copying ? 'копия · ' + help : help)), true);
+    const size = placing === 'kitchen' ? ' · 2 клетки' : '';
+    message(toolName(placing) + size + turn + ' · ' + (status ?? (copying ? 'копия · ' + help : help)), true);
   }
   function rotatePlacement(step) {
     if (!C.rotatableBuilds.includes(placing)) return;
     const current = placementRotation ?? (placing === 'door' && draft.length ? A.doorRotation(state.tiles, draft[0], true) : 0);
     placementRotation = (current + step + 4) % 4;
+    if (placing === 'kitchen' && draft.length) updateDraft(draft[0], draft.at(-1));
     placementHint();
   }
   function setCatalog(visible) {
@@ -601,7 +606,7 @@
     stockpile: 'stockpile', removeStockpile: 'close' };
   const toolShortcuts = { cancel: 'C', dismantle: 'X', mineArea: 'G', clearArea: 'Y' };
   function buildCopySpec(pos) {
-    const tile = state.tiles[pos];
+    const tile = state.tiles[C.kitchenAnchor(state, pos)];
     if (!tile) return null;
     const plan = C.blueprint(tile);
     const planned = plan && Object.hasOwn(C.builds, plan);
@@ -1412,7 +1417,7 @@
       }
       if (!state.result) {
         const kitchen = state.tiles.findIndex(tile => tile.type === 'kitchen' || C.blueprint(tile) === 'kitchen');
-        if (kitchen < 0) put(action('Поставить кухонный стол', '6 древесины · автоматическая готовка', () => selectTool('kitchen')));
+        if (kitchen < 0) put(action('Поставить кухонный стол', '2 клетки · 6 древесины · автоматическая готовка', () => selectTool('kitchen')));
         else put(action('Найти кухонный стол', '', () => {
           target = kitchen; view.follow = null; recenter(kitchen); open('tile');
         }));
@@ -1574,6 +1579,7 @@
           }));
         }
       } else if (tile.type === 'kitchen') {
+        if (C.kitchenCells(state, target).length === 2) description('Занимает две клетки. Оставьте свободный подход к столу.');
         description('Поселенцы автоматически готовят одно простое блюдо из одной порции сырой еды. Готовые блюда съедают первыми.');
         const supplies = el('p'), status = el('p');
         put(supplies, status);
@@ -1615,7 +1621,7 @@
         description(details[tile.type]);
       }
       if (C.canPlace(state, target, 'dismantle')) {
-        put(action('Разобрать', 'Поселенец освободит клетку и вернёт часть материалов', () => queueBuild(target, 'dismantle')));
+        put(action('Разобрать', 'Поселенец освободит место и вернёт часть материалов', () => queueBuild(target, 'dismantle')));
       }
     } else if (panel === 'person') {
       const c = state.colonists.find(p => p.id === selected);
