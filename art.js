@@ -1,7 +1,19 @@
 (() => {
   'use strict';
-  const { W, H, DAY } = Colony;
-  const T = 24, WIDTH = W * T, HEIGHT = H * T, MARGIN = 12 * T;
+  let C = Colony.forMap(), { W, H } = C;
+  const { DAY } = Colony;
+  const T = 24, MARGIN = 12 * T;
+  let WIDTH = W * T, HEIGHT = H * T;
+  function setMap(engine) {
+    if (C === engine) return;
+    C = engine;
+    ({ W, H } = C);
+    WIDTH = W * T; HEIGHT = H * T;
+    groundBounds = null;
+    terrainChunks.clear();
+    chunkState = null;
+    invalidateTerrain();
+  }
   const OVERHANG = 18, SIDE = 3;
   const ground = document.createElement('canvas');
   const ctx = ground.getContext('2d');
@@ -584,7 +596,99 @@
     return Number(doorVertical(wallMask(offset => neighboringWalls(tiles, pos, offset, planned))));
   }
   let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
-  function invalidateTerrain() { landscapeState = null; }
+  const overview = document.createElement('canvas');
+  const overviewContext = overview.getContext('2d');
+  let overviewState, overviewTick, overviewInk;
+  let terrainRevision = 0;
+  function invalidateTerrain() { landscapeState = overviewState = null; terrainRevision++; }
+  function overviewTerrain(s, ink) {
+    if (overviewState === s && overviewTick === s.tick && overviewInk === ink) return;
+    if (overview.width !== W || overview.height !== H) { overview.width = W; overview.height = H; }
+    const image = overviewContext.createImageData(W, H), palette = ink ? inkPalettes : valleyPalettes;
+    const symbols = { tree: ink ? '#405042' : '#43593c', ironVein: '#7d8c9a', copperVein: '#ac7757', rock: '#8a8980',
+      boulder: '#76786f', path: '#ab885d', bridge: '#c5a77a', wreck: '#765642', fire: '#edb574', field: '#947647' };
+    const colors = new Map();
+    for (let pos = 0; pos < s.tiles.length; pos++) {
+      const tile = s.tiles[pos];
+      const land = wet(tile.type) ? palette.water[0] : (palette[tile.biome] ?? palette.grass)[0];
+      const built = wallType(tile.type) || Object.hasOwn(C.builds, tile.type);
+      const color = tile.order ? '#c0cdb0' : tile.floor ? '#b0936f' : symbols[tile.type] ?? (built ? '#b88963' : land);
+      if (!colors.has(color)) colors.set(color, parseInt(color.slice(1), 16));
+      const rgb = colors.get(color), offset = pos * 4;
+      image.data[offset] = rgb >> 16;
+      image.data[offset + 1] = rgb >> 8 & 255;
+      image.data[offset + 2] = rgb & 255;
+      image.data[offset + 3] = 255;
+    }
+    overviewContext.putImageData(image, 0, 0);
+    overviewState = s; overviewTick = s.tick; overviewInk = ink;
+  }
+  function terrainKey(tile, tick) {
+    return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
+      (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
+      (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') +
+      (tick >= tile.ready ? '+' : '') + (tick < tile.bareUntil ? '-' : '');
+  }
+  const chunkSize = 8, terrainChunks = new Map();
+  let chunkState, chunkInk, chunkScale;
+  function drawTerrainChunks(g, s, ink, canvas, view) {
+    const scale = view.scale >= 1.5 ? 1.5 : 1;
+    if (chunkState !== s || chunkInk !== ink || chunkScale !== scale) {
+      chunkState = s; chunkInk = ink; chunkScale = scale;
+      terrainChunks.clear();
+    }
+    const left = Math.max(0, -view.x / (view.scale * T));
+    const top = Math.max(0, -view.y / (view.scale * T));
+    const right = Math.min(W, (canvas.width - view.x) / (view.scale * T));
+    const bottom = Math.min(H, (canvas.height - view.y) / (view.scale * T));
+    const snow = s.weather === 'cold', rooms = C.indoorTiles(s);
+    const visible = [], dirty = [];
+    for (let y = Math.floor(top / chunkSize) * chunkSize; y < bottom; y += chunkSize) {
+      for (let x = Math.floor(left / chunkSize) * chunkSize; x < right; x += chunkSize) {
+        const id = y * W + x;
+        const chunk = terrainChunks.get(id) ?? { x, y, width: Math.min(chunkSize, W - x), height: Math.min(chunkSize, H - y) };
+        terrainChunks.delete(id); terrainChunks.set(id, chunk);
+        visible.push(chunk);
+        if (chunk.tick !== s.tick || chunk.revision !== terrainRevision) {
+          const cells = [];
+          let signature = String(snow);
+          // Objects and walls can overlap a chunk boundary by one cell.
+          for (let row = Math.max(0, y - 1); row < Math.min(H, y + chunk.height + 1); row++) {
+            for (let col = Math.max(0, x - 1); col < Math.min(W, x + chunk.width + 1); col++) {
+              const pos = row * W + col;
+              cells.push(pos);
+              signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s.tick) + '|';
+            }
+          }
+          Object.assign(chunk, { signature, cells, tick: s.tick, revision: terrainRevision });
+        }
+        if (chunk.painted !== chunk.signature) dirty.push(chunk);
+      }
+    }
+    if (dirty.length) {
+      const distance = chunk => Math.abs(chunk.x + chunk.width / 2 - (left + right) / 2) +
+        Math.abs(chunk.y + chunk.height / 2 - (top + bottom) / 2);
+      const chunk = dirty.sort((a, b) => distance(a) - distance(b))[0];
+      chunk.surface ??= document.createElement('canvas');
+      chunk.surface.width = chunk.width * T * scale;
+      chunk.surface.height = chunk.height * T * scale;
+      const ctx = chunk.surface.getContext('2d');
+      ctx.setTransform(scale, 0, 0, scale, -chunk.x * T * scale, -chunk.y * T * scale);
+      paintLandscape(ctx, s, chunk.cells, ink, snow, rooms);
+      chunk.painted = chunk.signature;
+    }
+    if (visible.some(chunk => !chunk.surface)) overviewTerrain(s, ink);
+    for (const chunk of visible) {
+      const { x, y, width, height, surface } = chunk;
+      if (surface) g.drawImage(surface, x * T, y * T, width * T, height * T);
+      else {
+        g.imageSmoothingEnabled = false;
+        g.drawImage(overview, x, y, width, height, x * T, y * T, width * T, height * T);
+        g.imageSmoothingEnabled = true;
+      }
+    }
+    while (terrainChunks.size > Math.max(72, visible.length)) terrainChunks.delete(terrainChunks.keys().next().value);
+  }
   function landscape(s, ink, canvas, view) {
     const bound = (value, size) => Math.max(0, Math.min(size, value));
     const x0 = bound(Math.floor(-view.x / (view.scale * T)), W);
@@ -608,19 +712,16 @@
     for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
       const index = y * W + x, tile = s.tiles[index];
       visible.push(index);
-      key += tile.type + (tile.biome ?? '') + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
-        (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
-        (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') +
-        (s.tick >= tile.ready ? '+' : '') + (s.tick < tile.bareUntil ? '-' : '') + '|';
+      key += terrainKey(tile, s.tick) + '|';
     }
     // A wall outside the visible band can still enclose a room inside it.
     for (let index = 0; index < s.tiles.length; index++) {
       const type = s.tiles[index].type;
-      if (type === 'door' || Colony.walls.includes(type)) key += index + ',';
+      if (type === 'door' || C.walls.includes(type)) key += index + ',';
     }
     if (key === groundKey) return;
     groundKey = key;
-    const indoors = s.tiles.some(tile => Colony.walls.includes(tile.type)) ? Colony.indoorTiles(s) : [];
+    const indoors = s.tiles.some(tile => C.walls.includes(tile.type)) ? C.indoorTiles(s) : [];
     const width = Math.ceil(((groundBounds[2] - groundBounds[0]) * T + 2 * SIDE) * rasterScale);
     const height = Math.ceil(((groundBounds[3] - groundBounds[1]) * T + OVERHANG + SIDE) * rasterScale);
     if (ground.width !== width || ground.height !== height) {
@@ -631,6 +732,9 @@
     ctx.clearRect(0, 0, width, height);
     ctx.setTransform(rasterScale, 0, 0, rasterScale, (SIDE - groundBounds[0] * T) * rasterScale,
       (OVERHANG - groundBounds[1] * T) * rasterScale);
+    paintLandscape(ctx, s, visible, ink, snow, indoors);
+  }
+  function paintLandscape(ctx, s, visible, ink, snow, indoors) {
     for (const index of visible) {
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
@@ -675,7 +779,7 @@
       const behind = s.tiles[index - W];
       if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || behind.type === 'kitchenPart' ||
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
-      if (tile.type === 'kitchen' && Colony.kitchenCells(s, index).length === 2) drawWideKitchen(ctx, x, y, tile.rotation);
+      if (tile.type === 'kitchen' && C.kitchenCells(s, index).length === 2) drawWideKitchen(ctx, x, y, tile.rotation);
       else sprite(ctx, x, y, index, tile, s.tick, snow, ink);
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
@@ -693,7 +797,7 @@
       const blueprint = Colony.blueprint(tile);
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
-        const cells = Colony.kitchenCells(s, index);
+        const cells = C.kitchenCells(s, index);
         for (const pos of cells) rect(ctx, '#1e382ccf', pos % W * T + 1, Math.floor(pos / W) * T + 1, T - 2, T - 2);
         if (blueprint === 'kitchen' && cells.length === 2) {
           drawWideKitchen(ctx, x, y, tile.orderRotation);
@@ -970,6 +1074,7 @@
   }
   function siteLabels(canvas, view, state) {
     if (view.scale > view.min * 1.2) return [];
+    setMap(Colony.forMap(state.mapVersion));
     const labels = [];
     for (const site of Colony.mapSites(state)) {
       const pos = Colony.landmarkPosition(site);
@@ -1246,8 +1351,13 @@
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
     reduced = false, graphics = 'pixel', { rotation, group, selectionBox } = {}) {
+    setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
-    landscape(s, ink, canvas, view);
+    const tilePixels = T * view.scale;
+    const large = s.mapVersion === 3;
+    const lowDetail = large && Math.min(W, canvas.width / tilePixels) * Math.min(H, canvas.height / tilePixels) > 1600;
+    if (lowDetail) overviewTerrain(s, ink);
+    else if (!large) landscape(s, ink, canvas, view);
     const g = canvas.getContext('2d');
     const mapX = Math.round(view.x), mapY = Math.round(view.y);
     const mist = g.createLinearGradient(0, 0, 0, canvas.height);
@@ -1260,7 +1370,12 @@
     g.translate(mapX, mapY);
     g.scale(view.scale, view.scale);
     g.beginPath(); g.rect(0, 0, WIDTH, HEIGHT); g.clip();
-    g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
+    if (lowDetail) {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
+      g.imageSmoothingEnabled = true;
+    } else if (large) drawTerrainChunks(g, s, ink, canvas, view);
+    else g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
       ground.width / rasterScale, ground.height / rasterScale);
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
@@ -1290,7 +1405,7 @@
       }
     }
     beam(g, s, timestamp);
-    if (target !== null) outlineCells(g, Colony.kitchenCells(s, target), '#e7bd88');
+    if (target !== null) outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -1300,7 +1415,7 @@
         const valid = validCells.has(pos);
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         if (placing === 'kitchen') {
-          const cells = Colony.kitchenFootprint(pos, rotation);
+          const cells = C.kitchenFootprint(pos, rotation);
           for (const cell of cells) rect(g, valid ? '#9fe4ba60' : '#df745e66',
             cell % W * T + 1, Math.floor(cell / W) * T + 1, T - 2, T - 2);
           if (cells.length === 2) {
@@ -1327,7 +1442,7 @@
     const right = Math.min(W, Math.ceil((canvas.width - view.x) / view.scale / T) + 1);
     const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
     const lastRow = Math.min(H, Math.ceil((canvas.height - view.y) / view.scale / T) + 1);
-    for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+    for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
       const tile = s.tiles[pos];
       if (!reduced && ['water', 'pond', 'fishing'].includes(tile.type) && pos % 3 === 0) {
@@ -1381,7 +1496,7 @@
         timestamp - event.start < 280);
       const hit = effects.find(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
         timestamp - event.start < 240);
-      const wolf = c.defense && animals.find(animal => animal.kind === 'wolf' && Colony.distance(c.pos, animal.pos) <= 1);
+      const wolf = c.defense && animals.find(animal => animal.kind === 'wolf' && C.distance(c.pos, animal.pos) <= 1);
       const angle = attackAngle(c.pos, hit?.pos ?? windup?.also[0] ?? (hunting ? c.task.pos : wolf?.pos));
       const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
       const preparing = (hunting && !c.task.path.length && (c.task.huntReady || c.task.swingAt !== undefined)) ||
@@ -1472,5 +1587,6 @@
   function icon(element, id) {
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
-  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, T, WIDTH, HEIGHT, MARGIN };
+  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, setMap, T,
+    get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
 })();

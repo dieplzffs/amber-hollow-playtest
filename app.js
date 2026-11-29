@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const C = Colony, A = ColonyArt, T = ColonyTrail;
+  const Sim = Colony, A = ColonyArt, T = ColonyTrail;
   const $ = id => document.getElementById(id);
   const key = 'amber-hollow-v1';
   const nativeSave = window.webkit?.messageHandlers?.colonySave;
@@ -8,7 +8,7 @@
   let stored;
   try { browserSave = localStorage.getItem(key); } catch (_) { /* Storage can be unavailable in file previews. */ }
   try { stored = JSON.parse(window.colonyNativeSave || browserSave); } catch (_) { stored = null; }
-  const meta = stored?.meta ?? C.emptyMeta();
+  const meta = stored?.meta ?? Sim.emptyMeta();
   const graphicsModes = {
     pixel: { name: 'Долина', detail: 'Тёплые цвета и контрастные силуэты' },
     ink: { name: 'Тушь', detail: 'Приглушённые цвета и тёмные края карты' }
@@ -17,8 +17,10 @@
     graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
   const portraitFor = c => A.portrait(c, settings.graphics);
   const audio = window.ColonySound?.create(settings.sound, settings.music);
-  const loadedState = stored?.state?.version === 1 ? stored.state : null;
-  let state = loadedState ?? C.create(randomSeed(), meta, { scenario: 'pioneers' });
+  const loadedState = stored?.state?.version === 1 ? Sim.unpackState(stored.state) : null;
+  let state = loadedState ?? Sim.create(randomSeed(), meta, { scenario: 'pioneers' });
+  let C = Sim.forMap(state.mapVersion);
+  A.setMap(C);
   C.expandSave(state);
   C.prepareTrails(state);
   state.pause = true;
@@ -85,7 +87,7 @@
   function save() {
     if (saveConflict) return;
     A.invalidateTerrain();
-    const data = JSON.stringify({ meta, state, settings });
+    const data = JSON.stringify({ meta, state: Sim.packState(state), settings });
     try {
       if (!nativeSave && localStorage.getItem(key) !== browserSave) {
         showSaveConflict();
@@ -1225,7 +1227,10 @@
     open('new');
   }
   function startRun(options, seed) {
-    state = C.create(seed ?? randomSeed(state.seed), meta, options);
+    state = Sim.create(seed ?? randomSeed(state.seed), meta, options);
+    C = Sim.forMap(state.mapVersion);
+    A.setMap(C);
+    view.min = Math.min(canvas.width / (A.WIDTH + A.T), canvas.height / (A.HEIGHT + A.T));
     effects = [];
     journalFilter = 'all';
     view.follow = null;
@@ -1236,6 +1241,12 @@
   }
   function paintNew() {
     title('Новая экспедиция');
+    const size = el('p');
+    function updateSize() {
+      const { W, H } = Sim.forMap(C.mapFromCode(seedCode)?.mapVersion ?? 3);
+      size.textContent = 'Карта · ' + W + ' × ' + H + ' клеток';
+    }
+    updateSize(); put(size);
     section('Зима');
     const profiles = el('div', undefined, 'columns profiles');
     for (const [id, profile] of Object.entries(C.modes)) {
@@ -1273,12 +1284,12 @@
     const feedback = el('small', '', 'seed-error');
     feedback.setAttribute('role', 'status');
     label.append(input);
-    input.addEventListener('input', () => { seedCode = input.value; feedback.textContent = ''; input.removeAttribute('aria-invalid'); });
+    input.addEventListener('input', () => { seedCode = input.value; feedback.textContent = ''; input.removeAttribute('aria-invalid'); updateSize(); });
     put(label, feedback, action('Разжечь огонь', '', () => {
       const map = seedCode.trim() ? C.mapFromCode(seedCode) : undefined;
       if (map === null) {
         input.setAttribute('aria-invalid', 'true');
-        feedback.textContent = 'Введите код из архива, например 2-JR.';
+        feedback.textContent = 'Введите код из архива, например 3-JR.';
         input.focus();
         return;
       }
