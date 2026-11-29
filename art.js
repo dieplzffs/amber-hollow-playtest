@@ -1073,13 +1073,19 @@
   const stoneFaces = new Path2D('M-5-2-2 1 0-1M1-1 3 1 6-1M3 1 2 3');
   const metalBundle = new Path2D('M-7 2-5-1H0L-1-5H5L7-1H3L7 4H-6Z');
   const medicineMark = new Path2D('M0-3V2M-2-1H2');
+  const mealBowl = new Path2D('M-7-1H7Q6 5 0 5T-7-1Z');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
     copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
   function drawCargo(g, item, x, y, count = false) {
     g.save();
     g.translate(x, y);
     const color = cargoColors[item.key];
-    if (item.key === 'wood') {
+    if (item.key === 'meal') {
+      inkShape(g, mealBowl, '#ae6747');
+      inkOval(g, '#f0cb80', 0, -1.5, 6.7, 2.7);
+      inkOval(g, '#6d894a', -1.5, -2, 1.1, .6);
+      inkOval(g, '#cc7847', 2, -1, 1, .65);
+    } else if (item.key === 'wood') {
       inkShape(g, logBundle, color);
       inkShape(g, logEnds, null, '#775439');
     } else if (['stone', 'copperOre', 'ironOre'].includes(item.key)) {

@@ -51,7 +51,8 @@
     haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
-  const taskLabel = task => task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
+  const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
+    task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
   const eventInfo = {
     traveler: ['Путник на переправе', 'Савва держит сумку с травами над водой. Ему нужна крыша, а в лагере пригодится лекарь.', 'Принять Савву', 'Принять 2 лекарства'],
     cache: ['Тропа за перевалом', 'На старой тропе нашли следы стоянки. Поиски припасов займут силы, а у огня можно передохнуть.', 'Искать припасы', 'Остаться у костра'],
@@ -173,12 +174,13 @@
   }
   function hud() {
     const hour = (state.tick % C.DAY + 12) % C.DAY;
+    const meals = C.mealCount(state);
     audio?.update(state.weather, hour >= 40 || hour < 12,
       state.colonists.some(c => c.defense || c.task?.swingAt !== undefined));
     for (const [item, [label, low]] of Object.entries(resources)) {
       const value = $(item);
-      const amount = state.stock[item] + (item === 'food' ? state.meals : 0);
-      const title = label + ': ' + amount + (item === 'food' && state.meals ? ' · готовых блюд: ' + state.meals : '');
+      const amount = state.stock[item] + (item === 'food' ? meals : 0);
+      const title = label + ': ' + amount + (item === 'food' && meals ? ' · готовых блюд: ' + meals : '');
       if (value.textContent !== String(amount) || value.parentElement.title !== title) {
         value.textContent = amount;
         value.parentElement.title = title;
@@ -1409,7 +1411,7 @@
     } else if (panel === 'materials') {
       title('Запасы материалов');
       const inventory = [...Object.entries(C.materials).map(([key, [label]]) => [label, state.stock[key]]),
-        ['Сырая еда', state.stock.food], ['Готовые блюда', state.meals]];
+        ['Сырая еда', state.stock.food], ['Готовые блюда', C.mealCount(state)]];
       for (const [label, quantity] of inventory) {
         const row = el('div', undefined, 'supply-row');
         row.append(el('span', label), el('b', quantity));
@@ -1580,15 +1582,18 @@
         }
       } else if (tile.type === 'kitchen') {
         if (C.kitchenCells(state, target).length === 2) description('Занимает две клетки. Оставьте свободный подход к столу.');
-        description('Поселенцы автоматически готовят одно простое блюдо из одной порции сырой еды. Готовые блюда съедают первыми.');
+        description('Повар готовит блюда из сырой еды и ставит их рядом со столом. Их можно отнести на склад. В обед поселенцы берут порцию и едят за кухонным столом.');
         const supplies = el('p'), status = el('p');
         put(supplies, status);
         refreshKitchen = () => {
           const crew = C.campCrew(state);
           const cook = crew.find(person => person.task?.job === 'cook' && person.task.pos === target);
-          const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + state.meals + ' / ' + crew.length;
-          const next = cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
-            state.meals >= crew.length ? 'Готовых блюд хватает на весь лагерь.' :
+          const diners = crew.filter(person => person.task?.job === 'eat' && person.task.pos === target && person.task.eating);
+          const meals = C.mealCount(state);
+          const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + meals + ' / ' + crew.length;
+          const next = diners.length ? 'За столом: ' + diners.map(person => person.name).join(', ') + '.' :
+            cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
+            meals >= crew.length ? 'Готовых блюд хватает на весь лагерь.' :
             !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт свободного повара.';
           if (supplies.textContent !== counts) supplies.textContent = counts;
           if (status.textContent !== next) status.textContent = next;
