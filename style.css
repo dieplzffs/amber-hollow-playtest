@@ -92,7 +92,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .clock-controls #play span{font-size:11px}
 .clock-controls button+button{border-left:1px solid #77775a}
 .clock-controls i{width:16px;height:16px}
-.dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:2px;gap:2px}
+.dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:2px;gap:2px}
 .dock button{position:relative;height:45px;display:grid;place-content:center;justify-items:center;gap:2px;font-size:10px;color:var(--cream);border-radius:8px}
 .dock button.selected{color:var(--gold);background:#493a29;border-color:#725b3e}
 .dock i{width:17px;height:17px;color:#d7b78d}
@@ -137,6 +137,24 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .crew-list{display:grid;gap:6px}
 .crew-list .action{display:flex;align-items:center;gap:9px}
 .crew-list .portrait{width:34px;height:37px}
+.work-people{display:flex;gap:6px;overflow-x:auto;padding:2px;min-height:48px}
+.work-person{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;flex:none;border:1px solid #4e5746;border-radius:9px}
+.work-person .portrait{width:22px;height:24px}
+.work-person[aria-pressed=true],.work-options button[aria-pressed=true]{background:#52402b;border-color:#e1ae70;color:#ffe2b7}
+.work-list{display:grid;gap:7px}
+.work-row{display:grid;gap:5px;padding:9px 10px;background:#272d26;border:1px solid #485041;border-radius:10px}
+.work-title{display:flex;align-items:center;gap:7px}
+.work-title i{width:19px;height:19px;color:#d3b388}
+.work-level{margin-left:auto;white-space:nowrap;color:#e6bd84;font-size:12px}
+.work-row .work-detail,.work-xp{margin:0;font-size:12px;color:#bbbaa8}
+.work-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.work-options button{min-height:44px;font-size:16px;font-weight:700;border:1px solid #464f42;border-radius:7px;background:#20271f}
+.work-options button[data-priority="1"][aria-pressed=true]{background:#354632;color:#ddf2c3;border-color:#90a978}
+.work-options button[data-priority="0"][aria-pressed=true]{background:#502f2b;color:#ffd6c2;border-color:#bb7b69}
+.work-row .meter{height:3px}
+.game[data-graphics=ink]{--gold:#edbc81;--cream:#f2dfc4}
+.game[data-graphics=ink] .glass{background-color:#251d1bed;border-color:#695041}
+.portrait.ink{image-rendering:auto}
 .person-heading{display:flex;align-items:center;gap:9px}
 .person-heading .portrait{width:40px;height:43px}
 .relations{display:grid;gap:5px}

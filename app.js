@@ -9,7 +9,12 @@
   try { browserSave = localStorage.getItem(key); } catch (_) { /* Storage can be unavailable in file previews. */ }
   try { stored = JSON.parse(window.colonyNativeSave || browserSave); } catch (_) { stored = null; }
   const meta = stored?.meta ?? C.emptyMeta();
-  const settings = { sound: !!stored?.settings?.sound };
+  const graphicsModes = {
+    pixel: { name: 'Пиксели', detail: 'Чёткая сетка, светлая долина и пиксельные силуэты' },
+    ink: { name: 'Тушь', detail: 'Штриховка, кривые деревья и рисованные поселенцы' }
+  };
+  const settings = { sound: !!stored?.settings?.sound, graphics: stored?.settings?.graphics === 'ink' ? 'ink' : 'pixel' };
+  const portraitFor = c => A.portrait(c, settings.graphics);
   const audio = window.ColonySound?.create(settings.sound);
   let state = stored?.state?.version === 1 ? stored.state : C.create(711, meta, { scenario: 'pioneers' });
   C.expandSave(state);
@@ -19,6 +24,7 @@
   const sheet = $('sheet'), body = $('sheet-body'), tip = $('map-tip');
   const palette = $('build-palette'), draftTotal = $('draft-total');
   const game = document.querySelector('.game');
+  game.dataset.graphics = settings.graphics;
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const view = { x: 0, y: 0, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
@@ -28,6 +34,7 @@
   let lastLog = state.log[0], unread = 0, noticeTimer;
   let routeId = null, routeGuide = null;
   let journalFilter = 'all';
+  let workPerson = null;
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
   const taskLabels = { build: 'Строит', wood: 'Рубит дерево', farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
@@ -35,7 +42,9 @@
     mine: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
     haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Отступает',
-    fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку' };
+    fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
+    springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
+  const taskLabel = task => task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
   const eventInfo = {
     traveler: ['Путник на переправе', 'Савва держит сумку с травами над водой. Ему нужна крыша, а в лагере пригодится лекарь.', 'Принять Савву', 'Принять 2 лекарства'],
     cache: ['Тропа за перевалом', 'На старой тропе нашли следы стоянки. Поиски припасов займут силы, а у огня можно передохнуть.', 'Искать припасы', 'Остаться у костра'],
@@ -193,13 +202,14 @@
     $('speed').setAttribute('aria-label', 'Скорость ' + state.speed + '×');
     $('trail-badge').hidden = !state.trails.active;
     updateJournal();
-    const signature = JSON.stringify(state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), c.id === selected]));
+    const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), c.id === selected])]);
     if (peopleKey === signature) return;
-    if ($('people').childElementCount !== state.colonists.length ||
+    if ($('people').dataset.graphics !== settings.graphics || $('people').childElementCount !== state.colonists.length ||
         state.colonists.some((c, i) => $('people').children[i].dataset.person !== String(c.id))) {
+      $('people').dataset.graphics = settings.graphics;
       $('people').replaceChildren(...state.colonists.map(c => {
         const button = el('button', undefined, 'person');
-        button.append(A.portrait(c), meter(c.hp, c.hp < 55 || c.sick));
+        button.append(portraitFor(c), meter(c.hp, c.hp < 55 || c.sick));
         button.dataset.person = c.id;
         button.addEventListener('click', () => focusPerson(c.id, true));
         return button;
@@ -573,6 +583,67 @@
   function description(text) { body.append(el('p', text)); }
   function section(name) { body.append(el('h3', name)); }
   function put(...buttons) { body.append(...buttons); }
+  function openWork(id, branch) {
+    if (id !== undefined) workPerson = id;
+    open('work');
+    if (branch) body.querySelector(`[data-work-type="${branch}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+  function missingWorker(branch) {
+    if (!branch || state.result || C.campCrew(state).some(c => C.workPriority(c, branch))) return;
+    put(action('Назначить исполнителя', 'В лагере сейчас ни у кого не включена эта работа.', () => {
+      openWork(C.campCrew(state)[0]?.id, branch);
+    }));
+  }
+  function paintWork() {
+    title('Назначение работ');
+    const crew = C.living(state);
+    const person = crew.find(c => c.id === workPerson) ?? crew[0];
+    if (!person) { description('В лагере больше некому работать.'); return; }
+    workPerson = person.id;
+    const people = el('div', undefined, 'work-people');
+    people.setAttribute('role', 'group');
+    people.setAttribute('aria-label', 'Кому назначить работу');
+    for (const c of crew) {
+      const button = el('button', undefined, 'work-person');
+      button.setAttribute('aria-pressed', String(c === person));
+      button.append(portraitFor(c), el('span', c.name));
+      button.onclick = () => openWork(c.id);
+      people.append(button);
+    }
+    put(people);
+    description(C.away(state, person) ? 'В походе. Назначения начнут действовать по возвращении.' :
+      taskLabel(person.task) + ' · ' + C.jobs[person.job]);
+    description('1 — высокий, 2 — обычный, 3 — низкий, × — выключен. Поселенец сам берёт доступную работу и получает опыт в её ветке.');
+    const rows = el('div', undefined, 'work-list');
+    for (const [job, info] of Object.entries(C.workTypes)) {
+      const skill = person.skills[job];
+      const row = el('div', undefined, 'work-row');
+      row.dataset.workType = job;
+      const heading = el('div', undefined, 'work-title');
+      heading.append(trailIcon(info.icon), el('strong', info.name), el('span', 'Ур. ' + skill.level, 'work-level'));
+      const options = el('div', undefined, 'work-options');
+      options.setAttribute('role', 'group');
+      options.setAttribute('aria-label', info.name);
+      for (const value of [1, 2, 3, 0]) {
+        const button = el('button', value || '×');
+        button.dataset.priority = value;
+        button.setAttribute('aria-label', info.name + ' · ' + C.workPriorities[value]);
+        button.setAttribute('aria-pressed', String(C.workPriority(person, job) === value));
+        button.disabled = !!state.result;
+        button.onclick = () => {
+          if (!C.setWorkPriority(state, person.id, job, value)) return;
+          for (const option of options.children) option.setAttribute('aria-pressed', String(option === button));
+          save(); hud();
+        };
+        options.append(button);
+      }
+      row.append(heading, el('p', info.detail, 'work-detail'), options,
+        el('small', skill.xp + '/' + C.xpTarget(skill.level) + ' опыта', 'work-xp'),
+        meter(100 * skill.xp / C.xpTarget(skill.level), false));
+      rows.append(row);
+    }
+    put(rows);
+  }
   const tripHours = ticks => plural(Math.ceil(ticks / 2), ['час', 'часа', 'часов']);
   function inspectRoute(id) {
     routeId = id;
@@ -957,16 +1028,29 @@
         if (state.tick === 0 && !state.trails.active && !state.tiles.some(tile => tile.order) && state.log.length === 1) {
           put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => open('new')));
         }
-        put(action('Приоритет работ', C.focusLabels[state.focus], () => open('crew')));
+        put(action('Назначить работы', 'Приоритеты поселенцев и уровень навыков', () => openWork()));
         put(action('Завершить экспедицию', 'Текущий забег закончится. Угли за пройденные дни сохранятся.', () => open('abandon')));
       } else put(action('Подготовить экспедицию', '', () => open('new')));
       put(action('Архив экспедиций', '', () => open('archive')));
+      put(action('Графика', graphicsModes[settings.graphics].name, () => open('graphics')));
       if (audio?.supported) put(action(settings.sound ? 'Звук включён' : 'Звук выключен', 'Ветер, осадки и звуки событий', () => {
         settings.sound = !settings.sound;
         audio.setEnabled(settings.sound);
         save(); paintSheet();
       }, settings.sound ? 'chosen' : ''));
       put(action('Управление', 'Жесты и распорядок лагеря', () => open('help')));
+    } else if (panel === 'graphics') {
+      title('Стиль графики');
+      for (const [id, mode] of Object.entries(graphicsModes)) {
+        const button = action(mode.name, mode.detail, () => {
+          settings.graphics = id;
+          game.dataset.graphics = id;
+          hud();
+          save(); close();
+        }, id === settings.graphics ? 'chosen' : '');
+        button.setAttribute('aria-pressed', String(id === settings.graphics));
+        put(button);
+      }
     } else if (panel === 'arrival') {
       paintArrival();
     } else if (panel === 'mission') {
@@ -995,13 +1079,14 @@
       description(C.living(state).length + ' живых · ' + plural(C.shelters(state), ['место для сна', 'места для сна', 'мест для сна']));
       const roomBeds = C.indoorBeds(state).length;
       if (roomBeds) description('Кровати в закрытых комнатах · ' + roomBeds);
+      if (!state.result) put(action('Назначить работы', 'Кто строит, рубит, добывает и переносит', () => openWork(), 'primary'));
       const list = el('div', undefined, 'crew-list');
       for (const c of state.colonists) {
         const button = action(c.name, role(c) + ' · ' + (c.dead ? '—' : Math.round(c.hp) + '% здоровья'),
           () => focusPerson(c.id, true));
         const labels = el('span');
         labels.append(...button.childNodes);
-        button.append(A.portrait(c), labels);
+        button.append(portraitFor(c), labels);
         list.append(button);
       }
       put(list);
@@ -1016,9 +1101,11 @@
         }
         put(rations);
       }
+    } else if (panel === 'work') {
+      paintWork();
     } else if (panel === 'help') {
       title('Как выжить');
-      description('Кнопка ▶ запускает время. Поселенцы сами едят, отдыхают, собирают пищу, рубят деревья и лечат больных. В меню лагеря можно сменить приоритет всей группы.');
+      description('Кнопка ▶ запускает время. Поселенцы сами едят, отдыхают и берут работу. В лагере можно назначить приоритеты каждому человеку. Выключенная работа остаётся в очереди для остальных.');
       description('Перетаскивайте карту одним пальцем. Разводите два пальца для увеличения. Касание клетки показывает её содержимое, касание портрета открывает историю поселенца.');
       description('Кнопка с четырьмя углами скрывает или возвращает панели. Кнопка с прицелом возвращает камеру к костру.');
       description('В разделе «Стройка» выберите постройку и коснитесь свободной клетки. Сделайте хижину, чтобы у всех было укрытие, и посадите грядки на случай нехватки еды.');
@@ -1095,6 +1182,7 @@
           if (C.prioritizePile(state, target)) save();
           paintSheet();
         }, '', !!state.result));
+        missingWorker('haul');
       }
       if (tile.stockpile) {
         description('Сюда носят древесину, камень, руду и добычу. Ресурсы поступают в общий запас после доставки.');
@@ -1105,11 +1193,12 @@
       }
       if (tile.order) {
         const plan = C.blueprint(tile);
+        const job = C.project(tile.order) ? 'build' : tile.order;
         description('В очереди · ' + (C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? 'Рубка'));
         if (tile.afterCut) description('Сначала поселенец срубит дерево.');
-        const worker = C.living(state).find(c => c.task?.pos === target &&
-          c.task.job === (C.project(tile.order) ? 'build' : tile.order));
+        const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
         if (worker) description(worker.name + (worker.task.path.length ? ' идёт к клетке.' : ' уже работает.'));
+        else missingWorker(C.workType(job, tile.order));
         if (plan) {
           const spec = C.project(plan);
           if (tile.buildWork) description('Готовность ' + Math.floor(tile.buildWork / spec.time * 100) + '%');
@@ -1233,13 +1322,14 @@
       const c = state.colonists.find(p => p.id === selected);
       title(c.name + ' · ' + C.jobs[c.job]);
       const portrait = el('div', undefined, 'person-heading');
-      portrait.append(A.portrait(c), el('p', c.bio));
+      portrait.append(portraitFor(c), el('p', c.bio));
       put(portrait);
       description(C.traits[c.trait].join(' · '));
       const trip = C.journeyOf(state, c);
       description(c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
-        (c.sick ? condition(c) + ' · ' : '') + (taskLabels[c.task?.job] || 'Свободен'));
+        (c.sick ? condition(c) + ' · ' : '') + taskLabel(c.task));
       if (c.carry) description('Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.');
+      if (!c.dead && !state.result) put(action('Назначить работы', '', () => openWork(c.id)));
       if (!c.dead && !C.away(state, c)) put(action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
         recenter(c.pos);
@@ -1267,8 +1357,11 @@
         put(list);
       }
       section('Навыки');
-      for (const [job, skill] of Object.entries(c.skills)) {
-        description(C.jobs[job] + ' · ур. ' + skill.level + ' · ' + skill.xp + '/' + C.xpTarget(skill.level) + ' опыта');
+      for (const [job, info] of Object.entries(C.workTypes)) {
+        const skill = c.skills[job];
+        if (skill.level > 1 || skill.xp) {
+          description(info.name + ' · ур. ' + skill.level + ' · ' + skill.xp + '/' + C.xpTarget(skill.level) + ' опыта');
+        }
       }
       if (c.perks.length) {
         section('Способности');
@@ -1290,8 +1383,8 @@
       title('Новый уровень');
       const header = el('div', undefined, 'perk-hero');
       const character = el('div', undefined, 'perk-character');
-      character.append(el('strong', c.name), el('span', C.jobs[offer.job] + ' · уровень ' + offer.level));
-      header.append(A.portrait(c), character);
+      character.append(el('strong', c.name), el('span', C.workTypes[offer.job].name + ' · уровень ' + offer.level));
+      header.append(portraitFor(c), character);
       const options = el('div', undefined, 'perk-options');
       for (const id of offer.cards) {
         const perk = C.perks.find(p => p.id === id);
@@ -1310,7 +1403,7 @@
         const { info, guide, returnTicks, choices } = C.describeJourney(state);
         title(info.name);
         const guideChip = el('div', undefined, 'participant');
-        guideChip.append(A.portrait(guide), el('b', guide.name));
+        guideChip.append(portraitFor(guide), el('b', guide.name));
         const row = el('div', undefined, 'route-summary');
         row.append(guideChip, el('span', 'Возвращение через ' + tripHours(returnTicks)));
         put(row);
@@ -1325,7 +1418,7 @@
         const participants = el('div', undefined, 'participants');
         for (const person of [story.first, story.second]) {
           const chip = el('div', undefined, 'participant');
-          chip.append(A.portrait(person), el('b', person.name));
+          chip.append(portraitFor(person), el('b', person.name));
           participants.append(chip);
         }
         put(participants);
@@ -1454,7 +1547,8 @@
       const blend = state.pause || sheet.open ? 1 : Math.min(1, elapsed / tickMs);
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
-      A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches, roomDraft);
+      A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches, roomDraft,
+        settings.graphics);
       drawnAt = now;
     }
     requestAnimationFrame(frame);
