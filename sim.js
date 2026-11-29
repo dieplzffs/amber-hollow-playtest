@@ -225,7 +225,7 @@
   };
   const endings = { thaw: 'Дождались оттепели', rescue: 'Дождались помощи', lost: 'Погибли в долине', retreat: 'Свернули лагерь' };
   const modeOf = s => Object.hasOwn(modes, s.mode) ? modes[s.mode] : modes.valley;
-  const codeFor = seed => (seed >>> 0).toString(36).toUpperCase();
+  const codeFor = (seed, mapVersion) => (mapVersion === 2 ? '2-' : '') + (seed >>> 0).toString(36).toUpperCase();
   function seedFromCode(code) {
     if (typeof code !== 'string') return null;
     const sanitized = code.trim().toUpperCase();
@@ -233,6 +233,14 @@
     const seed = Number.parseInt(sanitized, 36);
     return seed <= 0xffffffff ? seed : null;
   }
+  function mapFromCode(code) {
+    if (typeof code !== 'string') return null;
+    const cleaned = code.trim();
+    const mapVersion = cleaned.startsWith('2-') ? 2 : 1;
+    const seed = seedFromCode(mapVersion === 2 ? cleaned.slice(2) : cleaned);
+    return seed === null ? null : { seed, mapVersion };
+  }
+  const tickDuration = s => s.mapVersion === 2 ? 1250 : 455;
   const weather = { clear: 'Ясно', rain: 'Дождь', cold: 'Похолодание', fog: 'Туман' };
   const ailments = { fever: 'Лихорадка', frost: 'Обморожение', bruise: 'Ушиб' };
   const focusLabels = { balanced: 'Баланс', wood: 'Древесина', farm: 'Пища', build: 'Стройка' };
@@ -254,6 +262,7 @@
   const original = (x, y) => at(x + west, y + north);
   const distance = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
   const home = original(8, 7);
+  const campPosition = s => s.camp ?? home;
   const starterPlot = original(10, 8);
   const layouts = {
     standard: { river: [2, 2, 3, 3, 3, 4, 4, 4, 3, 3, 2, 2, 3, 3, 2], crossing: 7 },
@@ -407,7 +416,7 @@
   function connectFrontier(s) {
     if (s.frontierSites) return;
     s.frontierSites = {};
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     const gate = at(coreW - 1, 12);
     const edge = Array.from({ length: coreH }, (_, y) => at(coreW - 1, y))
       .sort((a, b) => distance(a, gate) - distance(b, gate));
@@ -469,7 +478,7 @@
         if (['tree', 'rock', 'boulder', 'copperVein', 'ironVein'].includes(tile.type)) brush.add(pos);
       }
     }
-    const reachable = paths(s, home, outside);
+    const reachable = paths(s, campPosition(s), outside);
     const east = Array.from({ length: valleyH }, (_, y) => at(valleyW - 1, y))
       .sort((a, b) => distance(a, at(valleyW - 1, 28)) - distance(b, at(valleyW - 1, 28)));
     const south = Array.from({ length: 40 }, (_, i) => at(valleyW - 1 - i, valleyH - 1));
@@ -496,7 +505,10 @@
     }
   }
   const landmarkPosition = site => site.pos ?? at(site.x, site.y);
-  const mapSites = s => [...landmarks, ...valleyAreas.flatMap(area => {
+  const mapSites = s => [...(s?.landmarkSites ? landmarks.flatMap(area => {
+    const pos = s.landmarkSites[area.id];
+    return pos === undefined ? [] : [{ ...area, pos }];
+  }) : landmarks), ...valleyAreas.flatMap(area => {
     const pos = s?.valleyAreas?.[area.id];
     return pos === undefined ? [] : [{ ...area, pos }];
   }), ...frontierAreas.flatMap(area => {
@@ -575,10 +587,10 @@
     if (!s.animals.some(animal => animal.kind === 'boar')) {
       const occupied = new Set([...s.animals.map(animal => animal.pos), ...s.colonists.map(c => c.pos),
         ...(s.trails?.locations ?? []).map(site => site.pos)]);
-      const reachable = paths(s, home);
+      const reachable = paths(s, campPosition(s));
       const start = at(20, 15);
       const spots = s.tiles.flatMap((tile, pos) => reachable[pos] >= 0 && bareGround(tile) && !tile.floor &&
-        !tile.order && !tile.stockpile && !occupied.has(pos) && distance(pos, home) >= 5 ? [pos] : []);
+        !tile.order && !tile.stockpile && !occupied.has(pos) && distance(pos, campPosition(s)) >= 5 ? [pos] : []);
       const pos = spots.sort((a, b) => distance(a, start) - distance(b, start))[0];
       if (pos !== undefined) s.animals.push({ id: Math.max(-1, ...s.animals.map(animal => animal.id)) + 1,
         kind: 'boar', pos, from: pos, origin: pos });
@@ -587,6 +599,147 @@
     if (!s.frontierWildlife) addFrontierWildlife(s);
     connectOutlands(s);
     if (!s.outlandWildlife) addOutlandWildlife(s);
+  }
+  function generateWorld(s) {
+    const seed = s.seed;
+    const sample = key => valleySample(seed ^ 0x6e83d12a, key, 37);
+    const phase = sample(1) * Math.PI * 2;
+    const bank = sample(2) < .5 ? -1 : 1;
+    const river = Array.from({ length: H }, (_, y) => {
+      const x = Math.round(W * (.34 + sample(3) * .3) + 10 * Math.sin(y / 15 + phase) + 3 * Math.sin(y / 7 - phase));
+      const width = 2 + Math.floor(valleyNoise(seed ^ 0xa72811, 1, y / 11) * 3);
+      return { x, width };
+    });
+    const campY = s.scenario === 'wagon' ? 15 + Math.floor(sample(4) * 16) :
+      s.scenario === 'orchard' ? 41 + Math.floor(sample(4) * 15) : 17 + Math.floor(sample(4) * 35);
+    const crossing = campY;
+    const riverX = river[crossing].x;
+    const campX = clamp(riverX + bank * (10 + Math.floor(sample(5) * 8)), 12, W - 13);
+    const camp = s.camp = at(campX, campY);
+    const styles = ['meadow', 'pinewood', 'upland', 'willow'];
+    const habitat = styles[Math.floor(sample(6) * styles.length)];
+    const lakes = Array.from({ length: 3 }, (_, index) => ({
+      x: 12 + sample(10 + index * 4) * (W - 24), y: 10 + sample(11 + index * 4) * (H - 20),
+      radius: 4 + sample(12 + index * 4) * 5, skew: .62 + sample(13 + index * 4) * .48
+    }));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const { x: center, width } = river[y];
+      const ridge = valleyNoise(seed ^ 0x782fa163, x / 19, y / 15) * .76 + valleyNoise(seed, x / 6, y / 6) * .24;
+      const moisture = valleyNoise(seed ^ 0xa2f6e815, x / 14, y / 17);
+      const patch = valleyNoise(seed ^ 0x8fa77e91, x / 5, y / 5);
+      const fine = valleySample(seed ^ 0x3d246b9e, x, y);
+      const distanceToCamp = Math.hypot(x - campX, y - campY);
+      const basin = lakes.some(lake => Math.hypot((x - lake.x) * lake.skew, y - lake.y) < lake.radius + (patch - .5) * 5);
+      let biome = ridge > .65 ? 'slate' : moisture > .65 ? 'willow' :
+        moisture < .32 ? 'upland' : patch > .44 ? 'pinewood' : 'meadow';
+      if (distanceToCamp < 10 + patch * 7) biome = habitat;
+      let type = 'grass';
+      if (x >= center && x < center + width) { type = y === crossing ? 'bridge' : 'water'; biome = 'willow'; }
+      else if (basin && distanceToCamp > 8) {
+        type = patch > .29 || fine > .45 ? 'pond' : 'reeds'; biome = 'willow';
+      } else if (biome === 'slate' && fine < .42) {
+        type = fine < .05 ? (moisture > .52 ? 'copperVein' : 'ironVein') : fine < .14 ? 'boulder' : 'rock';
+      } else if (patch * .47 + fine * .53 > ({ pinewood: .43, meadow: .67, upland: .72, willow: .54 })[biome]) type = 'tree';
+      else if (fine < (biome === 'willow' ? .085 : .025)) type = 'wildHerbs';
+      if (distanceToCamp <= 4.6 + patch * .6 && type !== 'water' && type !== 'bridge') type = 'grass';
+      s.tiles.push({ type, biome, variant: Math.floor(fine * 6) });
+    }
+    // Keep the far approach connected even when the river opens directly into a lake.
+    let farEnd = bank < 0 ? riverX + river[crossing].width : riverX - 1;
+    let dry = 0;
+    for (; farEnd > 1 && farEnd < W - 2; farEnd -= bank) {
+      const type = s.tiles[at(farEnd, crossing)].type;
+      dry = type === 'pond' || type === 'reeds' ? 0 : dry + 1;
+      if (dry === 6) break;
+    }
+    for (let x = Math.min(campX, farEnd); x <= Math.max(campX, farEnd); x++) {
+      const tile = s.tiles[at(x, crossing)];
+      if (tile.type !== 'bridge' && Math.abs(x - campX) > 4) tile.type = 'path';
+    }
+    s.tiles[camp].type = 'fire';
+
+    const protectedCells = new Set();
+    const brush = new Set(s.tiles.flatMap((tile, pos) =>
+      ['tree', 'rock', 'boulder', 'copperVein', 'ironVein'].includes(tile.type) ? [pos] : []));
+    function place(anchor, type, biome, { oppositeBank = false, clearance = 8 } = {}) {
+      const previous = paths(s, camp, protectedCells, brush);
+      let chosen, entrance, best = Infinity;
+      for (let pos = 0; pos < s.tiles.length; pos++) {
+        const tile = s.tiles[pos];
+        if (tile.site || protectedCells.has(pos) || distance(pos, camp) < clearance || ['water', 'bridge', 'path'].includes(tile.type)) continue;
+        if (oppositeBank && (pos % W < river[Math.floor(pos / W)].x) === (bank < 0)) continue;
+        const approach = previous[pos] >= 0 ? previous[pos] : neighbors(pos).find(next => previous[next] >= 0);
+        if (approach === undefined || approach === pos || tile.type === 'pond' && type !== 'fishing') continue;
+        const cost = distance(pos, anchor) + (type === 'fishing' && tile.type !== 'pond' ? 30 : 0) + (tile.biome === biome ? 0 : 4);
+        if (cost < best) { best = cost; chosen = pos; entrance = approach; }
+      }
+      if (chosen === undefined) return undefined;
+      for (const step of route(previous, camp, entrance, false)) {
+        const tile = s.tiles[step];
+        if (distance(step, camp) > 4 && tile.type !== 'bridge' && !tile.site) tile.type = 'path';
+      }
+      Object.assign(s.tiles[chosen], { type, biome });
+      brush.delete(chosen);
+      if (!passable(s.tiles[chosen])) protectedCells.add(chosen);
+      // Passable sites may be crossed, but must keep their tile and be used only once.
+      s.tiles[chosen].site = true;
+      return chosen;
+    }
+    const side = (y, offset) => at(clamp(river[y].x + bank * offset, 5, W - 6), y);
+    const spread = (key, min, length) => min + Math.floor(sample(key) * length);
+    s.landmarkSites = {
+      meadow: place(side(spread(24, 8, 55), 14), 'wildHerbs', 'meadow'),
+      rocks: place(side(spread(25, 7, 56), 24), 'boulder', 'slate'),
+      ruin: place(side(clamp(campY + spread(26, -12, 25), 5, H - 6), -13), 'ruins', 'heath'),
+      pond: place(side(spread(27, 8, 54), 17), 'fishing', 'marsh')
+    };
+    s.valleyAreas = {
+      grove: place(side(spread(28, 9, 52), 21), 'tree', 'birch'),
+      mill: place(side(spread(29, 10, 50), -23), 'oldMill', 'amber'),
+      spring: place(side(spread(30, 6, 58), 18), 'spring', 'springbank')
+    };
+    s.frontierSites = {
+      highpass: place(side(spread(31, 5, 22), -27), 'ironVein', 'slate'),
+      willow: place(side(spread(32, 41, 25), -20), 'fishing', 'willow'),
+      pinefen: place(side(spread(33, 37, 26), 26), 'copperVein', 'pinewood')
+    };
+    s.outposts = {};
+    for (const [id, y, offset, type] of [['wolfRun', spread(34, 5, 23), -31, 'grass'],
+      ['watchDen', spread(35, 43, 23), 31, 'grass'], ['outlandRuins', spread(36, 28, 25), -33, 'ruins']]) {
+      const pos = place(side(y, offset), type, 'upland', { clearance: 23 });
+      if (pos !== undefined) s.outposts[id] = { pos };
+    }
+    const destinations = [['landing', side(crossing, -6), 'willow'],
+      ['grove', side(clamp(campY + spread(37, 12, 8) * (campY > H / 2 ? -1 : 1), 6, H - 7), 20), 'pinewood'],
+      ['ridge', side(spread(38, 12, 48), 25), 'slate']];
+    s.trails = { locations: destinations.flatMap(([id, anchor, biome]) => {
+      const pos = place(anchor, 'grass', biome, { oppositeBank: id === 'landing' });
+      return pos === undefined ? [] : [{ id, pos }];
+    }), active: null, completed: [] };
+    if (s.scenario !== 'pioneers') Object.assign(s.tiles[camp + W + 2], { type: 'plot', ready: 16 });
+    if (s.scenario === 'orchard') Object.assign(s.tiles[camp + 2 * W + 2], { type: 'plot', ready: 24 });
+    const forage = [camp - W - 2, camp + 2 * W - 2, camp + W + 3];
+    for (const pos of forage) s.tiles[pos].variant = 5;
+    const woodSide = campX > riverX ? 1 : -1;
+    for (let y = -4; y <= 4; y += 2) {
+      const pos = camp + y * W + woodSide * 6;
+      if (!s.tiles[pos].site && ['grass', 'wildHerbs'].includes(s.tiles[pos].type)) s.tiles[pos].type = 'tree';
+    }
+    const reachable = paths(s, camp);
+    const used = new Set();
+    s.animals = [['rabbit', 6], ['rabbit', -7], ['deer', 12], ['deer', -15], ['goat', 16], ['boar', -12]].flatMap(([kind, dy]) => {
+      const anchor = camp + dy * W + woodSide * 7;
+      let best, distanceToAnchor = Infinity;
+      for (let pos = 0; pos < s.tiles.length; pos++) {
+        if (reachable[pos] < 0 || distance(pos, camp) < 6 || !bareGround(s.tiles[pos]) || s.tiles[pos].site || used.has(pos)) continue;
+        const score = distance(pos, anchor);
+        if (score < distanceToAnchor) { best = pos; distanceToAnchor = score; }
+      }
+      if (best === undefined) return [];
+      used.add(best);
+      return [{ id: used.size - 1, kind, pos: best, from: best, origin: best }];
+    });
+    for (const tile of s.tiles) delete tile.site;
   }
   function create(seed, meta = emptyMeta(), options = {}) {
     const wantedMode = Object.hasOwn(modes, options.mode) ? options.mode : 'valley';
@@ -597,6 +750,38 @@
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', fuel: true, signal: null,
       pause: true, speed: 1, unlocked: [...meta.unlocked] };
+    if (options.mapVersion !== 1) {
+      s.mapVersion = 2;
+      generateWorld(s);
+    } else {
+      generateLegacyWorld(s);
+    }
+    if (scenario === 'pioneers') {
+      s.kit = Object.hasOwn(pioneerKits, options.kit) ? options.kit : 'balanced';
+      s.stock = { ...pioneerKits[s.kit].stock };
+    } else if (scenario === 'wagon') s.stock = { wood: 28, food: 10, meds: 4 };
+    else if (scenario === 'orchard') s.stock = { wood: 11, food: 24, meds: 2 };
+    s.stock.food += modes[mode].food;
+    const professions = { medic: 3, scout: 4 };
+    const third = Object.hasOwn(professions, options.profession) && meta.unlocked.includes(options.profession) ? professions[options.profession] : null;
+    if (third !== null) s.profession = options.profession;
+    const camp = campPosition(s);
+    [0, 1, third ?? 2].forEach((index, i) => {
+      s.colonists.push(colonist(s.seed, index, i === 0 ? camp - 1 : camp + i * W));
+    });
+    prepareTrails(s);
+    expandSave(s);
+    const arrivals = {
+      standard: 'Трое путников разожгли огонь в долине.',
+      pioneers: 'Трое путников разбили лагерь на пустой поляне. До ночи нужно решить, где строить жильё и сеять.',
+      wagon: 'Следы колёс привели путников к брошенному обозу у северной переправы.',
+      orchard: 'У южной переправы путники нашли оставленные грядки и запас семян.'
+    };
+    note(s, arrivals[scenario], 'story');
+    return s;
+  }
+  function generateLegacyWorld(s) {
+    const { scenario } = s;
     const { river, crossing } = layouts[scenario === 'pioneers' ? 'standard' : scenario];
     for (let y = 0; y < oldH; y++) {
       for (let x = 0; x < oldW; x++) {
@@ -622,37 +807,8 @@
       const tile = s.tiles[home + y * W + x];
       if (['tree', 'rock'].includes(tile.type)) tile.type = 'grass';
     }
-    if (scenario === 'pioneers') {
-      s.kit = Object.hasOwn(pioneerKits, options.kit) ? options.kit : 'balanced';
-      s.stock = { ...pioneerKits[s.kit].stock };
-    }
-    else {
-      Object.assign(s.tiles[starterPlot], { type: 'plot', ready: 16 });
-    }
-    if (scenario === 'wagon') {
-      s.stock = { wood: 28, food: 10, meds: 4 };
-    }
-    if (scenario === 'orchard') {
-      s.stock = { wood: 11, food: 24, meds: 2 };
-      Object.assign(s.tiles[original(11, 8)], { type: 'plot', ready: 24 });
-    }
-    s.stock.food += modes[mode].food;
-    const professions = { medic: 3, scout: 4 };
-    const third = Object.hasOwn(professions, options.profession) && meta.unlocked.includes(options.profession) ? professions[options.profession] : null;
-    if (third !== null) s.profession = options.profession;
-    [0, 1, third ?? 2].forEach((index, i) => {
-      s.colonists.push(colonist(s.seed, index, i === 0 ? home - 1 : home + i * W));
-    });
-    prepareTrails(s);
-    expandSave(s);
-    const arrivals = {
-      standard: 'Трое путников разожгли огонь в долине.',
-      pioneers: 'Трое путников разбили лагерь на пустой поляне. До ночи нужно решить, где строить жильё и сеять.',
-      wagon: 'Следы колёс привели путников к брошенному обозу у северной переправы.',
-      orchard: 'У южной переправы путники нашли оставленные грядки и запас семян.'
-    };
-    note(s, arrivals[scenario], 'story');
-    return s;
+    if (scenario !== 'pioneers') Object.assign(s.tiles[starterPlot], { type: 'plot', ready: 16 });
+    if (scenario === 'orchard') Object.assign(s.tiles[original(11, 8)], { type: 'plot', ready: 24 });
   }
   function colonist(seed, id, pos) {
     const [name, job, trait, color, bio] = people[id];
@@ -684,28 +840,176 @@
   const walkable = new Set([...furniture, 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump', 'fire',
     'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
   const passable = tile => walkable.has(tile.type);
-  function paths(s, start, blocked = -1, clearing) {
+  const runtime = new WeakMap();
+  function paths(s, start, blocked = -1, clearing, nav = runtime.get(s)?.nav) {
+    const cache = blocked === -1 && !clearing ? nav?.fields : null;
+    if (cache?.has(start)) {
+      const field = cache.get(start);
+      cache.delete(start);
+      cache.set(start, field);
+      return field;
+    }
     const previous = new Int32Array(W * H).fill(-1);
+    const steps = previous.steps = new Uint16Array(W * H);
     const blockedCells = blocked instanceof Set ? blocked : null;
+    const open = nav?.open;
     previous[start] = start;
-    const queue = [start];
-    for (let i = 0; i < queue.length; i++) {
-      for (const n of neighbors(queue[i])) {
+    const queue = new Uint16Array(W * H);
+    queue[0] = start;
+    let length = 1;
+    for (let i = 0; i < length; i++) {
+      const cell = queue[i];
+      for (const n of neighbors(cell)) {
         if ((blockedCells ? blockedCells.has(n) : n === blocked) ||
-            previous[n] >= 0 || (!passable(s.tiles[n]) && !clearing?.has(n))) continue;
-        previous[n] = queue[i];
-        queue.push(n);
+            previous[n] >= 0 || (!(open ? open[n] : passable(s.tiles[n])) && !clearing?.has(n))) continue;
+        previous[n] = cell;
+        steps[n] = steps[cell] + 1;
+        queue[length++] = n;
       }
+    }
+    if (cache) {
+      if (cache.size >= 12) cache.delete(cache.keys().next().value);
+      cache.set(start, previous);
     }
     return previous;
   }
+  const clusterSize = 12, clusterColumns = Math.ceil(W / clusterSize);
+  const clustersByCell = Int16Array.from({ length: W * H }, (_, pos) =>
+    Math.floor(Math.floor(pos / W) / clusterSize) * clusterColumns + Math.floor((pos % W) / clusterSize));
+  const navigation = new WeakMap();
+  function invalidateCluster(nav, pos) {
+    nav.clusters.delete(clustersByCell[pos]);
+    for (const near of neighbors(pos)) nav.clusters.delete(clustersByCell[near]);
+  }
+  function navigationGrid(s, refresh = false) {
+    let nav = navigation.get(s);
+    if (!nav) {
+      nav = { open: Uint8Array.from(s.tiles, tile => Number(passable(tile))), clusters: new Map(), fields: new Map() };
+      navigation.set(s, nav);
+    } else if (refresh) {
+      for (let pos = 0; pos < s.tiles.length; pos++) {
+        const open = Number(passable(s.tiles[pos]));
+        if (nav.open[pos] !== open) { nav.open[pos] = open; nav.fields.clear(); invalidateCluster(nav, pos); }
+      }
+    }
+    return nav;
+  }
+  function changeTile(s, pos, type) {
+    const tile = s.tiles[pos], before = tile.type;
+    if (before === type) return;
+    tile.type = type;
+    const live = runtime.get(s);
+    live?.furniture.clear();
+    if (live) live.sites = null;
+    if (live && (walls.includes(before) || before === 'door' || sealsRoom(tile))) live.indoors = null;
+    if (walkable.has(before) === passable(tile)) return;
+    if (live) live.indoors = null;
+    const nav = navigation.get(s);
+    if (nav) { nav.open[pos] = Number(passable(tile)); nav.fields.clear(); invalidateCluster(nav, pos); }
+  }
+  function clusterFor(nav, index) {
+    if (nav.clusters.has(index)) return nav.clusters.get(index);
+    const gates = new Map();
+    const x = index % clusterColumns * clusterSize, y = Math.floor(index / clusterColumns) * clusterSize;
+    const right = Math.min(W, x + clusterSize) - 1, bottom = Math.min(H, y + clusterSize) - 1;
+    function border(start, length, step, across) {
+      let run = [];
+      function finish() {
+        for (const pos of run.length >= 6 ? [run[1], run[run.length - 2]] : run.slice(run.length >> 1, (run.length >> 1) + 1)) {
+          if (!gates.has(pos)) gates.set(pos, []);
+          gates.get(pos).push(pos + across);
+        }
+        run = [];
+      }
+      for (let i = 0; i < length; i++) {
+        const pos = start + i * step;
+        if (nav.open[pos] && nav.open[pos + across]) run.push(pos);
+        else finish();
+      }
+      finish();
+    }
+    if (x > 0) border(at(x, y), bottom - y + 1, W, -1);
+    if (right < W - 1) border(at(right, y), bottom - y + 1, W, 1);
+    if (y > 0) border(at(x, y), right - x + 1, 1, -W);
+    if (bottom < H - 1) border(at(x, bottom), right - x + 1, 1, W);
+    const cluster = { gates, routes: new Map() };
+    nav.clusters.set(index, cluster);
+    return cluster;
+  }
+  function clusterPaths(nav, start, shared) {
+    const index = clustersByCell[start], cluster = clusterFor(nav, index);
+    if (cluster.routes.has(start)) return cluster.routes.get(start);
+    const queue = [start], parents = new Map([[start, start]]), steps = new Map([[start, 0]]);
+    for (let i = 0; i < queue.length; i++) {
+      const cell = queue[i];
+      for (const pos of neighbors(cell)) {
+        if (clustersByCell[pos] !== index || !nav.open[pos] || parents.has(pos)) continue;
+        parents.set(pos, cell);
+        steps.set(pos, steps.get(cell) + 1);
+        queue.push(pos);
+      }
+    }
+    const result = { parents, steps };
+    if (shared) cluster.routes.set(start, result);
+    return result;
+  }
+  function hierarchicalPath(nav, start, goal) {
+    if (!nav.open[start] || !nav.open[goal]) return null;
+    const open = new Map([[start, distance(start, goal)]]), parents = new Map(), costs = new Map([[start, 0]]);
+    const startPaths = clusterPaths(nav, start, false);
+    while (open.size) {
+      let cell, best = Infinity;
+      for (const [pos, score] of open) if (score < best) { best = score; cell = pos; }
+      if (cell === goal) {
+        const segments = [];
+        while (cell !== start) {
+          const from = parents.get(cell);
+          const segment = [cell];
+          if (clustersByCell[from] === clustersByCell[cell]) {
+            const local = from === start ? startPaths : clusterPaths(nav, from, true);
+            for (let prev = local.parents.get(cell); prev !== from; prev = local.parents.get(prev)) segment.push(prev);
+          }
+          segments.push(segment.reverse());
+          cell = from;
+        }
+        return segments.reverse().flat();
+      }
+      open.delete(cell);
+      const cluster = clusterFor(nav, clustersByCell[cell]);
+      const local = cell === start ? startPaths : clusterPaths(nav, cell, true);
+      const visit = (pos, steps) => {
+        const next = costs.get(cell) + steps;
+        if (next >= (costs.get(pos) ?? Infinity)) return;
+        costs.set(pos, next);
+        parents.set(pos, cell);
+        open.set(pos, next + distance(pos, goal));
+      };
+      for (const gate of cluster.gates.keys()) if (local.steps.has(gate)) visit(gate, local.steps.get(gate));
+      for (const across of cluster.gates.get(cell) ?? []) visit(across, 1);
+      if (local.steps.has(goal)) visit(goal, local.steps.get(goal));
+    }
+    return null;
+  }
+  function findPath(s, start, goal, adjacent = false, previous, refresh = false) {
+    if (s.mapVersion === 2 && distance(start, goal) >= clusterSize * 2) {
+      const nav = navigationGrid(s, refresh);
+      let best = null;
+      for (const end of adjacent ? neighbors(goal) : [goal]) {
+        if (previous && previous[end] < 0) continue;
+        const path = hierarchicalPath(nav, start, end);
+        if (path && (!best || path.length < best.length)) best = path;
+      }
+      if (best) return best;
+    }
+    return route(previous ?? paths(s, start), start, goal, adjacent);
+  }
   function connectEasternTrail(s) {
     const entry = at(24, 12);
-    if (paths(s, home)[entry] >= 0) return;
+    if (paths(s, campPosition(s))[entry] >= 0) return;
     const assigned = new Set(s.colonists.flatMap(c => c.task ? [c.task.pos] : []));
     const naturalObstacles = new Set(s.tiles.flatMap((tile, pos) =>
       ['tree', 'rock'].includes(tile.type) && !tile.order && !tile.floor && !assigned.has(pos) ? [pos] : []));
-    const trail = route(paths(s, home, -1, naturalObstacles), home, entry, false);
+    const trail = route(paths(s, campPosition(s), -1, naturalObstacles), campPosition(s), entry, false);
     for (const pos of trail ?? []) {
       if (naturalObstacles.has(pos)) s.tiles[pos].type = 'path';
     }
@@ -716,12 +1020,12 @@
       ...(s.trails?.active?.path ?? []), ...s.colonists.flatMap(c => [c.pos, c.from, c.task?.pos, ...(c.task?.path ?? [])]),
       ...(s.animals ?? []).flatMap(animal => [animal.pos, animal.origin])
     ]);
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     s.valleyAreas = {};
     for (const [index, area] of valleyAreas.entries()) {
       const x = area.x + ((s.seed >>> (index * 3)) % 3) - 1;
       const anchor = at(x, area.y);
-      const sites = s.tiles.flatMap((tile, pos) => distance(pos, anchor) <= 8 && distance(pos, home) >= 14 &&
+      const sites = s.tiles.flatMap((tile, pos) => distance(pos, anchor) <= 8 && distance(pos, campPosition(s)) >= 14 &&
         !reserved.has(pos) && !tile.order && !tile.floor &&
         (area.type === 'tree' ? tile.type === 'tree' : ['grass', 'stump'].includes(tile.type)) &&
         neighbors(pos).some(near => reachable[near] >= 0) ? [pos] : []);
@@ -742,15 +1046,20 @@
     return [...new Set([...adjacent, ...adjacent.flatMap(neighbors).filter(next =>
       next % W !== pos % W && Math.floor(next / W) !== Math.floor(pos / W))])];
   }
-  function route(previous, start, target, adjacent) {
-    let best = null;
-    for (let end of Array.isArray(adjacent) ? adjacent : adjacent ? neighbors(target) : [target]) {
+  function routeEnd(previous, target, adjacent) {
+    let best, distance = Infinity;
+    for (const end of Array.isArray(adjacent) ? adjacent : adjacent ? neighbors(target) : [target]) {
       if (previous[end] < 0) continue;
-      const path = [];
-      while (end !== start) { path.unshift(end); end = previous[end]; }
-      if (!best || path.length < best.length) best = path;
+      if (previous.steps[end] < distance) { best = end; distance = previous.steps[end]; }
     }
     return best;
+  }
+  function route(previous, start, target, adjacent) {
+    let end = routeEnd(previous, target, adjacent);
+    if (end === undefined) return null;
+    const path = [];
+    while (end !== start) { path.push(end); end = previous[end]; }
+    return path.reverse();
   }
   function addValleyLife(s) {
     const reserved = new Set([
@@ -773,8 +1082,8 @@
       let placed = 0;
       for (const pos of spots) {
         if (placed >= count) break;
-        const before = paths(s, home);
-        const after = paths(s, home, pos);
+        const before = paths(s, campPosition(s));
+        const after = paths(s, campPosition(s), pos);
         if (!neighbors(pos).some(n => after[n] >= 0) ||
             [...reserved].some(n => before[n] >= 0 && after[n] < 0) ||
             [...landmarks.map(landmarkPosition), ...deposits].some(n => neighbors(n).some(near => before[near] >= 0) &&
@@ -786,7 +1095,7 @@
         placed++;
       }
     }
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     s.animals = [];
     const habitats = [
       ['rabbit', 17, 10], ['rabbit', 23, 5], ['rabbit', 25, 14],
@@ -804,7 +1113,7 @@
   }
   function addFrontierWildlife(s) {
     s.frontierWildlife = true;
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     const occupied = new Set([...s.animals.map(animal => animal.pos), ...Object.values(s.frontierSites)]);
     let id = Math.max(-1, ...s.animals.map(animal => animal.id)) + 1;
     for (const [site, kinds] of [['highpass', ['goat', 'goat']], ['pinefen', ['deer', 'deer', 'deer', 'boar']],
@@ -840,12 +1149,12 @@
   }
   const activeAnimals = s => (s.animals ?? []).filter(animal => !animal.defeated && animal.returnAt === undefined);
   function accessibleDeposits(s) {
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     const result = { copperVein: [], ironVein: [], boulder: [] };
     for (const [pos, tile] of s.tiles.entries()) {
       if (Object.hasOwn(result, tile.type) && neighbors(pos).some(near => reachable[near] >= 0)) result[tile.type].push(pos);
     }
-    for (const spots of Object.values(result)) spots.sort((a, b) => distance(a, home) - distance(b, home));
+    for (const spots of Object.values(result)) spots.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)));
     return result;
   }
   const animalName = animal => animal.pen === undefined ? species[animal.kind].name : 'Домашняя коза';
@@ -872,7 +1181,7 @@
     return ['meadow', 'upland'].includes(tile.biome) ? 5 : 0;
   }
   function penFor(s, animal) {
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     return s.tiles.findIndex((tile, pos) => tile.type === 'pen' && tile.order !== 'dismantle' &&
       neighbors(pos).some(near => reachable[near] >= 0) &&
       s.animals.filter(other => other !== animal && other.pen === pos).length < 2);
@@ -880,7 +1189,7 @@
   function animalRestriction(s, animal, order) {
     if (s.result || !animal || animal.returnAt !== undefined || animal.pen !== undefined) return 'Животное недоступно.';
     if (animal.kind === 'wolf') return 'На волков отправляют дозор.';
-    const reachable = paths(s, home);
+    const reachable = paths(s, campPosition(s));
     if (!neighbors(animal.pos).some(pos => reachable[pos] >= 0)) return 'К животному пока нет прохода.';
     if (order === 'tame') {
       if (animal.kind !== 'goat') return 'В долине приручают коз.';
@@ -927,7 +1236,7 @@
       }
       if (animal.returnAt !== undefined) {
         if (s.tick < animal.returnAt) continue;
-        const reachable = paths(s, home);
+        const reachable = paths(s, campPosition(s));
         const spot = s.tiles.findIndex((tile, pos) => distance(pos, animal.origin) <= 4 && reachable[pos] >= 0 &&
           bareGround(tile) && !tile.floor && !tile.order && !occupied.has(pos) && !peopleAt.has(pos));
         if (spot < 0) continue;
@@ -1054,7 +1363,7 @@
     const person = campCrew(s).find(c => c.id === id);
     if (!site || site.cleared || den === 'outlandRuins' || !person || s.result ||
         person.hp < 55 || !workPriority(person, 'combat')) return false;
-    const path = route(paths(s, person.pos), person.pos, site.pos, false);
+    const path = findPath(s, person.pos, site.pos);
     if (!path) return false;
     person.patrol = site.pos;
     person.task = { job: 'patrol', pos: site.pos, path };
@@ -1068,8 +1377,8 @@
   }
   function endPatrol(s, c) {
     delete c.patrol;
-    const path = route(paths(s, c.pos), c.pos, home, false);
-    c.task = path ? { job: 'retreat', pos: home, path } : null;
+    const path = findPath(s, c.pos, campPosition(s));
+    c.task = path ? { job: 'retreat', pos: campPosition(s), path } : null;
   }
   function defeatWolf(s, c, wolf) {
     wolf.defeated = true;
@@ -1118,14 +1427,14 @@
   const living = s => s.colonists.filter(c => !c.dead);
   function prepareTrails(s) {
     if (s.trails) return;
-    const connected = paths(s, home);
+    const connected = paths(s, campPosition(s));
     const claimed = new Set();
     const locations = [];
     for (const [id, info] of Object.entries(T.routes)) {
       const center = original(...info.anchor);
       const spots = s.tiles.flatMap((tile, pos) =>
         connected[pos] >= 0 && ['grass', 'path', 'stump'].includes(tile.type) && !tile.order &&
-        distance(pos, home) >= 6 && !claimed.has(pos) ? [pos] : []);
+        distance(pos, campPosition(s)) >= 6 && !claimed.has(pos) ? [pos] : []);
       const pos = spots.sort((a, b) => distance(a, center) - distance(b, center) || a - b)[0];
       if (pos === undefined) continue;
       locations.push({ id, pos });
@@ -1144,7 +1453,7 @@
     const person = living(s).find(c => c.id === guide);
     if (!location || !person || !Object.hasOwn(T.plans, plan)) return null;
     const food = T.provisions(id, plan, person);
-    const walk = route(paths(s, person.pos), person.pos, location.pos, false);
+    const walk = findPath(s, person.pos, location.pos);
     let reason = '';
     if (s.result) reason = 'Экспедиция завершена.';
     else if (s.signal) reason = 'Лагерь ждёт эвакуации.';
@@ -1174,7 +1483,7 @@
     const location = s.trails.locations.find(entry => entry.id === trip.site);
     if (person.pos !== location.pos) {
       if (!trip.path.length || !passable(s.tiles[trip.path[0]])) {
-        trip.path = route(paths(s, person.pos), person.pos, location.pos, false);
+        trip.path = findPath(s, person.pos, location.pos);
         if (!trip.path) {
           s.stock.food += trip.food;
           s.trails.active = null;
@@ -1217,8 +1526,8 @@
     } else if (trip.stage === 'returning' && s.tick >= trip.due) {
       const name = T.routes[trip.site].name;
       person.energy = clamp(person.energy - 12);
-      if (paths(s, person.pos)[home] < 0) {
-        person.from = person.pos = home;
+      if (paths(s, person.pos)[campPosition(s)] < 0) {
+        person.from = person.pos = campPosition(s);
         note(s, `${person.name} возвращается обходной тропой к костру.`, 'story', 'trails');
       }
       if (trip.loot) {
@@ -1261,6 +1570,8 @@
   const buildings = (s, type) => s.tiles.filter(t => t.type === type).length;
   const sealsRoom = tile => walls.includes(tile.type) || tile.type === 'door';
   function indoorTiles(s) {
+    const live = runtime.get(s);
+    if (live?.indoors) return live.indoors;
     const open = [];
     const outside = new Set();
     for (let pos = 0; pos < s.tiles.length; pos++) {
@@ -1277,13 +1588,19 @@
         open.push(pos);
       }
     }
-    return s.tiles.map((tile, pos) => !outside.has(pos) && !sealsRoom(tile));
+    const inside = s.tiles.map((tile, pos) => !outside.has(pos) && !sealsRoom(tile));
+    if (live) live.indoors = inside;
+    return inside;
   }
   function indoorFurniture(s, ...types) {
-    if (!s.tiles.some(tile => types.includes(tile.type))) return [];
-    const indoors = indoorTiles(s);
-    const reachable = paths(s, home);
-    return s.tiles.flatMap((tile, pos) => types.includes(tile.type) && indoors[pos] && reachable[pos] >= 0 ? [pos] : []);
+    const cache = runtime.get(s)?.furniture, key = types.join('|');
+    if (cache?.has(key)) return cache.get(key);
+    const eligible = s.tiles.flatMap((tile, pos) => types.includes(tile.type) ? [pos] : []);
+    const indoors = eligible.length ? indoorTiles(s) : null;
+    const reachable = eligible.some(pos => indoors[pos]) ? paths(s, campPosition(s)) : null;
+    const result = reachable ? eligible.filter(pos => indoors[pos] && reachable[pos] >= 0) : [];
+    cache?.set(key, result);
+    return result;
   }
   const indoorBeds = s => indoorFurniture(s, 'bed');
   const indoorSleeping = s => indoorFurniture(s, 'bed', 'sleepSpot')
@@ -1362,18 +1679,18 @@
     return true;
   }
   function placementNearCamp(s, type) {
-    const before = paths(s, home);
+    const before = paths(s, campPosition(s));
     const people = campCrew(s).map(person => person.pos);
     const landmarks = (s.trails?.locations ?? []).map(entry => entry.pos);
     const preserve = new Set([...people, ...landmarks].filter(pos => before[pos] >= 0));
     const terrain = s.tiles.flatMap((tile, pos) =>
       before[pos] >= 0 && ['grass', 'stump'].includes(tile.type) && !tile.order && !preserve.has(pos) ? [pos] : []);
-    const ordered = terrain.sort((a, b) => distance(a, home) - distance(b, home) ||
+    const ordered = terrain.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)) ||
       (s.tiles[a].variant === 5 ? 1 : 0) - (s.tiles[b].variant === 5 ? 1 : 0) || a - b);
     return ordered.find(pos => {
       if (!neighbors(pos).some(n => before[n] >= 0)) return false;
       if (crops.includes(type) || type === 'herbs') return true;
-      const after = paths(s, home, pos);
+      const after = paths(s, campPosition(s), pos);
       return [...preserve].every(check => after[check] >= 0);
     });
   }
@@ -1383,9 +1700,9 @@
     let type, reason;
     if (report.beds < report.occupied) {
       const roof = s.tiles.findIndex(tile => tile.type === 'damagedHut' && !tile.order);
-      if (roof >= 0 && route(paths(s, home), home, roof, true)) return { type: 'mend', pos: roof, reason: 'Вернётся сухое место для сна.' };
+      if (roof >= 0 && route(paths(s, campPosition(s)), campPosition(s), roof, true)) return { type: 'mend', pos: roof, reason: 'Вернётся сухое место для сна.' };
       if (report.beds + report.bedsQueued < report.occupied) {
-        const indoors = indoorTiles(s), reachable = paths(s, home);
+        const indoors = indoorTiles(s), reachable = paths(s, campPosition(s));
         const space = s.tiles.some((tile, pos) => indoors[pos] && reachable[pos] >= 0 && canPlace(s, pos, 'sleepSpot'));
         return space ? { type: 'sleepSpot', reason: 'Отметьте место для сна в закрытой комнате.' } :
           { type: 'wall', reason: 'Проведите контур стен и поставьте дверь.' };
@@ -1539,7 +1856,7 @@
   }
   function placementCells(s, cells, type) {
     if (type === 'cancel') return cells.filter(pos => blueprint(s.tiles[pos]));
-    const pathsFromCamp = paths(s, home);
+    const pathsFromCamp = paths(s, campPosition(s), -1, undefined, navigationGrid(s, true));
     if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
       const tile = s.tiles[pos];
       if (!tile) return false;
@@ -1553,7 +1870,7 @@
       return miningJob(tile) && !tile.order && neighbors(pos).some(n => pathsFromCamp[n] >= 0);
     });
     return cells.filter(pos => canPlace(s, pos, type) &&
-      route(pathsFromCamp, home, pos, wallProject(type) ? workNeighbors(pos) : true));
+      routeEnd(pathsFromCamp, pos, wallProject(type) ? workNeighbors(pos) : true) !== undefined);
   }
   function canPlace(s, pos, type) {
     const tile = s.tiles[pos];
@@ -1586,7 +1903,7 @@
     if (tile.order) return type === 'door' && queuePlacement(s, [pos], type) > 0;
     if (type === 'wood' && tile.type === 'tree') { tile.order = 'wood'; return true; }
     if (Object.hasOwn(gathering, type)) {
-      if (tile.type !== gathering[type].tile || s.tick < tile.ready || !route(paths(s, home), home, pos, true)) return false;
+      if (tile.type !== gathering[type].tile || s.tick < tile.ready || !route(paths(s, campPosition(s)), campPosition(s), pos, true)) return false;
       tile.order = type;
       return true;
     }
@@ -1621,7 +1938,7 @@
       }
       else if (type === 'sleepSpot') {
         tile.foundation = tile.type === 'path' ? 'path' : 'grass';
-        tile.type = type;
+        changeTile(s, pos, type);
         count++;
       }
       else if (canPlace(s, pos, type)) {
@@ -1679,7 +1996,7 @@
     const consulting = s.tiles.flatMap((tile, pos) => tile.type === 'infirmary' ? neighbors(pos) : []);
     const hospital = indoorFurniture(s, 'hospitalBed').filter(pos =>
       !s.colonists.some(c => !c.dead && c.task?.job === 'heal' && c.task.pos === pos));
-    const places = new Set([...hospital, ...consulting, home]);
+    const places = new Set([...hospital, ...consulting, campPosition(s)]);
     const choices = [];
     for (const pos of places) {
       if (!passable(s.tiles[pos])) continue;
@@ -1770,12 +2087,12 @@
     if (s.tiles.some(storageCell)) addPile(s, pos, key, amount);
     else s.stock[key] += amount;
   }
-  const campStorage = (s, pos) => pos === home || distance(pos, home) <= 3 &&
+  const campStorage = (s, pos) => pos === campPosition(s) || distance(pos, campPosition(s)) <= 3 &&
     bareGround(s.tiles[pos]) && !s.tiles[pos].order;
   function storagePlan(s, c, previous) {
     const marked = s.tiles.flatMap((tile, pos) => tile.stockpile ? [pos] : []);
     const cells = marked.length ? marked.filter(pos => storageCell(s.tiles[pos])) :
-      [home, ...workNeighbors(home).flatMap(pos => [pos, ...neighbors(pos)])].filter((pos, i, list) =>
+      [campPosition(s), ...workNeighbors(campPosition(s)).flatMap(pos => [pos, ...neighbors(pos)])].filter((pos, i, list) =>
         list.indexOf(pos) === i && campStorage(s, pos));
     const occupied = new Set(s.piles.map(pile => pile.pos));
     const fixed = new Map(s.stacks.map(stack => [stack.pos, stack]));
@@ -1802,7 +2119,7 @@
       const free = plan.available(pos, key);
       if (free <= 0) continue;
       const path = route(previous, c.pos, pos, false);
-      const score = path.length - (plan.fixed.has(pos) ? 8 : 0) - (plan.camp && pos === home ? 8 : 0);
+      const score = path.length - (plan.fixed.has(pos) ? 8 : 0) - (plan.camp && pos === campPosition(s) ? 8 : 0);
       if (score < bestScore) {
         bestScore = score;
         best = { job: 'deliver', pos, path, amount: Math.min(free, amount) };
@@ -1891,8 +2208,8 @@
     effect(s, c.pos, 'counter', '−' + species.boar.damage, [animal.pos], c.id);
     if (c.hp > 27 && c.energy > 16) return;
     delete animal.order;
-    const retreat = route(paths(s, c.pos), c.pos, home, false);
-    c.task = retreat ? { job: 'retreat', pos: home, path: retreat } : null;
+    const retreat = findPath(s, c.pos, campPosition(s));
+    c.task = retreat ? { job: 'retreat', pos: campPosition(s), path: retreat } : null;
     note(s, `${c.name} отступает от кабана. Охота остановлена.`, 'bad', 'people');
   }
   function chooseTask(s, c) {
@@ -1910,7 +2227,7 @@
       const outdoor = slot < indoors.length ? [] : s.tiles.flatMap((tile, pos) =>
         (tile.type === 'sleepSpot' || tile.type === 'bed') && previous[pos] >= 0 && !indoors.includes(pos) ? [pos] : []);
       const assigned = indoors[slot] ?? outdoor[slot - indoors.length];
-      const pos = previous[assigned] >= 0 ? assigned : home;
+      const pos = previous[assigned] >= 0 ? assigned : campPosition(s);
       return { job: 'rest', pos, path: route(previous, c.pos, pos, false) || [] };
     }
     const others = nearby.filter(person => person !== c && person.task);
@@ -1931,7 +2248,7 @@
       }
     }
     const piles = workPriority(c, 'haul') ? s.piles : [];
-    const suppliesReachable = piles.length ? paths(s, home) : null;
+    const suppliesReachable = piles.length ? paths(s, campPosition(s)) : null;
     const storage = piles.length ? storagePlan(s, c, previous) : null;
     const spaceFor = new Set();
     for (const key of new Set(piles.map(pile => pile.key))) {
@@ -1942,9 +2259,9 @@
       if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
       const adjacent = !passable(s.tiles[pile.pos]);
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
-      const path = route(previous, c.pos, pile.pos, adjacent);
-      if (path) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, path,
-        score: (pile.urgent ? 47 : 34) - path.length * .5 });
+      const end = routeEnd(previous, pile.pos, adjacent);
+      if (end !== undefined) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, end,
+        score: (pile.urgent ? 47 : 34) - previous.steps[end] * .5 });
     }
     const demand = s.tiles.some(tile => tile.type === 'smelter') ? smeltingDemand(s) : [];
     const blocksNeeded = s.stock.stone >= 2 && s.tiles.some(tile => tile.type === 'stonecutter') &&
@@ -1956,12 +2273,22 @@
       if (!animal.order || !workPriority(c, animal.order) || others.some(other => other.task.animal === animal.id)) continue;
       if (animal.kind === 'boar' && c.hp <= 27) continue;
       if (animal.order === 'tame' && (s.stock.food < foodToTame(c) || penFor(s, animal) < 0)) continue;
-      const path = route(previous, c.pos, animal.pos, true);
-      if (!path) continue;
-      candidates.push({ job: animal.order, animal: animal.id, pos: animal.pos, path, work: 0,
-        score: 33 + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - path.length * .9 });
+      const end = routeEnd(previous, animal.pos, true);
+      if (end === undefined) continue;
+      candidates.push({ job: animal.order, animal: animal.id, pos: animal.pos, end, work: 0,
+        score: 33 + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 });
     }
-    for (const [pos, tile] of s.tiles.entries()) {
+    const camp = campPosition(s), live = runtime.get(s);
+    if (!live.sites) {
+      live.sites = [];
+      for (let pos = 0; pos < s.tiles.length; pos++) {
+        const tile = s.tiles[pos];
+        if (tile.order || ['kitchen', 'smelter', 'stonecutter', 'herbs', 'plot', 'field'].includes(tile.type) ||
+            ((tile.type === 'tree' || tile.type === 'grass' && tile.variant === 5) && distance(pos, camp) <= 13)) live.sites.push(pos);
+      }
+    }
+    for (const pos of live.sites) {
+      const tile = s.tiles[pos];
       if (taken.has(pos)) continue;
       let job, priority, metal;
       if (Object.hasOwn(gathering, tile.order)) {
@@ -1981,31 +2308,46 @@
       } else if (tile.type === 'herbs' && s.tick >= tile.ready && s.stock.meds < 6) {
         job = 'herbs'; priority = s.stock.meds < 2 ? 15 : 6;
       } else if (tile.type === 'tree' && (tile.order ||
-          (distance(pos, home) <= 13 && (s.stock.wood < 32 || (s.focus === 'wood' && s.stock.wood < 65))))) {
+          (distance(pos, camp) <= 13 && (s.stock.wood < 32 || (s.focus === 'wood' && s.stock.wood < 65))))) {
         job = 'wood'; priority = tile.order ? 21 : s.stock.wood < 12 ? 16 : 8;
       } else if (tile.type === 'grass' && !tile.floor && tile.variant === 5 && s.weather !== 'cold' &&
-          (!tile.bareUntil || s.tick >= tile.bareUntil) && s.stock.food < 18 && distance(pos, home) <= 12) {
+          (!tile.bareUntil || s.tick >= tile.bareUntil) && s.stock.food < 18 && distance(pos, camp) <= 12) {
         job = 'forage'; priority = s.stock.food < 7 ? 18 : 7;
       } else continue;
       const branch = workType(job, tile.order);
       if (!workPriority(c, branch)) continue;
       if (tile.urgent && (job === 'build' || job === 'wood')) priority += 12;
       const wall = job === 'build' && wallProject(tile.order);
-      const after = wall ? paths(s, home, pos) : null;
-      const approaches = wall ? workNeighbors(pos).filter(next => after[next] >= 0) :
+      const approaches = wall ? workNeighbors(pos) :
         job === 'build' && (floors.includes(tile.order) || furniture.includes(tile.order)) ? [...neighbors(pos), pos] :
         ['wood', 'build', 'smelt', 'cutStone', 'cook'].includes(job) || Object.hasOwn(gathering, job);
-      const path = route(previous, c.pos, pos, approaches);
-      if (!path) continue;
+      const end = routeEnd(previous, pos, approaches);
+      if (end === undefined) continue;
       if (branch === c.job || (job === 'forage' && c.job === 'farm')) priority += 6;
       if (s.focus === job || (s.focus === 'farm' && job === 'forage')) priority += 10;
-      const task = { job, pos, path, work: job === 'build' ? tile.buildWork ?? 0 : 0, score: priority - path.length * .9 };
+      const task = { job, pos, end, work: job === 'build' ? tile.buildWork ?? 0 : 0, score: priority - previous.steps[end] * .9 };
       if (job === 'build') task.project = tile.order;
       if (job === 'smelt') task.metal = metal;
       candidates.push(task);
     }
     const priority = task => workPriority(c, workType(task.job, task.project));
-    const task = candidates.sort((a, b) => priority(a) - priority(b) || b.score - a.score)[0] || null;
+    candidates.sort((a, b) => priority(a) - priority(b) || b.score - a.score);
+    let task = null;
+    for (const candidate of candidates) {
+      if (task && (priority(candidate) > priority(task) || candidate.score <= task.score)) break;
+      if (candidate.job === 'build' && wallProject(candidate.project)) {
+        const after = paths(s, camp, candidate.pos);
+        const end = routeEnd(previous, candidate.pos, workNeighbors(candidate.pos).filter(next => after[next] >= 0));
+        if (end === undefined) continue;
+        candidate.score -= (previous.steps[end] - previous.steps[candidate.end]) * .9;
+        candidate.end = end;
+      }
+      if (!task || candidate.score > task.score) task = candidate;
+    }
+    if (task?.end !== undefined) {
+      task.path = findPath(s, c.pos, task.end, false, previous);
+      delete task.end;
+    }
     if (task?.job === 'heal') {
       if (task.patient !== c.id) {
         const patient = nearby.find(person => person.id === task.patient);
@@ -2091,7 +2433,7 @@
   const cropYield = (s, tile) => tile.type === 'field' ? (s.weather === 'cold' ? 3 : 4) : (s.weather === 'cold' ? 4 : 7);
   function extract(s, pos, resource, amount) {
     gatherStock(s, pos, resource.stock, amount);
-    s.tiles[pos].type = 'grass';
+    changeTile(s, pos, 'grass');
     delete s.tiles[pos].order;
   }
   function work(s, c, friend) {
@@ -2099,7 +2441,7 @@
       const entry = Object.entries(s.outposts).find(([, site]) => site.pos === c.patrol);
       if (entry?.[1].cleared) { endPatrol(s, c); return; }
       if (c.task?.job !== 'patrol') {
-        const path = route(paths(s, c.pos), c.pos, c.patrol, false);
+        const path = findPath(s, c.pos, c.patrol);
         if (!path) { endPatrol(s, c); return; }
         c.task = { job: 'patrol', pos: c.patrol, path };
       } else if (!c.task.path.length) {
@@ -2121,7 +2463,7 @@
         c.task = null; return;
       }
       if (animal.pos !== task.pos) {
-        const path = route(paths(s, c.pos), c.pos, animal.pos, true);
+        const path = findPath(s, c.pos, animal.pos, true);
         if (!path) { c.task = null; return; }
         task.pos = animal.pos;
         task.path = path;
@@ -2191,8 +2533,8 @@
     if (has(c, 'heart')) c.mood = clamp(c.mood + .65);
     c.energy = clamp(c.energy - (c.trait === 'hardy' ? 1.2 : 1.7) * (has(c, 'steady') ? .7 : 1) *
       (s.rations === 'light' ? 1.16 : 1) * skillEase(c, craft));
-    const required = resource?.time ?? (animal ? species[animal.kind].time :
-      job === 'build' ? project(tile.order).time : { wood: 5, farm: 4, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3 }[job]);
+    const required = resource?.time ?? (animal ? species[animal.kind].time : job === 'build' ? project(tile.order).time :
+      job === 'wood' ? (s.mapVersion === 2 ? 8 : 5) : { farm: 4, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3 }[job]);
     if (job === 'wood') speed = axeStrike(s, c, task, speed, required);
     if (!task.work && craft === 'mine' && has(c, 'faultLine')) {
       speed += required / 3;
@@ -2249,7 +2591,7 @@
       const bonus = (has(c, 'grain') ? 2 : 0) + (proc(s, c, 'timberCache', .30) ? 3 : 0);
       gatherStock(s, pos, 'wood', 5 + bonus);
       effect(s, pos, bonus ? 'bonus' : 'wood', bonus ? '+' + (5 + bonus) + ' древесины' : null);
-      tile.type = 'stump'; tile.regrow = s.tick + (tile.biome === 'birch' ? 90 : 140);
+      changeTile(s, pos, 'stump'); tile.regrow = s.tick + (tile.biome === 'birch' ? 90 : 140);
       if (tile.afterCut) { tile.order = tile.afterCut; delete tile.afterCut; }
       else delete tile.order;
     } else if (job === 'cook') {
@@ -2269,10 +2611,10 @@
         note(s, `${c.name} добывает ${resource.amount + bonus} ${materials[resource.stock][1]}.`, 'journey', 'trails');
       } else if (job === 'salvage') {
         s.stock.wood += 8; s.stock.food += 6; s.stock.stone += 4; s.stock.meds++;
-        tile.type = 'clearedRuin';
+        changeTile(s, pos, 'clearedRuin');
       } else if (job === 'millSalvage') {
         s.stock.wood += 10; s.stock.stone += 3; s.stock.blocks += 2;
-        tile.type = 'clearedMill';
+        changeTile(s, pos, 'clearedMill');
       } else if (job === 'springGather') {
         s.stock.food += 5; s.stock.meds++;
         tile.ready = s.tick + 75;
@@ -2307,12 +2649,12 @@
       const order = tile.order;
       if (wallProject(order)) {
         // Keep a worker's way back to camp open when a wall closes a room.
-        const before = paths(s, home), after = paths(s, home, pos);
+        const before = paths(s, campPosition(s)), after = paths(s, campPosition(s), pos);
         for (const person of campCrew(s)) {
           if (before[person.pos] < 0 || after[person.pos] >= 0) continue;
-          const exit = route(paths(s, person.pos), person.pos, home, false);
+          const exit = route(paths(s, person.pos), person.pos, campPosition(s), false);
           if (exit) {
-            if (!journeyOf(s, person)) person.task = { job: 'clearSite', pos: home, path: exit };
+            if (!journeyOf(s, person)) person.task = { job: 'clearSite', pos: campPosition(s), path: exit };
             c.task = c.task.job === 'clearSite' ? c.task : null;
             return;
           }
@@ -2324,7 +2666,7 @@
         tile.floor = true;
         tile.floorKind = order;
         tile.floorCost = tile.delivered;
-        if (tile.type === 'stump') tile.type = 'grass';
+        if (tile.type === 'stump') changeTile(s, pos, 'grass');
       }
       else if (order === 'dismantle') {
         const type = bareGround(tile) ? tile.floorKind ?? 'floor' : tile.type === 'damagedHut' ? 'hut' : tile.type;
@@ -2332,7 +2674,7 @@
         s.stock[material(type)] += has(c, 'salvageFrame') ? invested : Math.floor(invested / 2);
         if (floors.includes(type)) { delete tile.floor; delete tile.floorCost; delete tile.floorKind; }
         else {
-          tile.type = tile.foundation ?? 'grass';
+          changeTile(s, pos, tile.foundation ?? 'grass');
           delete tile.foundation; delete tile.builtCost; delete tile.smelt; delete tile.cutNow;
         }
       } else {
@@ -2344,7 +2686,7 @@
           tile.builtCost = tile.delivered;
         }
         if (tile.orderFloor && !tile.floor) { tile.floor = true; tile.floorCost = 0; }
-        tile.type = restoring?.to ?? order;
+        changeTile(s, pos, restoring?.to ?? order);
         delete tile.stockpile;
         emptyStorage(s, pos);
       }
@@ -2381,7 +2723,7 @@
     } else if (s.event === 'story') {
       if (!resolveStory(s, choice)) return false;
     } else if (s.event === 'traveler') {
-      if (choice === 0) { s.colonists.push(colonist(s.seed, 3, home)); note(s, 'Савва остался у костра и взялся за лечение.', 'good', 'people'); }
+      if (choice === 0) { s.colonists.push(colonist(s.seed, 3, campPosition(s))); note(s, 'Савва остался у костра и взялся за лечение.', 'good', 'people'); }
       else { s.stock.meds += 2; note(s, 'Путник оставил два лекарства и ушёл вниз по реке.', 'good', 'people'); }
     } else if (s.event === 'flood') {
       if (choice === 0) {
@@ -2392,9 +2734,9 @@
         const loss = Math.min(s.stock.food, floodLoss(s));
         spendStock(s, 'food', loss);
         note(s, loss ? 'Вода унесла припасы: ' + loss + ' пищи.' : 'Вода ушла. Потерь припасов нет.', loss ? 'bad' : 'story');
-        const bridge = s.tiles.find(t => t.type === 'bridge');
-        if (bridge) {
-          bridge.type = 'wreck';
+        const bridge = s.tiles.findIndex(t => t.type === 'bridge');
+        if (bridge >= 0) {
+          changeTile(s, bridge, 'wreck');
           note(s, 'Половодье размыло мостки. Переправу можно восстановить.', 'bad');
         }
       }
@@ -2412,7 +2754,7 @@
       } else {
         const roof = s.tiles.find(tile => tile.type === 'hut');
         if (roof) {
-          roof.type = 'damagedHut';
+          changeTile(s, s.tiles.indexOf(roof), 'damagedHut');
           note(s, 'Ветер сорвал часть крыши. В хижине осталось одно сухое место.', 'bad');
         }
       }
@@ -2425,6 +2767,7 @@
   }
   function advance(s, meta) {
     if (s.pause || s.event || s.result) return false;
+    runtime.set(s, { nav: navigationGrid(s, true), furniture: new Map(), indoors: null, sites: null });
     s.tick++;
     const profile = modeOf(s);
     if (s.tick % DAY === 0 && day(s) <= LAST_DAY) {
@@ -2460,8 +2803,9 @@
       else note(s, 'Костру не хватает дров на холодную ночь.', 'bad');
     }
     const group = campCrew(s);
-    for (const [pos, tile] of s.tiles.entries()) {
-      if (tile.type === 'stump' && !tile.order && tile.regrow <= s.tick && !group.some(c => c.pos === pos)) tile.type = 'tree';
+    for (let pos = 0; pos < s.tiles.length; pos++) {
+      const tile = s.tiles[pos];
+      if (tile.type === 'stump' && !tile.order && tile.regrow <= s.tick && !group.some(c => c.pos === pos)) changeTile(s, pos, 'tree');
     }
     const beds = shelters(s);
     moveAnimals(s);
@@ -2518,6 +2862,7 @@
     if (!living(s).length) finish(s, meta, false);
     else if (s.signal && s.tick >= s.signal.due) finish(s, meta, true, false, 'rescue');
     else if (s.tick >= LAST_DAY * DAY) finish(s, meta, true);
+    runtime.delete(s);
     return true;
   }
   function finish(s, meta, won = false, abandoned = false, ending = won ? 'thaw' : abandoned ? 'retreat' : 'lost') {
@@ -2545,7 +2890,7 @@
     ]);
     const notable = (highlights.size ? s.log.filter(entry => highlights.has(entry)) : s.log.slice(0, 4)).reverse();
     history.unshift({
-      number: meta.runs, seed: s.seed, mode: s.mode ?? 'valley', scenario: s.scenario ?? 'standard',
+      number: meta.runs, seed: s.seed, ...(s.mapVersion ? { mapVersion: s.mapVersion } : {}), mode: s.mode ?? 'valley', scenario: s.scenario ?? 'standard',
       profession: s.profession ?? 'build', kit: s.kit ?? 'balanced', ending, survived, embers, party, trail, highlights: notable
     });
     if (history.length > 24) history.length = 24;
@@ -2557,17 +2902,18 @@
     meta.embers -= item.cost; meta.unlocked.push(id);
     return true;
   }
-  const api = { W, H, DAY, LAST_DAY, home, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
+  const api = { W, H, DAY, LAST_DAY, home, campPosition, jobs, workTypes, workPriorities, workType, workPriority, setWorkPriority,
     traits, perks, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal,
-    modes, modeOf, endings, codeFor, seedFromCode, project, settlementReport, campSuggestion, rations, setRations,
+    modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, campSuggestion, rations, setRations,
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
-    accessibleDeposits, distance, assignPatrol, recallPatrol, stackAt, stackLimit };
+    accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
+    assignPatrol, recallPatrol, stackAt, stackLimit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Colony = api;
 })(globalThis);

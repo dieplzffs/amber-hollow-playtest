@@ -505,7 +505,7 @@
     const fits = groundBounds && x0 >= groundBounds[0] + Number(groundBounds[0] > 0) &&
       y0 >= groundBounds[1] + Number(groundBounds[1] > 0) &&
       x1 <= groundBounds[2] - Number(groundBounds[2] < W) && y1 <= groundBounds[3] - Number(groundBounds[3] < H);
-    const scale = Math.min(3, Math.max(1, Math.round(view.scale * 2) / 2));
+    const scale = Math.min(3, Math.max(.5, Math.round(view.scale * 2) / 2));
     if (fits && rasterScale === scale && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink) return;
     if (!fits) groundBounds = [bound(x0 - 5, W), bound(y0 - 5, H), bound(x1 + 5, W), bound(y1 + 5, H)];
     landscapeState = s;
@@ -513,15 +513,24 @@
     landscapeInk = ink;
     rasterScale = scale;
     const snow = s.weather === 'cold';
-    const key = s.seed + ':' + snow + ':' + ink + ':' + rasterScale + ':' + groundBounds.join(',') + ':' +
-      s.tiles.map(t => t.type + (t.biome ?? '') + (t.floor ? t.floorKind ?? '=' : '') + (t.order || '') +
-      (t.stockpile ? 'S' : '') + (t.afterCut || '') + (t.urgent ? '!' : '') + (t.delivered !== undefined ? '*' : '') +
-      (s.tick >= t.ready ? '+' : '') + (s.tick < t.bareUntil ? '-' : '')).join('|');
+    const visible = [];
+    const [left, top, right, bottom] = groundBounds;
+    let key = s.seed + ':' + s.mapVersion + ':' + snow + ':' + ink + ':' + rasterScale + ':' + groundBounds.join(',') + ':';
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const index = y * W + x, tile = s.tiles[index];
+      visible.push(index);
+      key += tile.type + (tile.biome ?? '') + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
+        (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
+        (s.tick >= tile.ready ? '+' : '') + (s.tick < tile.bareUntil ? '-' : '') + '|';
+    }
+    // A wall outside the visible band can still enclose a room inside it.
+    for (let index = 0; index < s.tiles.length; index++) {
+      const type = s.tiles[index].type;
+      if (type === 'door' || Colony.walls.includes(type)) key += index + ',';
+    }
     if (key === groundKey) return;
     groundKey = key;
     const indoors = s.tiles.some(tile => Colony.walls.includes(tile.type)) ? Colony.indoorTiles(s) : [];
-    const contains = index => index % W >= groundBounds[0] && index % W < groundBounds[2] &&
-      Math.floor(index / W) >= groundBounds[1] && Math.floor(index / W) < groundBounds[3];
     const width = Math.ceil(((groundBounds[2] - groundBounds[0]) * T + 2 * SIDE) * rasterScale);
     const height = Math.ceil(((groundBounds[3] - groundBounds[1]) * T + OVERHANG + SIDE) * rasterScale);
     if (ground.width !== width || ground.height !== height) {
@@ -532,8 +541,8 @@
     ctx.clearRect(0, 0, width, height);
     ctx.setTransform(rasterScale, 0, 0, rasterScale, (SIDE - groundBounds[0] * T) * rasterScale,
       (OVERHANG - groundBounds[1] * T) * rasterScale);
-    s.tiles.forEach((tile, index) => {
-      if (!contains(index)) return;
+    for (const index of visible) {
+      const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       const variation = index * 199 + s.seed;
       terrain(ctx, x, y, variation, tile.type, snow, tile.biome, ink);
@@ -568,9 +577,9 @@
         rect(ctx, '#8dd6bd38', x + 1, y + 1, 22, 22);
         planMark(ctx, x, y, 'stockpile', '#b5e2ccad');
       }
-    });
-    s.tiles.forEach((tile, index) => {
-      if (!contains(index)) return;
+    }
+    for (const index of visible) {
+      const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       const behind = s.tiles[index - W];
       if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) ||
@@ -593,7 +602,7 @@
           rect(ctx, '#917047', x + 8, y + 13, 11, 2);
         }
       }
-    });
+    }
   }
   const heads = [
     [[-4,-3],[-2,-5],[2,-5],[4,-3],[4,2],[2,4],[-2,4],[-4,2]],
@@ -1116,7 +1125,8 @@
       ground.width / rasterScale, ground.height / rasterScale);
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
-    const fx = Colony.home % W * T + 12, fy = Math.floor(Colony.home / W) * T + 12;
+    const camp = Colony.campPosition(s);
+    const fx = camp % W * T + 12, fy = Math.floor(camp / W) * T + 12;
     const flicker = Math.floor(timestamp / 125) % 4;
     if (s.tick > 4 && daylight < 1) {
       rect(g, `rgba(18, 35, 55, ${.48 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);

@@ -263,7 +263,7 @@
     view.x = axis(view.x, canvas.width, A.WIDTH);
     view.y = axis(view.y, canvas.height, A.HEIGHT);
   }
-  function recenter(pos = C.home, reset = false) {
+  function recenter(pos = C.campPosition(state), reset = false) {
     if (reset) view.scale = view.base;
     view.x = canvas.width / 2 - (pos % C.W + .5) * A.T * view.scale;
     view.y = canvas.height / 2 - (Math.floor(pos / C.W) + .5) * A.T * view.scale;
@@ -303,7 +303,7 @@
     canvas.height = height;
     view.min = Math.min(width / (A.WIDTH + A.T), height / (A.HEIGHT + A.T));
     view.base = Math.max(view.min, Math.min(Math.min(width, height) / 258, 2.2 * density));
-    if (!previousBase) { recenter(C.home, true); return; }
+    if (!previousBase) { recenter(C.campPosition(state), true); return; }
     view.scale = Math.max(view.min, view.scale * view.base / previousBase);
     view.x = width / 2 - x * view.scale;
     view.y = height / 2 - y * view.scale;
@@ -803,7 +803,7 @@
       const detail = animal.pen !== undefined ? 'В загоне' : animal.order ? 'Есть задание' :
         C.animalBehavior[animal.behavior] ?? C.species[animal.kind].food + ' пищи с охоты' +
         (animal.kind === 'boar' ? ' · может отбиться' : '');
-      put(action(C.animalName(animal), detail + ' · ' + C.distance(animal.pos, C.home) + ' кл. от лагеря', () => inspectAnimal(animal)));
+      put(action(C.animalName(animal), detail + ' · ' + C.distance(animal.pos, C.campPosition(state)) + ' кл. от лагеря', () => inspectAnimal(animal)));
     }
   }
   function paintAnimal() {
@@ -1009,7 +1009,7 @@
     if (!history.length) description('После завершения забега здесь появятся его участники, находки и код карты.');
     for (const entry of history) {
       const label = C.endings[entry.ending] + ' · ' + plural(entry.survived, ['день', 'дня', 'дней']);
-      put(action('Экспедиция ' + entry.number + ' · ' + label, C.modes[entry.mode].name + ' · ' + C.codeFor(entry.seed), () => {
+      put(action('Экспедиция ' + entry.number + ' · ' + label, C.modes[entry.mode].name + ' · ' + C.codeFor(entry.seed, entry.mapVersion), () => {
         report = entry;
         open('report');
       }, entry.ending === 'rescue' || entry.ending === 'thaw' ? 'friend' : ''));
@@ -1050,7 +1050,7 @@
     title('Экспедиция ' + report.number);
     description(C.endings[report.ending] + ' · ' + plural(report.survived, ['день', 'дня', 'дней']) + ' · ' + report.embers + ' углей');
     const code = el('p', 'Код карты ');
-    code.append(el('code', C.codeFor(report.seed), 'seed-code'));
+    code.append(el('code', C.codeFor(report.seed, report.mapVersion), 'seed-code'));
     put(code);
     section('Поселенцы');
     for (const person of report.party) description(person.name + ' · ' + (person.dead ? 'Погиб в долине' :
@@ -1076,7 +1076,7 @@
     profession = options.profession ?? 'build';
     mode = options.mode ?? 'valley';
     kit = options.kit ?? 'balanced';
-    seedCode = replay ? C.codeFor(replay.seed) : '';
+    seedCode = replay ? C.codeFor(replay.seed, replay.mapVersion) : '';
     open('new');
   }
   function startRun(options, seed) {
@@ -1087,7 +1087,7 @@
     peopleKey = ''; selected = null; selectedAnimal = null; target = null; placing = null; elapsed = 0;
     workPerson = null; patrolDen = null;
     lastLog = state.log[0]; readJournal();
-    close(); updateDraft(); message(''); recenter(C.home, true); hud(); save();
+    close(); updateDraft(); message(''); recenter(C.campPosition(state), true); hud(); save();
   }
   function paintNew() {
     title('Новая экспедиция');
@@ -1124,20 +1124,20 @@
     const label = el('label', 'Код карты', 'seed-label');
     const input = el('input');
     input.autocomplete = 'off'; input.autocapitalize = 'characters'; input.spellcheck = false;
-    input.maxLength = 7; input.value = seedCode; input.placeholder = 'Случайная карта';
+    input.maxLength = 9; input.value = seedCode; input.placeholder = 'Случайная карта';
     const feedback = el('small', '', 'seed-error');
     feedback.setAttribute('role', 'status');
     label.append(input);
     input.addEventListener('input', () => { seedCode = input.value; feedback.textContent = ''; input.removeAttribute('aria-invalid'); });
     put(label, feedback, action('Разжечь огонь', '', () => {
-      const seed = seedCode.trim() ? C.seedFromCode(seedCode) : undefined;
-      if (seed === null) {
+      const map = seedCode.trim() ? C.mapFromCode(seedCode) : undefined;
+      if (map === null) {
         input.setAttribute('aria-invalid', 'true');
-        feedback.textContent = 'Введите код от 1 до 7 символов, например JR.';
+        feedback.textContent = 'Введите код из архива, например 2-JR.';
         input.focus();
         return;
       }
-      startRun({ scenario, profession, mode, kit }, seed);
+      startRun({ scenario, profession, mode, kit, mapVersion: map?.mapVersion }, map?.seed);
     }, 'primary'));
   }
   function paintSheet() {
@@ -1689,7 +1689,7 @@
   document.querySelectorAll('i[data-icon]').forEach(i => A.icon(i, i.dataset.icon));
   $('play').onclick = () => { if (!state.result) { state.pause = !state.pause; hud(); save(); } };
   $('speed').onclick = () => { state.speed = ({ 1: 2, 2: 3, 3: 1 })[state.speed]; hud(); save(); };
-  $('center').onclick = () => { view.follow = null; recenter(C.home, true); };
+  $('center').onclick = () => { view.follow = null; recenter(C.campPosition(state), true); };
   $('immersive').onclick = () => {
     const hidden = game.classList.toggle('immersive');
     $('immersive').setAttribute('aria-label', hidden ? 'Показать интерфейс' : 'Скрыть интерфейс');
@@ -1737,7 +1737,6 @@
   });
   window.addEventListener('pagehide', () => { audio?.suspend(); save(); });
   new ResizeObserver(resize).observe(canvas);
-  const tickMs = 455;
   let drawnAt = -Infinity, effects = [];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sheetPausesTime = () => sheet.open && modalPanels.has(panel);
@@ -1749,6 +1748,7 @@
     audio?.playEffect(event.kind, Math.max(0, 1 - distance * 1.65));
   }
   function frame(now) {
+    const tickMs = C.tickDuration(state);
     if (last !== null) {
       if (sheetPausesTime()) {
         for (const event of effects) event.start += now - last;
