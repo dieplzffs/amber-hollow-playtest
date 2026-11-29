@@ -322,7 +322,7 @@
         tip.append(shape);
       }
       const button = el('button', repeatPlacement() ? 'Готово' : 'Отмена');
-      button.onclick = () => { placing = null; target = null; updateDraft(); message(''); selectTab(); };
+      button.onclick = stopPlacement;
       tip.append(button);
     } else if (text) tipTimer = setTimeout(() => { tip.hidden = true; }, 2600);
   }
@@ -339,6 +339,18 @@
   const batchPlacement = () => wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   const repeatPlacement = () => batchPlacement() || C.furniture.includes(placing);
+  function resetPlacementDrag() {
+    mark = null;
+    if (pointers.size) moved = true;
+    updateDraft();
+  }
+  function stopPlacement() {
+    placing = null;
+    target = null;
+    resetPlacementDrag();
+    message('');
+    selectTab();
+  }
   function mapCell(p) {
     const x = Math.floor((p.x - view.x) / (A.T * view.scale));
     const y = Math.floor((p.y - view.y) / (A.T * view.scale));
@@ -428,7 +440,7 @@
       if (count) save();
       const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята' })[placing];
       message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
-        (placing === 'cancel' ? 'На участке нет чертежей' : 'Нет подходящих клеток'), true);
+        (placing === 'cancel' ? 'На участке нет заданий' : 'Нет подходящих клеток'), true);
       return;
     }
     if (!placing && !state.result) {
@@ -495,7 +507,7 @@
   }
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
-  const toolName = type => ({ cancel: 'Отмена чертежей', dismantle: 'Разобрать',
+  const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
     mineArea: 'Добыть руду и камень', clearArea: 'Расчистить деревья', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
   function placementHint(status) {
@@ -509,6 +521,7 @@
   function selectTool(id, contour = false) {
     placing = id; perimeter = contour; target = null;
     buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(id));
+    resetPlacementDrag();
     setCatalog(false);
     close();
     placementHint();
@@ -523,10 +536,11 @@
   let buildCategory = 0;
   const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
     stockpile: 'stockpile', removeStockpile: 'close' };
+  const toolShortcuts = { cancel: 'C', dismantle: 'X' };
   function showCatalog() {
     if (state.result || saveConflict) return;
     if (!palette.hidden) { setCatalog(false); selectTab(); return; }
-    placing = null; target = null; updateDraft(); message('');
+    placing = null; target = null; resetPlacementDrag(); message('');
     close();
     selectTab('build');
     const tools = $('build-tools'), categories = $('build-categories');
@@ -541,7 +555,9 @@
         const card = el('button');
         const icon = toolIcons[id] ? trailIcon(toolIcons[id]) : A.buildThumb(id);
         card.setAttribute('aria-label', name);
-        card.title = restriction || C.project(id)?.text || name;
+        const shortcut = toolShortcuts[id];
+        card.title = restriction || (C.project(id)?.text || name) + (shortcut ? ' · ' + shortcut : '');
+        if (shortcut) card.setAttribute('aria-keyshortcuts', shortcut);
         card.disabled = !!restriction;
         const price = C.project(id)?.cost;
         const detail = restriction ? 'Закрыто' : price ? price + supplyName(id) :
@@ -587,7 +603,10 @@
     updatePanel = null;
     game.classList.remove('inspector-open');
     buildingAt = null;
-    if (sheet.open) sheet.close();
+    if (sheet.open) {
+      if (sheet.contains(document.activeElement)) document.activeElement.blur();
+      sheet.close();
+    }
     selectTab(placing ? 'build' : undefined);
   }
   function nextInterrupt() {
@@ -1250,6 +1269,10 @@
       description('В «Стройке» проведите контур стен, поставьте дверь и отметьте спальные места внутри. Крыша появится над закрытой комнатой с доступом через дверь. Размечайте посевы и склады в разделе «Зоны».');
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Переживите 14 дней. Угли за экспедицию открывают наследие для новых забегов.');
+      section('Клавиатура');
+      description('Пробел — пауза · 1, 2, 3 — скорость · WASD или стрелки — камера · Home — к костру.');
+      description('B — стройка · F1 — работы · C — отменить задание или выбрать отмену по области · X — разборка.');
+      description('Esc — выйти из инструмента или окна, снять выделение либо открыть меню. Правый клик на карте тоже выходит из инструмента.');
     } else if (panel === 'restart') {
       title('Перезапустить забег?');
       description('Начнётся новый забег на случайной карте. Стартовые условия, наследие и настройки сохранятся.');
@@ -1687,9 +1710,21 @@
     body.append(grid);
   }
   document.querySelectorAll('i[data-icon]').forEach(i => A.icon(i, i.dataset.icon));
-  $('play').onclick = () => { if (!state.result) { state.pause = !state.pause; hud(); save(); } };
-  $('speed').onclick = () => { state.speed = ({ 1: 2, 2: 3, 3: 1 })[state.speed]; hud(); save(); };
-  $('center').onclick = () => { view.follow = null; recenter(C.campPosition(state), true); };
+  function toggleTime() {
+    if (state.result || saveConflict) return;
+    state.pause = !state.pause;
+    hud(); save();
+  }
+  function setSpeed(speed, resume = false) {
+    if (state.result || saveConflict) return;
+    state.speed = speed;
+    if (resume) state.pause = false;
+    hud(); save();
+  }
+  function centerCamp() { view.follow = null; recenter(C.campPosition(state), true); }
+  $('play').onclick = toggleTime;
+  $('speed').onclick = () => setSpeed(state.speed % 3 + 1);
+  $('center').onclick = centerCamp;
   $('immersive').onclick = () => {
     const hidden = game.classList.toggle('immersive');
     $('immersive').setAttribute('aria-label', hidden ? 'Показать интерфейс' : 'Скрыть интерфейс');
@@ -1707,9 +1742,69 @@
   $('notice').onclick = () => { journalFilter = 'all'; open('journal'); };
   $('close').onclick = close;
   sheet.addEventListener('cancel', e => { e.preventDefault(); if (!guarded()) close(); });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && sheet.open && !modalPanels.has(panel)) { e.preventDefault(); close(); }
+  function backOut() {
+    if (guarded()) return true;
+    if (sheet.open) close();
+    else if (!palette.hidden) { setCatalog(false); selectTab(); }
+    else if (placing) stopPlacement();
+    else if (target !== null || selected !== null || view.follow !== null) {
+      target = selected = view.follow = null;
+      hud();
+    } else return false;
+    return true;
+  }
+  canvas.addEventListener('contextmenu', event => { if (backOut()) event.preventDefault(); });
+  const cameraKeys = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+    KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+  const speedKeys = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 };
+  const heldCameraKeys = new Set();
+  const isEditing = target => target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches('input, textarea, select'));
+  function cancelOrder() {
+    if (panel === 'tile' && target !== null && C.setOrder(state, target, null)) {
+      save(); paintSheet();
+    } else selectTool('cancel');
+  }
+  const shortcuts = { Space: toggleTime, KeyB: showCatalog, F1: () => openWork(),
+    KeyC: cancelOrder, KeyX: () => selectTool('dismantle'), Home: centerCamp };
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    const { code } = event;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat && !backOut()) open('menu');
+      return;
+    }
+    if (isEditing(event.target) || state.result || (sheet.open && modalPanels.has(panel))) return;
+    if (cameraKeys[code]) {
+      event.preventDefault();
+      heldCameraKeys.add(code);
+      return;
+    }
+    if (code === 'Space' && event.target instanceof Element && event.target.closest('button:focus-visible, a:focus-visible')) return;
+    const speed = speedKeys[code], handler = shortcuts[code];
+    if (!speed && !handler) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    audio?.wake();
+    if (speed) setSpeed(speed, true);
+    else handler();
   });
+  document.addEventListener('keyup', event => heldCameraKeys.delete(event.code));
+  document.addEventListener('focusin', event => { if (isEditing(event.target)) heldCameraKeys.clear(); });
+  window.addEventListener('blur', () => heldCameraKeys.clear());
+  function panWithKeyboard(delta) {
+    if (!heldCameraKeys.size || pointers.size || (sheet.open && modalPanels.has(panel))) return;
+    const directions = new Set([...heldCameraKeys].map(code => cameraKeys[code]));
+    const x = Number(directions.has('left')) - Number(directions.has('right'));
+    const y = Number(directions.has('up')) - Number(directions.has('down'));
+    if (!x && !y) return;
+    const distance = Math.min(50, delta) * .32 / Math.hypot(x, y);
+    view.follow = null;
+    view.x += x * distance;
+    view.y += y * distance;
+    clampView();
+  }
   function onBackdrop(event) {
     const bounds = sheet.getBoundingClientRect();
     return event.target === sheet &&
@@ -1732,7 +1827,7 @@
     try { if (localStorage.getItem(key) !== browserSave) showSaveConflict(); } catch (_) { /* The save path handles unavailable storage. */ }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { audio?.suspend(); state.pause = true; hud(); save(); }
+    if (document.hidden) { heldCameraKeys.clear(); audio?.suspend(); state.pause = true; hud(); save(); }
     last = null;
   });
   window.addEventListener('pagehide', () => { audio?.suspend(); save(); });
@@ -1750,6 +1845,7 @@
   function frame(now) {
     const tickMs = C.tickDuration(state);
     if (last !== null) {
+      panWithKeyboard(now - last);
       if (sheetPausesTime()) {
         for (const event of effects) event.start += now - last;
       } else if (!state.pause) elapsed += Math.min(80, now - last) * state.speed;

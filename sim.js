@@ -1855,7 +1855,7 @@
     return true;
   }
   function placementCells(s, cells, type) {
-    if (type === 'cancel') return cells.filter(pos => blueprint(s.tiles[pos]));
+    if (type === 'cancel') return cells.filter(pos => s.tiles[pos]?.order);
     const pathsFromCamp = paths(s, campPosition(s), -1, undefined, navigationGrid(s, true));
     if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
       const tile = s.tiles[pos];
