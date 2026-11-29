@@ -3,9 +3,6 @@
   const { W, H, DAY } = Colony;
   const T = 24, WIDTH = W * T, HEIGHT = H * T, MARGIN = 12 * T;
   const OVERHANG = 18, SIDE = 3;
-  const surroundings = document.createElement('canvas');
-  surroundings.width = WIDTH + MARGIN * 2;
-  surroundings.height = HEIGHT + MARGIN * 2;
   const ground = document.createElement('canvas');
   const ctx = ground.getContext('2d');
   const rect = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
@@ -223,37 +220,6 @@
     poly(g, '#849382', px, py, [[1,3],[width - 4,0],[width,2],[width - 2,6],[4,7],[0,5]]);
     poly(g, '#aab7a8', px, py, [[1,3],[width - 4,0],[width,2],[width - 4,4],[4,3],[1,5]]);
     if (roll > .58) rect(g, '#c0cbbd', px + 3, py + 2, Math.max(2, width - 9), 1);
-  }
-  let surroundingsKey;
-  function forest({ seed, tiles, weather, scenario }, ink) {
-    const snow = weather === 'cold';
-    const stamp = seed + ':' + snow + ':' + scenario + ':' + ink;
-    if (surroundingsKey === stamp) return;
-    surroundingsKey = stamp;
-    const g = surroundings.getContext('2d');
-    const edge = MARGIN / T;
-    const north = tiles.slice(0, W).findIndex(t => t.type === 'water');
-    const south = tiles.slice(-W).findIndex(t => t.type === 'water');
-    const bridge = Math.floor(tiles.findIndex(t => t.type === 'bridge' || t.type === 'wreck') / W);
-    const riverBends = [0, 0, 1, 1, 2, 2, 2, 1, 1, 0, 0, 0];
-    const trees = [];
-    g.clearRect(0, 0, surroundings.width, surroundings.height);
-    for (let y = -edge; y < H + edge; y++) {
-      for (let x = -edge; x < W + edge; x++) {
-        if (x >= 0 && y >= 0 && x < W && y < H) continue;
-        const px = MARGIN + x * T, py = MARGIN + y * T;
-        const cell = (y + edge) * (W + edge * 2) + x + edge;
-        const key = cell * 313 + seed;
-        const river = y < 0 ? north + riverBends[-y - 1] : y >= H ? south - riverBends[y - H] : -edge - 2;
-        const type = x === river || x === river + 1 ? 'water' : y === bridge && x < 0 && x > -9 ? 'path' : 'grass';
-        const variant = Math.floor(noise(key + 3) * 6);
-        terrain(g, px, py, key, type, snow, undefined, ink);
-        if (type === 'water') banks(g, px, py, x === river + 1, x === river);
-        if (snow && type === 'grass') groundSnow(g, px, py, key);
-        if (type === 'grass' && noise(key + 53) < .76) trees.push({ px, py, cell, variant });
-      }
-    }
-    for (const { px, py, cell, variant } of trees) sprite(g, px, py, cell, { type: 'tree', variant }, 0, snow, ink);
   }
   const props = {
     sleepSpot: [
@@ -1133,15 +1099,19 @@
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
     reduced = false, graphics = 'pixel') {
     const ink = graphics === 'ink';
-    forest(s, ink);
     landscape(s, ink, canvas, view);
     const g = canvas.getContext('2d');
+    const mapX = Math.round(view.x), mapY = Math.round(view.y);
+    const mist = g.createLinearGradient(0, 0, 0, canvas.height);
+    mist.addColorStop(0, ink ? '#252125' : '#212b2b');
+    mist.addColorStop(.48, ink ? '#403a3d' : '#394947');
+    mist.addColorStop(1, ink ? '#262226' : '#222d2d');
     g.imageSmoothingEnabled = true;
-    rect(g, ink ? '#352e2a' : '#27362d', 0, 0, canvas.width, canvas.height);
+    rect(g, mist, 0, 0, canvas.width, canvas.height);
     g.save();
-    g.translate(Math.round(view.x), Math.round(view.y));
+    g.translate(mapX, mapY);
     g.scale(view.scale, view.scale);
-    g.drawImage(surroundings, -MARGIN, -MARGIN);
+    g.beginPath(); g.rect(0, 0, WIDTH, HEIGHT); g.clip();
     g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
       ground.width / rasterScale, ground.height / rasterScale);
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
@@ -1149,7 +1119,7 @@
     const fx = Colony.home % W * T + 12, fy = Math.floor(Colony.home / W) * T + 12;
     const flicker = Math.floor(timestamp / 125) % 4;
     if (s.tick > 4 && daylight < 1) {
-      rect(g, `rgba(18, 35, 55, ${.48 * (1 - daylight)})`, -MARGIN, -MARGIN, surroundings.width, surroundings.height);
+      rect(g, `rgba(18, 35, 55, ${.48 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);
     }
     const embers = s.weather === 'cold' && !s.fuel && (hour >= 23 || hour < 6);
     const radius = embers ? 12 : Math.round(29 + (1 - daylight) * 14) + flicker;
@@ -1263,7 +1233,7 @@
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
     if (s.weather === 'fog' || s.weather === 'cold') {
-      rect(g, s.weather === 'fog' ? '#b4bbb728' : '#819bb12c', -MARGIN, -MARGIN, surroundings.width, surroundings.height);
+      rect(g, s.weather === 'fog' ? '#b4bbb728' : '#819bb12c', 0, 0, WIDTH, HEIGHT);
     }
     for (const event of effects) drawWorkEffect(g, event, timestamp, reduced);
     g.restore();
@@ -1284,11 +1254,14 @@
     if (s.weather === 'rain' || s.weather === 'cold') {
       const rain = s.weather === 'rain';
       const count = Math.min(rain ? 70 : 36, Math.round(canvas.width * canvas.height / (rain ? 6400 : 11000)));
+      g.save();
+      g.beginPath(); g.rect(mapX, mapY, WIDTH * view.scale, HEIGHT * view.scale); g.clip();
       for (let i = 0; i < count; i++) {
         const x = (noise(i * 7) * canvas.width + timestamp / (rain ? 50 : 100)) % canvas.width;
         const y = (noise(i * 13) * canvas.height + timestamp / (rain ? 7 : 36)) % canvas.height;
         rect(g, rain ? '#a9c5be77' : '#d1dadf8e', x | 0, y | 0, 1 + Number(!rain && i % 3 === 0), rain ? 5 : 2);
       }
+      g.restore();
     }
     drawEffectLabels(g, canvas, view, effects, timestamp, reduced);
   }
