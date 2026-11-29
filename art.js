@@ -358,47 +358,87 @@
     }
     g.restore();
   }
-  function drawWalls(g, tile, x, y, index, tiles, snow) {
-    const door = tile.type === 'door';
-    if (!door && !Colony.walls.includes(tile.type)) return;
-    const joins = pos => Colony.walls.includes(tiles[pos]?.type) || tiles[pos]?.type === 'door';
-    const left = index % W > 0 && joins(index - 1), right = index % W < W - 1 && joins(index + 1);
-    const up = joins(index - W), down = joins(index + W);
+  const wallLeft = 1, wallRight = 2, wallUp = 4, wallDown = 8;
+  const wallType = type => type === 'door' || Colony.walls.includes(type);
+  function wallMask(joins) {
+    return (joins(-1) ? wallLeft : 0) | (joins(1) ? wallRight : 0) |
+      (joins(-W) ? wallUp : 0) | (joins(W) ? wallDown : 0);
+  }
+  function wallFootprint(mask, halfWidth) {
+    const part = new Path2D();
+    const reach = T / 2 + .75, length = reach - halfWidth;
+    part.rect(-halfWidth, -halfWidth, halfWidth * 2, halfWidth * 2);
+    if (mask & wallLeft) part.rect(-reach, -halfWidth, length, halfWidth * 2);
+    if (mask & wallRight) part.rect(halfWidth, -halfWidth, length, halfWidth * 2);
+    if (mask & wallUp) part.rect(-halfWidth, -reach, halfWidth * 2, length);
+    if (mask & wallDown) part.rect(-halfWidth, halfWidth, halfWidth * 2, length);
+    return part;
+  }
+  const wallShapes = Array.from({ length: 16 }, (_, mask) => ({
+    rim: wallFootprint(mask, 7), face: wallFootprint(mask, 5.6), plan: wallFootprint(mask, 3.7)
+  }));
+  const wallFinish = {
+    wall: ['#ab815b', '#cfab79', '#755339'],
+    stoneWall: ['#87877f', '#b9b9a5', '#555952'],
+    blockWall: ['#a28e77', '#cab79a', '#6f5c4e'],
+    ironWall: ['#75888f', '#b5c4c3', '#4c626c'],
+    door: ['#98714f', '#c6a17a', '#694836']
+  };
+  const doorPanel = roundedPath(-6.5, -4.8, 13, 9.6, 1.1);
+  const doorBoards = new Path2D('M-4-3V3M0-3V3M4-3V3');
+  const doorVertical = mask => Number(!!(mask & wallUp)) + Number(!!(mask & wallDown)) >
+    Number(!!(mask & wallLeft)) + Number(!!(mask & wallRight));
+  function drawWallRim(g, x, y, mask) {
     g.save();
-    g.translate(x + 12, y + 12);
-    if (door) {
-      if ((up || down) && !left && !right) g.rotate(Math.PI / 2);
-      inkShape(g, roundedPath(-12, -4, 24, 8, 1), '#ad7b53');
-      inkShape(g, new Path2D('M-9-4V4M9-4V4M-7-1Q0-2 7-1'), null, '#6e4a37');
-      inkOval(g, '#e6ca82', 5, 1, 1, .85, true);
+    g.translate(x + T / 2, y + T / 2);
+    g.fillStyle = inkEdge;
+    g.fill(wallShapes[mask].rim);
+    g.restore();
+  }
+  function drawWallFace(g, type, x, y, mask, snow) {
+    const [face, light, dark] = wallFinish[type];
+    g.save();
+    g.translate(x + T / 2, y + T / 2);
+    g.fillStyle = face;
+    g.fill(wallShapes[mask].face);
+    if (type === 'door') {
+      if (doorVertical(mask)) g.rotate(Math.PI / 2);
+      inkShape(g, doorPanel, '#c19465');
+      inkShape(g, doorBoards, null, dark);
+      inkOval(g, '#ead39a', 5.3, .3, 1.05, .95, true);
     } else {
-      const [material, edge] = ({ ironWall: ['#70828b', '#bec8c6'], stoneWall: ['#858479', '#b9b9a7'],
-        blockWall: ['#978974', '#c9b398'] })[tile.type] ?? ['#987254', '#c5a279'];
-      const segment = outline => {
-        g.lineWidth = outline ? 11 : 8;
-        g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = outline ? inkEdge : material;
-        g.beginPath();
-        g.moveTo(left ? -13 : -5, 0); g.lineTo(right ? 13 : 5, 0);
-        if (up || down) { g.moveTo(0, up ? -13 : 0); g.lineTo(0, down ? 13 : 0); }
-        g.stroke();
-      };
-      segment(true); segment(false);
-      g.strokeStyle = snow ? '#dbdfcb' : edge;
+      const horizontal = !mask || (mask & (wallLeft | wallRight)) !== 0;
+      const vertical = mask & (wallUp | wallDown);
+      const left = mask & wallLeft ? -T / 2 : -4, right = mask & wallRight ? T / 2 : 4;
+      const top = mask & wallUp ? -T / 2 : -4, bottom = mask & wallDown ? T / 2 : 4;
+      g.lineCap = 'butt';
       g.lineWidth = 1;
-      g.beginPath(); g.moveTo(left ? -12 : -4, -2.5); g.lineTo(right ? 12 : 4, -2.5);
-      if (up || down) { g.moveTo(-2.5, up ? -12 : 0); g.lineTo(-2.5, down ? 12 : 0); }
-      g.stroke();
-      g.strokeStyle = '#4e413d93';
-      g.lineWidth = .8;
+      g.strokeStyle = snow ? '#dbdfcb' : light;
       g.beginPath();
-      if (tile.type === 'wall') {
-        g.moveTo(-6, 1.6); g.quadraticCurveTo(0, .8, 6, 1.6);
-      } else {
-        g.moveTo(-7, .5); g.lineTo(7, .5);
-        g.moveTo(-3, -.3); g.lineTo(-3, -3);
-        g.moveTo(3, 1); g.lineTo(3, 3);
-      }
+      if (horizontal) { g.moveTo(left, -4); g.lineTo(right, -4); }
+      if (vertical) { g.moveTo(-4, top); g.lineTo(-4, bottom); }
       g.stroke();
+      g.strokeStyle = dark;
+      g.beginPath();
+      if (horizontal) { g.moveTo(left, 4); g.lineTo(right, 4); }
+      if (vertical) { g.moveTo(4, top); g.lineTo(4, bottom); }
+      g.stroke();
+      if (type === 'ironWall') {
+        inkOval(g, light, -2, 0, .75, .7);
+        inkOval(g, light, 2, 0, .75, .7);
+      } else if (type === 'wall') {
+        g.globalAlpha = .5;
+        g.beginPath();
+        if (horizontal) { g.moveTo(-3, 1); g.quadraticCurveTo(0, -.1, 3, .7); }
+        if (vertical && !horizontal) { g.moveTo(1, -3); g.quadraticCurveTo(.1, 0, .8, 3); }
+        g.stroke();
+      } else {
+        g.globalAlpha = .55;
+        g.beginPath();
+        if (horizontal) { g.moveTo(-2.5, 3); g.lineTo(-1.5, -.3); g.lineTo(2.5, -1); }
+        if (vertical && !horizontal) { g.moveTo(-3, -2.5); g.lineTo(.3, -1.5); g.lineTo(1, 2.5); }
+        g.stroke();
+      }
     }
     g.restore();
   }
@@ -431,8 +471,11 @@
     if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
     else {
       sprite(g, x, y, 0, tile, 0);
-      const sides = Colony.walls.includes(type) ? { 0: tile, 2: tile } : {};
-      drawWalls(g, tile, x, y, 1, sides, false);
+      if (wallType(type)) {
+        const mask = type === 'door' ? 0 : wallLeft | wallRight;
+        drawWallRim(g, x, y, mask);
+        drawWallFace(g, type, x, y, mask, false);
+      }
     }
   }
   function buildThumb(type) {
@@ -451,16 +494,19 @@
     g.strokeStyle = color;
     g.fillStyle = color;
     const outline = (dx, dy, w, h) => g.strokeRect(x + dx + .5, y + dy + .5, w, h);
-    if (Colony.walls.includes(type)) {
-      outline(7, 7, 9, 9);
-      if (connected(-1)) g.fillRect(x, y + 11, 7, 2);
-      if (connected(1)) g.fillRect(x + 17, y + 11, 7, 2);
-      if (connected(-W)) g.fillRect(x + 11, y, 2, 7);
-      if (connected(W)) g.fillRect(x + 11, y + 17, 2, 7);
+    if (wallType(type)) {
+      const mask = wallMask(connected);
+      g.save();
+      g.translate(x + T / 2, y + T / 2);
+      g.fill(wallShapes[mask].plan);
+      if (type === 'door') {
+        if (doorVertical(mask)) g.rotate(Math.PI / 2);
+        g.fillStyle = '#2c463c';
+        g.fillRect(-1, -3, 2, 6);
+      }
+      g.restore();
     } else if (type === 'bed') {
       outline(6, 3, 11, 17); outline(8, 5, 7, 4);
-    } else if (type === 'door') {
-      outline(4, 8, 15, 7); g.fillRect(x + 15, y + 11, 2, 2);
     } else if (Colony.floors.includes(type)) {
       outline(4, 4, 15, 15);
       g.fillRect(x + 5, y + 9, 14, 1); g.fillRect(x + 5, y + 14, 14, 1);
@@ -488,11 +534,13 @@
       outline(5, 5, 13, 13); outline(9, 9, 5, 5);
     }
   }
-  function neighboringPlans(tiles, pos, offset) {
-    if ((offset === -1 && pos % W === 0) || (offset === 1 && pos % W === W - 1)) return false;
-    const tile = tiles[pos + offset];
-    const type = Colony.blueprint(tile) ?? tile?.type;
-    return Colony.walls.includes(type) || type === 'door';
+  function wallNeighbor(pos, offset) {
+    if ((offset === -1 && pos % W === 0) || (offset === 1 && pos % W === W - 1)) return undefined;
+    return pos + offset;
+  }
+  function neighboringWalls(tiles, pos, offset, planned = false) {
+    const tile = tiles[wallNeighbor(pos, offset)];
+    return wallType((planned ? Colony.blueprint(tile) : null) ?? tile?.type);
   }
   let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
   function invalidateTerrain() { landscapeState = null; }
@@ -578,6 +626,7 @@
         planMark(ctx, x, y, 'stockpile', '#b5e2ccad');
       }
     }
+    const wallsOnScreen = [], ordersOnScreen = [];
     for (const index of visible) {
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
@@ -586,12 +635,23 @@
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
       sprite(ctx, x, y, index, tile, s.tick, snow, ink);
       ctx.globalAlpha = 1;
-      drawWalls(ctx, tile, x, y, index, s.tiles, snow && !indoors[index]);
+      if (wallType(tile.type)) {
+        const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
+        wallsOnScreen.push({ type: tile.type, x, y, mask, snow: snow && !indoors[index] });
+      }
+      if (tile.order) ordersOnScreen.push(index);
+    }
+    // Lay down the complete rim before any wall faces so no rim covers a joint.
+    for (const { x, y, mask } of wallsOnScreen) drawWallRim(ctx, x, y, mask);
+    for (const wall of wallsOnScreen) drawWallFace(ctx, wall.type, wall.x, wall.y, wall.mask, wall.snow);
+    for (const index of ordersOnScreen) {
+      const tile = s.tiles[index];
+      const x = index % W * T, y = Math.floor(index / W) * T;
       const blueprint = Colony.blueprint(tile);
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
         rect(ctx, '#1e382ccf', x + 1, y + 1, T - 2, T - 2);
-        planMark(ctx, x, y, blueprint, color, offset => neighboringPlans(s.tiles, index, offset));
+        planMark(ctx, x, y, blueprint, color, offset => neighboringWalls(s.tiles, index, offset, true));
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
       } else if (tile.order) {
         ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
@@ -1165,7 +1225,7 @@
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
         planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
-          offset => validCells.has(pos + offset) || neighboringPlans(s.tiles, pos, offset));
+          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true));
       }
     }
     trailMarks(g, s);
