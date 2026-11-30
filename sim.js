@@ -3281,9 +3281,9 @@
     addPile(s, person.pos, key, amount);
     delete person.carry;
   }
-  function prioritizePile(s, pos) {
+  function prioritizePile(s, pos, key) {
     if (s.result) return false;
-    const piles = s.piles.filter(pile => pile.pos === pos);
+    const piles = s.piles.filter(pile => pile.pos === pos && (key === undefined || key === pile.key));
     for (const pile of piles) pile.urgent = true;
     return piles.length > 0;
   }

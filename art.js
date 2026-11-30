@@ -902,6 +902,13 @@
     g.strokeStyle = color;
     g.strokeRect(left * T + .5, top * T + .5, (right - left + 1) * T - 1, (bottom - top + 1) * T - 1);
   }
+  function selectionEllipse(g, x, y, rx, ry, color) {
+    g.save();
+    g.strokeStyle = color;
+    g.lineWidth = 1;
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
   function outlineArea(g, inside, left, right, firstRow, lastRow) {
     g.strokeStyle = '#e7bd88';
     g.beginPath();
@@ -1911,7 +1918,7 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
@@ -2032,7 +2039,9 @@
     for (const pile of [...s.piles, ...s.stacks]) {
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
-        drawCargo(g, pile, col * T + 12, row * T + 13, view.scale >= .9, ink);
+        const x = col * T + 12, y = row * T + 13;
+        if (pile === cargo) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
+        drawCargo(g, pile, x, y, view.scale >= .9, ink);
       }
     }
     for (const animal of animals) {
@@ -2041,6 +2050,7 @@
       const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
       const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
       if (x < left * T || x > right * T || y < firstRow * T || y > lastRow * T) continue;
+      if (animal.id === selectedAnimal) selectionEllipse(g, x, y + 3, 12, 5, '#f7c481');
       if (lowDetail) { drawThreatMarker(g, x, y, animal, true); continue; }
       const handler = handlers.get(animal.id);
       if (handler) {
@@ -2078,7 +2088,7 @@
       const x = Math.round(((c.from % W) * (1 - stride) + (c.pos % W) * stride) * T + 12 + rx + Math.cos(angle) * lean);
       const y = Math.round((Math.floor(c.from / W) * (1 - stride) + Math.floor(c.pos / W) * stride) * T + 15 + ry + Math.sin(angle) * lean);
       if (c.id === selected || group?.has(c.id) || c.drafted) {
-        g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
+        selectionEllipse(g, x, y + 3, 8, 4, c.drafted ? '#a9dccc' : '#f7c481');
       }
       const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
         !c.drafted && !c.defense && (c.pos === c.from || stride > .9);

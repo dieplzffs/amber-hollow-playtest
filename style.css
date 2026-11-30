@@ -272,6 +272,10 @@ article.perk-card{grid-template-columns:58px minmax(0,1fr);min-height:76px;box-s
   .hud-bottom{width:min(460px,calc(100% - 2 * var(--edge)));max-width:none;right:auto;margin-inline:0}
   dialog[open]:not(:modal){inset:auto auto calc(var(--bottom) + 54px) var(--left);width:min(460px,calc(100% - 2 * var(--edge)));margin:0}
 }
+dialog[data-map-side][open]:not(:modal),dialog[data-map-side]:not(:modal) .sheet-frame{
+  max-height:min(58dvh,calc(var(--map-sheet-room) - max(var(--top),var(--bottom)) - 56px));
+}
+dialog[data-map-side=top][open]:not(:modal){top:calc(var(--top) + 56px);bottom:auto}
 @media (max-width:345px){
   .resource{gap:2px}.resource i{width:14px;height:14px}
   .supplies{gap:4px;padding-inline:5px}

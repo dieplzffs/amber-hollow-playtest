@@ -34,6 +34,7 @@
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const view = { x: 0, y: 0, width: 0, height: 0, ratio: 1, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
+  let mapSelection = null, selectedCargo = null;
   const selectedGroup = new Set();
   const isSelected = id => selected === id || selectedGroup.has(id);
   let elapsed = 0, hasAdvanced = false, savedAt = state.tick, peopleKey = '', tipTimer;
@@ -600,16 +601,16 @@
     if (!placing && !moveTargeting && !state.result) {
       const place = A.siteLabels(canvas, view, state).find(label => p.x >= label.x && p.x <= label.x + label.width &&
         p.y >= label.y - 4 && p.y <= label.y + label.height + 4);
-      if (place) { recenter(place.pos, true); actOnTile(place.pos); return; }
+      if (place) { recenter(place.pos, true); actOnTile(place.pos, view.height / 2); return; }
       const radius = e.pointerType === 'touch' ? 22 : 11;
       const marker = state.trails.locations.find(location => {
         const cx = (location.pos % C.W * A.T + 12) * view.scale + view.x;
         const cy = (Math.floor(location.pos / C.W) * A.T + 11) * view.scale + view.y;
         return Math.hypot(p.x - cx, p.y - cy) <= Math.max(radius, A.T * view.scale * .36);
       });
-      if (marker) { target = marker.pos; inspectRoute(marker.id); return; }
+      if (marker && (cell === marker.pos || view.scale < view.base * .6)) { actOnTile(marker.pos, p.y); return; }
     }
-    if (cell !== null) actOnTile(cell);
+    if (cell !== null) actOnTile(cell, p.y);
     else if (placing || moveTargeting) message('Выберите клетку внутри долины', true);
   });
   function applyArea(cells) {
@@ -655,7 +656,7 @@
     hud();
     save();
   }
-  function actOnTile(pos) {
+  function actOnTile(pos, tapY) {
     if (state.result) return;
     if (moveTargeting === 'guard') {
       const stationed = C.orderGuard(state, pos);
@@ -675,22 +676,47 @@
       queueBuild(pos, placing);
       return;
     }
-    const anchor = C.buildingAnchor(state, pos);
-    target = anchor;
-    if (anchor !== pos) { open('tile'); return; }
+    const anchor = C.buildingAnchor(state, pos), tile = state.tiles[anchor];
+    const choices = [];
     const trail = state.trails.locations.find(location => location.pos === pos);
-    const person = C.campCrew(state).find(c => c.pos === pos);
-    const animal = C.activeAnimals(state).find(entry => entry.pos === pos);
     const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
-    if (trail) inspectRoute(trail.id);
-    else if (den) inspectDen(den);
-    else if (animal?.threat) inspectAnimal(animal);
-    else if (C.zoneAt(state, pos) || C.stackAt(state, pos) || state.piles.some(pile => pile.pos === pos)) open('tile');
-    else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
-    else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
-    else if (C.removable(state.tiles[pos])) open('tile');
-    else if (person) focusPerson(person.id, false);
-    else open('tile');
+    const animals = C.activeAnimals(state).filter(animal => animal.pos === pos);
+    if (trail) choices.push({ kind: 'route', id: trail.id });
+    if (den) choices.push({ kind: 'den', id: den });
+    for (const animal of animals) if (animal.threat) choices.push({ kind: 'animal', id: animal.id, animal });
+    const tileChoice = { kind: 'tile', id: anchor };
+    if (anchor !== pos || tile.order || tile.floor || C.zoneAt(state, pos) || C.berryBush(tile) ||
+        !['grass', 'path', 'water', 'pond'].includes(tile.type)) choices.push(tileChoice);
+    for (const item of state.piles) if (item.pos === pos) choices.push({ kind: 'pile', id: item });
+    for (const item of state.stacks) if (item.pos === pos) choices.push({ kind: 'stack', id: item });
+    for (const animal of animals) if (!animal.threat) choices.push({ kind: 'animal', id: animal.id, animal });
+    for (const person of C.campCrew(state)) if (person.pos === pos) choices.push({ kind: 'person', id: person.id });
+    if (!choices.length) choices.push(tileChoice);
+
+    const previous = mapSelection?.pos === pos ? choices.findIndex(choice =>
+      choice.kind === mapSelection.kind && choice.id === mapSelection.id) : -1;
+    const choice = choices[(previous + 1) % choices.length];
+    if (choice.kind === 'person') focusPerson(choice.id, false);
+    else {
+      selectedGroup.clear(); selected = null; view.follow = null; target = anchor;
+      if (choice.kind === 'route') inspectRoute(choice.id);
+      else if (choice.kind === 'den') inspectDen(choice.id, false);
+      else if (choice.kind === 'animal') inspectAnimal(choice.animal, false);
+      else if (choice.kind === 'tile') open('tile');
+      else {
+        target = null;
+        selectedCargo = { item: choice.id, stored: choice.kind === 'stack' };
+        open('cargo');
+      }
+      hud();
+    }
+    mapSelection = { pos, kind: choice.kind, id: choice.id };
+    if (choices.length > 1) {
+      const top = tapY >= view.height / 2;
+      sheet.dataset.mapSide = top ? 'top' : 'bottom';
+      const room = (top ? tapY / view.height : 1 - tapY / view.height) * canvas.clientHeight;
+      sheet.style.setProperty('--map-sheet-room', `${room - 12}px`);
+    }
   }
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
@@ -799,6 +825,8 @@
   }
   function open(name, buildPosition = null) {
     if (saveConflict && name !== 'saveConflict') return;
+    resetMapSelection();
+    if (name !== 'cargo') selectedCargo = null;
     setCatalog(false);
     if (panel !== name) {
       if (name === 'result') audio?.cue(state.result.won ? 'win' : 'loss');
@@ -819,6 +847,8 @@
   }
   function close() {
     if (saveConflict) return;
+    resetMapSelection();
+    selectedCargo = null;
     panel = null;
     updateAnimalCard = null;
     updatePanel = null;
@@ -829,6 +859,11 @@
       sheet.close();
     }
     selectTab(placing ? 'build' : undefined);
+  }
+  function resetMapSelection() {
+    mapSelection = null;
+    delete sheet.dataset.mapSide;
+    sheet.style.removeProperty('--map-sheet-room');
   }
   function nextInterrupt() {
     if (saveConflict) return;
@@ -1032,12 +1067,12 @@
       message(site.name);
     }));
   }
-  function inspectDen(id) {
+  function inspectDen(id, center = true) {
     if (!state.outposts[id]) return;
     patrolDen = id;
     view.follow = null;
     target = state.outposts[id].pos;
-    recenter(target, true);
+    if (center) recenter(target, true);
     open('patrol');
   }
   function paintPatrol() {
@@ -1077,12 +1112,44 @@
     };
     updatePanel();
   }
-  function inspectAnimal(animal) {
+  function inspectAnimal(animal, center = true) {
     selectedAnimal = animal.id;
     target = animal.pos;
     view.follow = null;
-    recenter(animal.pos);
+    if (center) recenter(animal.pos);
     open('animal');
+  }
+  function cargoButchering() {
+    description('Из туши можно получить сырое мясо на разделочном столе.');
+    if (!state.tiles.some(cell => cell.type === 'butcherTable' || C.blueprint(cell) === 'butcherTable'))
+      put(action('Поставить разделочный стол', '5 древесины', () => selectTool('butcherTable'), '', !!state.result));
+  }
+  function paintCargo() {
+    const { item, stored } = selectedCargo;
+    const key = item.key;
+    const name = C.materials[key]?.[0] ?? C.equipment[C.equipmentItems[key]]?.name ?? C.meats[key]?.name ?? C.carcasses[key]?.name ??
+      ({ food: 'Сырая еда', berries: 'Ягоды', meal: 'Готовые блюда', meds: 'Лекарства' })[key] ?? C.haulLabels[key] ?? 'Припасы';
+    title(name.charAt(0).toUpperCase() + name.slice(1));
+    section(stored ? 'Хранится в ячейке' : 'Груз на земле');
+    const amount = el('p');
+    put(amount);
+    let prioritize;
+    if (!stored) {
+      prioritize = action('Перенести в первую очередь', '', () => {
+        if (C.prioritizePile(state, item.pos, key)) save();
+        updatePanel();
+      });
+      put(prioritize);
+      missingWorker('haul');
+    }
+    if (C.carcasses[key]) cargoButchering();
+    updatePanel = () => {
+      if (!(stored ? state.stacks : state.piles).includes(item)) { close(); return; }
+      const text = item.amount + (stored ? ' / ' + C.stackLimit(key) : '') + ' ' + C.haulLabels[key] + (item.urgent ? ' · срочно' : '');
+      if (amount.textContent !== text) amount.textContent = text;
+      if (prioritize) prioritize.hidden = !!item.urgent || !!state.result;
+    };
+    updatePanel();
   }
   function paintThreat() {
     const threat = C.threatStatus(state);
@@ -1800,6 +1867,8 @@
       paintWildlife(true);
     } else if (panel === 'animal') {
       paintAnimal();
+    } else if (panel === 'cargo') {
+      paintCargo();
     } else if (panel === 'patrol') {
       paintPatrol();
     } else if (panel === 'gear') {
@@ -1864,11 +1933,7 @@
         section('Хранится в ячейке');
         description(stored.amount + ' / ' + C.stackLimit(stored.key) + ' ' + C.haulLabels[stored.key]);
       }
-      if ([...piles, stored].some(item => Object.hasOwn(C.carcasses, item?.key))) {
-        description('Из туши можно получить сырое мясо на разделочном столе.');
-        if (!state.tiles.some(cell => cell.type === 'butcherTable' || C.blueprint(cell) === 'butcherTable'))
-          put(action('Поставить разделочный стол', '5 древесины', () => selectTool('butcherTable'), '', !!state.result));
-      }
+      if ([...piles, stored].some(item => Object.hasOwn(C.carcasses, item?.key))) cargoButchering();
       if (tile.stockpile) {
         refreshStation = stockpileControls(target);
       }
@@ -2585,9 +2650,10 @@
       const blend = hasAdvanced ? Math.min(1, elapsed / tickMs) : 1;
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
-      A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
+      const animal = panel === 'animal' ? selectedAnimal : null;
+      A.render(canvas, state, view, now, blend, selected, animal === null ? target : null, placing, draft, validDraft, effects, reduceMotion.matches,
         settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit,
-          penPreview: sheet.open && panel === 'tile' ? penPreview : null });
+          penPreview: sheet.open && panel === 'tile' ? penPreview : null, animal, cargo: selectedCargo?.item });
       drawnAt = now;
     }
     requestAnimationFrame(frame);
