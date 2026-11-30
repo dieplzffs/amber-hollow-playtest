@@ -61,7 +61,7 @@
     heal: { name: 'Медицина', detail: 'Лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
     hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
-    tame: { name: 'Приручение', detail: 'Привести отмеченных коз в загон', icon: 'goat' },
+    tame: { name: 'Уход за животными', detail: 'Приручать коз и отводить их в загоны', icon: 'goat' },
     craft: { name: 'Ремесло', detail: 'Плавка руды и обработка камня', icon: 'hammer' }
   };
   const workPriorities = { 1: 'Высокий', 2: 'Обычный', 3: 'Низкий', 0: 'Выключен' };
@@ -164,6 +164,8 @@
     stoneWall: { name: 'Каменная стена', cost: 3, material: 'stone', time: 5, text: 'Кладка из добытого камня. Подходит для закрытых помещений' },
     ironWall: { name: 'Железная стена', cost: 2, material: 'iron', time: 5, text: 'Каркас из выплавленного железа' },
     door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Открывается для поселенцев и удерживает тепло, когда закрыта' },
+    fence: { name: 'Деревянная ограда', cost: 1, time: 2, text: 'Удерживает домашних животных. Протяните линию или замкнутый контур' },
+    fenceGate: { name: 'Калитка', cost: 2, time: 3, text: 'Пропускает поселенцев и животных на привязи' },
     floor: { name: 'Дощатый пол', cost: 1, time: 2, text: 'Настил под мебелью и в проходах' },
     stoneFloor: { name: 'Каменный пол', cost: 1, material: 'stone', time: 3, text: 'Плиты под мебелью и в проходах' },
     sleepSpot: { name: 'Спальное место', cost: 0, time: 1, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
@@ -171,7 +173,7 @@
     table: { name: 'Стол с лавкой', cost: 5, time: 5, text: 'В закрытой комнате поднимает настроение после еды' },
     smelter: { name: 'Плавильня', cost: 8, material: 'stone', time: 9, text: 'Перерабатывает руду и древесину в металл' },
     stove: { name: 'Медная жаровня', cost: 3, material: 'copper', time: 5, text: 'Греет спящих в закрытой комнате' },
-    pen: { name: 'Козий загон', cost: 9, time: 8, text: 'Два места для приручённых коз. Они дают молоко' },
+    pen: { name: 'Метка загона', cost: 1, time: 2, text: 'Поставьте внутри замкнутой ограды с калиткой' },
     kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: 'Автоматически готовит простые блюда из сырой еды' },
     butcherTable: { name: 'Разделочный стол', cost: 5, time: 5, text: 'Поселенцы приносят туши и разделывают их на сырое мясо' },
     shelf: { name: 'Складская полка', cost: 4, time: 4, text: 'Защищает 8 порций от порчи в закрытой комнате' },
@@ -183,12 +185,13 @@
   };
   const legacyBuildings = ['hut', 'pantry', 'infirmary'];
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
+  const entrances = ['door', 'fenceGate'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
-  const furniture = ['door', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
+  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
   const footprintSizes = { sleepSpot: [1, 2], bed: [1, 2], hospitalBed: [1, 2], table: [1, 2],
     shelf: [2, 1], kitchen: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1] };
-  const rotatableBuilds = ['door', 'pen', ...Object.keys(footprintSizes)];
-  const modular = [...walls, ...floors, ...furniture];
+  const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
+  const modular = [...walls, 'fence', ...floors, ...furniture];
   const crops = ['plot', 'field'];
   const zoneIds = { stockpile: ['stockpileId', 'nextStockpileId'], field: ['fieldZoneId', 'nextFieldZoneId'] };
   const repairs = {
@@ -219,6 +222,7 @@
   };
   function workType(job, project) {
     if (job === 'patrol') return 'combat';
+    if (job === 'lead') return 'tame';
     if (job === 'clearPlants') return 'wood';
     if (job === 'butcher') return 'cook';
     if (job === 'build' && project === 'field') return 'farm';
@@ -974,12 +978,15 @@
   const walkable = new Set([...furniture, 'furniturePart', 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump',
     'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
   const passable = tile => walkable.has(tile.type);
+  const penBoundary = new Set([...walls, 'fence', 'water', 'pond', 'rock', 'boulder', 'copperVein', 'ironVein']);
+  const openEntrance = tile => entrances.includes(tile.type) && tile.doorHold && tile.doorOpen;
   const doorSwing = .26;
   function setDoorHold(s, pos, hold) {
     const tile = s.tiles[pos];
-    if (s.result || tile?.type !== 'door' || tile.order === 'dismantle') return false;
+    if (s.result || !entrances.includes(tile?.type) || tile.order === 'dismantle') return false;
     if (hold) tile.doorHold = true;
     else delete tile.doorHold;
+    invalidatePens(s);
     return true;
   }
   function doorAmount(s, pos, blend, reduced = false) {
@@ -990,7 +997,7 @@
   }
   function settlerStride(s, person, blend) {
     const tile = s.tiles[person.pos];
-    return person.from !== person.pos && tile.type === 'door' && tile.doorOpen && tile.doorChangedAt === s.tick ?
+    return person.from !== person.pos && entrances.includes(tile.type) && tile.doorOpen && tile.doorChangedAt === s.tick ?
       Math.max(0, (blend - doorSwing) / (1 - doorSwing)) : blend;
   }
   function campGround(s) {
@@ -1085,12 +1092,14 @@
     if (before === type) return;
     tile.type = type;
     if (before === 'field') delete tile.fieldZoneId;
-    if (before === 'door') { delete tile.doorOpen; delete tile.doorHold; delete tile.doorChangedAt; }
+    if (entrances.includes(before)) { delete tile.doorOpen; delete tile.doorHold; delete tile.doorChangedAt; }
     const live = runtime.get(s);
     live?.furniture.clear();
     if (live) live.sites = null;
     if (live && (walls.includes(before) || before === 'door' || sealsRoom(tile))) live.indoors = null;
     const nav = navigation.get(s);
+    if (walkable.has(before) !== passable(tile) || penBoundary.has(before) !== penBoundary.has(type) ||
+        entrances.includes(before) || entrances.includes(type) || before === 'pen' || type === 'pen') invalidatePens(s);
     if (nav?.byType) {
       nav.byType.get(before).delete(pos);
       addByType(nav, type, pos);
@@ -1369,12 +1378,14 @@
     for (const spots of Object.values(result)) spots.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)));
     return result;
   }
-  const animalName = animal => animal.pen === undefined ? species[animal.kind].name : 'Домашняя коза';
+  const domesticated = animal => !!animal.domestic || animal.pen !== undefined;
+  const animalName = animal => domesticated(animal) ? 'Домашняя коза' : species[animal.kind].name;
   const animalHP = animal => animal.hp ?? species[animal.kind].hp;
   const animalBehavior = {
     resting: 'Отдыхает в укрытии', drinking: 'Ищет воду', grazing: 'Пасётся', browsing: 'Ищет корм у камней',
     rooting: 'Роет землю в поисках корма', fleeing: 'Испугалось и убегает', guarding: 'Готовится отбиваться',
-    stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово'
+    stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово',
+    led: 'Идёт на привязи', loose: 'Бродит без загона'
   };
   const wildlifeHabitat = {
     rabbit: { range: 6, alert: 3, pace: 2, food: 'grazing' },
@@ -1392,20 +1403,68 @@
     if (state === 'rooting') return cover * 3 + (tile.biome === 'willow' ? 4 : 0);
     return ['meadow', 'upland'].includes(tile.biome) ? 5 : 0;
   }
-  function penFor(s, animal) {
-    const reachable = paths(s, campPosition(s));
-    return s.tiles.findIndex((tile, pos) => tile.type === 'pen' && tile.order !== 'dismantle' &&
-      neighbors(pos).some(near => reachable[near] >= 0) &&
-      s.animals.filter(other => other !== animal && other.pen === pos).length < 2);
+  function invalidatePens(s) {
+    const cache = largeMap ? navigation.get(s) : runtime.get(s);
+    if (cache) cache.pens = null;
+  }
+  function pens(s) {
+    const cache = largeMap ? navigationGrid(s) : runtime.get(s);
+    if (cache?.pens) return cache.pens;
+    const markers = tilePositions(s, 'pen'), areas = new Map();
+    if (cache) cache.pens = areas;
+    if (!(markers.size ?? markers.length)) return areas;
+    const regions = new Uint16Array(W * H);
+    let region = 0;
+    for (const marker of [...markers].sort((a, b) => a - b)) {
+      if (areas.has(marker)) continue;
+      const pending = [marker], doors = new Set(), aliases = [], cells = new Set();
+      let open = false;
+      regions[marker] = ++region;
+      for (let i = 0; i < pending.length; i++) {
+        const pos = pending[i], tile = s.tiles[pos];
+        if (tile.type === 'pen') aliases.push(pos);
+        if (passable(tile)) cells.add(pos);
+        if (pos < W || pos >= W * (H - 1) || pos % W === 0 || pos % W === W - 1) open = true;
+        for (const near of neighbors(pos)) {
+          if (regions[near] || penBoundary.has(s.tiles[near].type)) continue;
+          if (entrances.includes(s.tiles[near].type) && !openEntrance(s.tiles[near])) doors.add(near);
+          else { regions[near] = region; pending.push(near); }
+        }
+      }
+      const access = !open && [...doors].some(pos => neighbors(pos).some(near => cells.has(near)) &&
+        neighbors(pos).some(near => regions[near] !== region && passable(s.tiles[near]) && !entrances.includes(s.tiles[near].type)));
+      const capacity = access ? Math.floor(cells.size / 4) : 0;
+      const area = { marker, cells: open ? new Set() : cells, capacity, open, access };
+      for (const pos of aliases) areas.set(pos, area);
+    }
+    return areas;
+  }
+  function penInfo(s, pos) {
+    const areas = pens(s), area = areas.get(pos);
+    if (!area) return null;
+    const animals = activeAnimals(s).filter(animal => areas.get(animal.pen) === area);
+    return { ...area, animals };
+  }
+  function penFor(s, animal, reachable) {
+    const areas = pens(s), reserved = campCrew(s).map(person => person.task)
+      .filter(task => task?.job === 'lead' && task.animal !== animal.id);
+    let best = null;
+    for (const area of new Set(areas.values())) {
+      if (!area.capacity) continue;
+      const occupants = s.animals.filter(other => other !== animal && areas.get(other.pen) === area).length;
+      const incoming = reserved.filter(task => areas.get(task.pen) === area).length;
+      if (occupants + incoming >= area.capacity) continue;
+      if (reachable[area.marker] >= 0 && (!best || reachable.steps[area.marker] < reachable.steps[best.marker])) best = area;
+    }
+    return best;
   }
   function animalRestriction(s, animal, order) {
-    if (s.result || !animal || animal.returnAt !== undefined || animal.pen !== undefined) return 'Животное недоступно.';
+    if (s.result || !animal || animal.returnAt !== undefined || domesticated(animal)) return 'Животное недоступно.';
     if (animal.kind === 'wolf') return 'На волков отправляют дозор.';
     const reachable = paths(s, campPosition(s));
     if (!neighbors(animal.pos).some(pos => reachable[pos] >= 0)) return 'К животному пока нет прохода.';
     if (order === 'tame') {
       if (animal.kind !== 'goat') return 'В долине приручают коз.';
-      if (penFor(s, animal) < 0) return 'Нужен доступный загон со свободным местом.';
       const food = Math.min(tameCost, ...campCrew(s).filter(c => workPriority(c, 'tame')).map(foodToTame));
       if (s.stock.food < food) return 'Для приручения нужно пищи: ' + food + '.';
     }
@@ -1424,26 +1483,47 @@
     animal.order = order;
     return true;
   }
+  function moveLivestock(s, animal, occupied, led) {
+    animal.domestic = true;
+    if (led.has(animal.id)) { animal.behavior = 'led'; return; }
+    const area = animal.pen === undefined ? null : pens(s).get(animal.pen);
+    const contained = area?.capacity && area.cells.has(animal.pos);
+    if (!contained && animal.pen !== undefined) {
+      delete animal.pen;
+      note(s, 'Домашняя коза осталась без закрытого загона.', 'bad', 'people');
+    }
+    animal.behavior = contained ? 'grazing' : 'loose';
+    if (contained && s.tick >= (animal.milkAt ?? s.tick) && s.stock.food < protectedFood(s)) {
+      s.stock.food += milkAmount;
+      animal.milkAt = s.tick + milkInterval;
+    }
+    if ((s.tick + animal.id) % 3) return;
+    const nearby = neighbors(animal.pos).filter(pos => {
+      const tile = s.tiles[pos];
+      return !occupied.has(pos) && (contained ? area.cells.has(pos) :
+        passable(tile) && (!entrances.includes(tile.type) || openEntrance(tile)));
+    });
+    if (!nearby.length) return;
+    const pos = nearby[Math.floor(valleySample(s.seed ^ animal.id, s.tick, animal.pos) * nearby.length)];
+    occupied.delete(animal.pos);
+    if (pos % W !== animal.pos % W) animal.facing = pos % W > animal.pos % W ? 1 : -1;
+    animal.pos = pos;
+    occupied.add(pos);
+  }
   function moveAnimals(s) {
-    const wild = activeAnimals(s).filter(animal => animal.pen === undefined);
-    const occupied = new Set(wild.map(animal => animal.pos));
+    const animals = activeAnimals(s), wild = animals.filter(animal => !domesticated(animal));
+    const occupied = new Set(animals.map(animal => animal.pos));
     const crew = campCrew(s);
     const peopleAt = new Set(crew.map(person => person.pos));
+    const led = new Set(crew.filter(person => person.task?.job === 'lead' && person.task.leading).map(person => person.task.animal));
     for (const animal of s.animals ?? []) {
       animal.from = animal.pos;
       if (animal.kind === 'wolf') {
         if (!animal.defeated) moveWolf(s, animal, crew, occupied, peopleAt);
         continue;
       }
-      if (animal.pen !== undefined) {
-        if (s.tiles[animal.pen].type !== 'pen') {
-          delete animal.pen;
-          animal.origin = animal.pos;
-          delete animal.behavior;
-        } else if (s.tick >= animal.milkAt && s.stock.food < protectedFood(s)) {
-          s.stock.food += milkAmount;
-          animal.milkAt = s.tick + milkInterval;
-        }
+      if (domesticated(animal)) {
+        moveLivestock(s, animal, occupied, led);
         continue;
       }
       if (animal.returnAt !== undefined) {
@@ -1507,7 +1587,7 @@
       if ((s.tick + animal.id) % period) continue;
       const spots = [animal.pos, ...neighbors(animal.pos).filter(pos => {
         const tile = s.tiles[pos];
-        const accessible = tile.type === 'door' ? tile.doorOpen : !tile.floor && !tile.order && !tile.stockpile &&
+        const accessible = entrances.includes(tile.type) ? tile.doorOpen : !tile.floor && !tile.order && !tile.stockpile &&
           (bareGround(tile) || tile.type === 'reeds' || tile.type === 'wildHerbs');
         return distance(animal.origin, pos) <= range + (fleeing ? 3 : 0) && accessible && !occupied.has(pos) && !peopleAt.has(pos);
       })];
@@ -1562,7 +1642,7 @@
     if ((s.tick + wolf.id) % (victim ? 2 : 5)) return;
     const spots = [wolf.pos, ...neighbors(wolf.pos).filter(pos => {
       const tile = s.tiles[pos];
-      return distance(pos, wolf.origin) <= 9 && (tile.type === 'door' ? tile.doorOpen : passable(tile)) &&
+      return distance(pos, wolf.origin) <= 9 && (entrances.includes(tile.type) ? tile.doorOpen : passable(tile)) &&
         !occupied.has(pos) && !peopleAt.has(pos);
     })];
     const focus = victim?.pos ?? wolf.origin;
@@ -1809,8 +1889,8 @@
   const buildings = (s, type) => largeMap ? navigationGrid(s).byType.get(type)?.size ?? 0 : s.tiles.filter(t => t.type === type).length;
   const sealsRoom = tile => walls.includes(tile.type) || tile.type === 'door';
   function updateDoors(s, crew) {
-    const doors = tilePositions(s, 'door');
-    if (!(doors.size ?? doors.length)) return;
+    const doors = entrances.flatMap(type => [...tilePositions(s, type)]);
+    if (!doors.length) return;
     const crossing = new Set();
     for (const person of crew) if (!person.dead) {
       crossing.add(person.pos);
@@ -1826,6 +1906,7 @@
       if (open === !!tile.doorOpen) continue;
       if (open) tile.doorOpen = true;
       else delete tile.doorOpen;
+      if (tile.doorHold) invalidatePens(s);
       tile.doorChangedAt = s.tick;
       effect(s, pos, open ? 'doorOpen' : 'doorClose', null);
     }
@@ -2129,7 +2210,8 @@
   const plantJob = tile => tile?.type === 'tree' ? 'wood' :
     plantBlocksBuilding(tile) || berryBush(tile) ? 'clearPlants' : null;
   const queuedPlantClearance = tile => !!tile.order && tile.order === plantJob(tile) && !tile.afterCut;
-  const wallProject = type => walls.includes(type);
+  const wallProject = type => walls.includes(type) || type === 'fence';
+  const replacesBarrier = (type, old) => (type === 'door' && walls.includes(old)) || (type === 'fenceGate' && old === 'fence');
   const removable = tile => Object.hasOwn(builds, tile.type) || tile.type === 'damagedHut' || (bareGround(tile) && tile.floor);
   const blueprint = tile => {
     const order = tile?.afterCut ?? tile?.order;
@@ -2275,12 +2357,12 @@
           !s.trails?.locations.some(location => location.pos === cell);
       });
     }
-    if (tile.order && !queuedPlantClearance(tile)) return type === 'door' && wallProject(blueprint(tile));
+    if (tile.order && !queuedPlantClearance(tile)) return replacesBarrier(type, blueprint(tile));
     if (type === 'dismantle') return !!removable(tile) && !(tile.type === 'beacon' && signalPending(s));
     if (Object.hasOwn(repairs, type)) return tile.type === repairs[type].from;
     if (Object.hasOwn(builds, type) && (plantBlocksBuilding(tile) || queuedPlantClearance(tile))) return true;
     if (type === 'field') return !tile.floor && ['grass', 'stump'].includes(tile.type);
-    if (type === 'door' && wallProject(tile.type)) return true;
+    if (replacesBarrier(type, tile.type)) return true;
     if (floors.includes(type)) return !tile.floor && (bareGround(tile) || furniture.includes(tile.type));
     if (modular.includes(type)) return bareGround(tile);
     return Object.hasOwn(builds, type) && (['grass', 'stump'].includes(tile.type) ||
@@ -2312,7 +2394,7 @@
       return true;
     }
     if (linkedPart(tile)) return false;
-    if (tile.order) return (type === 'door' || queuedPlantClearance(tile) && Object.hasOwn(builds, type)) &&
+    if (tile.order) return (entrances.includes(type) || queuedPlantClearance(tile) && Object.hasOwn(builds, type)) &&
       queuePlacement(s, [pos], type, rotation) > 0;
     if (type === 'clearPlants') return plantJob(tile) === type && queuePlacement(s, [pos], 'clearArea') > 0;
     if (type === 'wood' && tile.type === 'tree') { setTileOrder(s, pos, type); return true; }
@@ -2960,13 +3042,16 @@
         return sum + (material(plan) === 'blocks' && tile.delivered === undefined ? project(plan).cost : 0);
       }, 0) > s.stock.blocks;
     for (const animal of activeAnimals(s)) {
-      if (!animal.order || !workPriority(c, animal.order) || others.some(other => other.task.animal === animal.id)) continue;
+      const job = domesticated(animal) && animal.pen === undefined ? 'lead' : animal.order;
+      if (!job || !workPriority(c, workType(job)) || others.some(other => other.task.animal === animal.id)) continue;
       if (animal.kind === 'boar' && c.hp <= 27) continue;
-      if (animal.order === 'tame' && (s.stock.food < foodToTame(c) || penFor(s, animal) < 0)) continue;
+      if (job === 'tame' && s.stock.food < foodToTame(c)) continue;
       const end = routeEnd(previous, animal.pos, true);
       if (end === undefined) continue;
-      candidates.push({ job: animal.order, animal: animal.id, pos: animal.pos, end, work: 0,
-        score: 33 + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 });
+      const pen = job === 'lead' ? penFor(s, animal, previous) : null;
+      if (job === 'lead' && !pen) continue;
+      candidates.push({ job, animal: animal.id, pos: animal.pos, end, work: 0, ...(pen ? { pen: pen.marker } : {}),
+        score: (pen ? 40 : 33) + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 });
     }
     for (const pos of live.sites) {
       const tile = s.tiles[pos];
@@ -2977,7 +3062,7 @@
       } else if (project(tile.order) && (!Object.hasOwn(footprintSizes, tile.order) || footprintReady(s, pos)) &&
           (tile.delivered !== undefined || s.stock[material(tile.order)] >= cost(tile, c))) {
         job = 'build'; priority = Object.hasOwn(repairs, tile.order) || tile.order === 'dismantle' ? 19 : 13;
-        if (tile.order === 'door') priority += 3;
+        if (entrances.includes(tile.order)) priority += 3;
         if (tile.order === 'hut' && shelters(s) < nearby.length) priority += 6;
       } else if (tile.type === 'smelter' && !tile.order && (metal = tile.smelt ?? demand[0]) && smeltable(s, metal)) {
         job = 'smelt'; priority = tile.smelt ? 27 : 21;
@@ -3175,7 +3260,7 @@
     return source === undefined ? null : { job: 'eat', pos: kitchen, source, path: route(previous, c.pos, pickup, false) };
   }
   function beginMeal(s, c) {
-    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite'].includes(c.task?.job)) return false;
+    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job)) return false;
     const task = mealTask(s, c);
     if (!task) return false;
     if (c.carry && c.carry.key !== 'meal') dropCarried(s, c);
@@ -3228,6 +3313,42 @@
     addPile(s, pos, resource.stock, amount);
     setTileOrder(s, pos);
   }
+  function leadLivestock(s, c, task, animal) {
+    const area = pens(s).get(task.pen);
+    if (!animal || !domesticated(animal) || animal.pen !== undefined || !area?.capacity) { c.task = null; return; }
+    if (!task.leading && distance(c.pos, animal.pos) <= 1) {
+      task.path = findPath(s, c.pos, area.marker);
+      if (!task.path) { c.task = null; return; }
+      task.leading = true;
+      task.pos = area.marker;
+      animal.behavior = 'led';
+    } else if (!task.leading && (task.pos !== animal.pos || !task.path.length)) {
+      task.path = findPath(s, c.pos, animal.pos, true);
+      if (!task.path) { c.task = null; return; }
+      task.pos = animal.pos;
+    }
+    if (task.path.length) {
+      if (!passable(s.tiles[task.path[0]])) { c.task = null; return; }
+      if (task.leading) {
+        if (c.pos % W !== animal.pos % W) animal.facing = c.pos % W > animal.pos % W ? 1 : -1;
+        animal.pos = c.pos;
+      }
+      c.pos = task.path.shift();
+      return;
+    }
+    c.task = null;
+    if (!task.leading || !area.cells.has(c.pos) || penInfo(s, task.pen).animals.length >= area.capacity) return;
+    animal.pos = c.pos;
+    animal.pen = area.marker;
+    animal.behavior = 'grazing';
+    animal.milkAt = s.tick + milkInterval;
+    if (animal.firstMilk) {
+      s.stock.food += milkAmount;
+      effect(s, animal.pos, 'bonus', '+' + milkAmount + ' · Первое молоко');
+      delete animal.firstMilk;
+    }
+    note(s, `${c.name} приводит козу в загон.`, 'good', 'people');
+  }
   function work(s, c, friend) {
     if (c.patrol !== undefined) {
       const entry = Object.entries(s.outposts).find(([, site]) => site.pos === c.patrol);
@@ -3251,8 +3372,9 @@
     const { job } = task;
     if (job === 'eat') { eatWork(s, c, task); return; }
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
+    if (job === 'lead') { leadLivestock(s, c, task, animal); return; }
     if (task.animal !== undefined) {
-      if (!animal || animal.order !== job || (job === 'tame' && (s.stock.food < foodToTame(c) || penFor(s, animal) < 0))) {
+      if (!animal || animal.order !== job || (job === 'tame' && s.stock.food < foodToTame(c))) {
         c.task = null; return;
       }
       if (animal.pos !== task.pos) {
@@ -3294,7 +3416,7 @@
           c.energy = clamp(c.energy - .5 * skillEase(c, 'haul'));
           task.stride = (task.stride ?? 0) + skillPace(c, 'haul') - 1;
           if (task.path.length && passable(s.tiles[task.path[0]]) &&
-              ![c.from, c.pos, task.path[0]].some(pos => s.tiles[pos].type === 'door') &&
+              ![c.from, c.pos, task.path[0]].some(pos => entrances.includes(s.tiles[pos].type)) &&
               (task.stride >= 1 || skillRhythm(s, c, 'haul'))) {
             if (task.stride >= 1) task.stride--;
             c.pos = task.path.shift();
@@ -3375,15 +3497,10 @@
         animalHit(s, c, animal, 'Добыча!', true);
         huntFinished(s, c, animal);
       } else {
-        const pen = penFor(s, animal);
         spendStock(s, 'food', foodToTame(c));
-        animal.pen = animal.pos = animal.from = pen;
-        animal.milkAt = s.tick + milkInterval;
-        if (has(c, 'milkWelcome')) {
-          s.stock.food += milkAmount;
-          effect(s, pen, 'bonus', '+' + milkAmount + ' · Первое молоко');
-        }
-        note(s, `${c.name} приводит дикую козу в загон.`, 'good', 'people');
+        animal.domestic = true;
+        if (has(c, 'milkWelcome')) animal.firstMilk = true;
+        note(s, `${c.name} приручает дикую козу.`, 'good', 'people');
       }
       delete animal.order;
     } else if (job === 'smelt') {
@@ -3525,7 +3642,7 @@
       } else {
         if (!restoring) {
           tile.foundation ??= tile.type === 'path' ? 'path' : 'grass';
-          if (order === 'door' && wallProject(tile.type)) {
+          if (replacesBarrier(order, tile.type)) {
             s.stock[material(tile.type)] += Math.floor((tile.builtCost ?? builds[tile.type].cost) / 2);
           }
           tile.builtCost = tile.delivered;
@@ -3868,8 +3985,8 @@
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
     plantJob, berryBush,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
-    walls, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
-    recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
+    walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
+    recipes, smeltable, setSmelt, setCut, species, activeAnimals, domesticated, penInfo, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,

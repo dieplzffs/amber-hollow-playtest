@@ -43,6 +43,7 @@
   let workPerson = null;
   let updateAnimalCard = null;
   let updatePanel = null;
+  let penPreview = null;
   let patrolDen = null;
   const modalPanels = new Set(['event', 'result', 'saveConflict', 'restart']);
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
@@ -51,7 +52,7 @@
     farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
-    smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу',
+    smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон',
     haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
@@ -339,7 +340,7 @@
     if (cancel) {
       if (wallPlacement()) {
         const shape = el('button', perimeter ? 'Контур' : 'Линия', 'shape');
-        shape.setAttribute('aria-label', 'Контур стен');
+        shape.setAttribute('aria-label', placing === 'fence' ? 'Контур ограды' : 'Контур стен');
         shape.setAttribute('aria-pressed', String(perimeter));
         shape.onclick = () => { perimeter = !perimeter; placementHint(); };
         tip.append(shape);
@@ -366,7 +367,7 @@
   let middlePan = null;
   let selecting = false, selectionBox = null;
   let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = false;
-  const wallPlacement = () => C.walls.includes(placing);
+  const wallPlacement = () => placing === 'fence' || C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'chopArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
@@ -614,7 +615,7 @@
     if (anchor !== pos) { open('tile'); return; }
     const trail = state.trails.locations.find(location => location.pos === pos);
     const person = C.campCrew(state).find(c => c.pos === pos);
-    const animal = C.activeAnimals(state).find(entry => entry.pos === pos && entry.pen === undefined);
+    const animal = C.activeAnimals(state).find(entry => entry.pos === pos);
     const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
     if (trail) inspectRoute(trail.id);
     else if (den) inspectDen(den);
@@ -643,7 +644,7 @@
   }
   function rotatePlacement(step) {
     if (!C.rotatableBuilds.includes(placing)) return;
-    const current = placementRotation ?? (placing === 'door' && draft.length ? A.doorRotation(state.tiles, draft[0], true) : 0);
+    const current = placementRotation ?? (C.entrances.includes(placing) && draft.length ? A.doorRotation(state.tiles, draft[0], true, placing) : 0);
     placementRotation = (current + step + 4) % 4;
     if (C.footprintSizes[placing] && draft.length) updateDraft(draft[0], draft.at(-1));
     placementHint();
@@ -665,7 +666,7 @@
     placementHint();
   }
   const toolGroups = [
-    ['Конструкции', ['wall', 'door', 'floor', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
+    ['Конструкции', ['wall', 'door', 'floor', 'fence', 'fenceGate', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
     ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
     ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
@@ -683,7 +684,7 @@
     const type = planned ? plan : Object.hasOwn(C.builds, tile.type) ? tile.type : tile.floor ? tile.floorKind ?? 'floor' : null;
     if (!type || !toolGroups.some(([, ids]) => ids.includes(type)) || C.buildRestriction(state, type)) return null;
     const turn = planned ? tile.orderRotation : tile.rotation;
-    return { type, rotation: turn ?? (type === 'door' ? A.doorRotation(state.tiles, pos, planned) : undefined) };
+    return { type, rotation: turn ?? (C.entrances.includes(type) ? A.doorRotation(state.tiles, pos, planned, type) : undefined) };
   }
   function buildCopy() {
     const copy = !placing && (!sheet.open || panel === 'tile') && buildCopySpec(target);
@@ -960,7 +961,12 @@
   }
   function paintWildlife(domestic = false) {
     title(domestic ? 'Домашние животные' : 'Живность и рудники');
-    if (!domestic) {
+    if (domestic) {
+      description('Замкните ограду, замените секцию калиткой и поставьте метку внутри. Поселенцы с работой «Уход за животными» сами отведут коз в загон.');
+      put(action('Разметить ограду', '', () => selectTool('fence', true)),
+        action('Поставить калитку', '', () => selectTool('fenceGate')),
+        action('Поставить метку загона', '', () => selectTool('pen')));
+    } else {
       section('Залежи');
       const deposits = C.accessibleDeposits(state);
       for (const [type, label] of [['copperVein', 'Медные жилы'], ['ironVein', 'Железные жилы'], ['boulder', 'Каменные залежи']]) {
@@ -974,10 +980,10 @@
       }
       section('Животные');
     }
-    const animals = C.activeAnimals(state).filter(animal => !domestic || animal.pen !== undefined);
+    const animals = C.activeAnimals(state).filter(animal => !domestic || C.domesticated(animal));
     if (domestic && !animals.length) description('В лагере пока нет приручённых животных.');
     for (const animal of animals) {
-      const detail = animal.pen !== undefined ? 'В загоне' : animal.order ? 'Есть задание' :
+      const detail = animal.pen !== undefined ? 'В загоне' : C.domesticated(animal) ? (C.animalBehavior[animal.behavior] ?? 'Ждёт загона') : animal.order ? 'Есть задание' :
         C.animalBehavior[animal.behavior] ?? C.species[animal.kind].food + ' мяса после разделки' +
         (animal.kind === 'boar' ? ' · может отбиться' : '');
       put(action(C.animalName(animal), detail + ' · ' + C.distance(animal.pos, C.campPosition(state)) + ' кл. от лагеря', () => inspectAnimal(animal)));
@@ -1000,13 +1006,19 @@
     updateAnimalCard = () => {
       target = animal.pos;
       const nextPhase = animal.defeated || animal.returnAt !== undefined ? 'gone' : animal.kind === 'wolf' ? 'wolf' :
-        animal.pen !== undefined ? 'pen' : animal.order ?? 'wild';
+        animal.pen !== undefined ? 'pen' : C.domesticated(animal) ? 'loose' : animal.order ?? 'wild';
       if (phase !== nextPhase) {
         phase = nextPhase;
         title(C.animalName(animal));
         controls.replaceChildren();
         if (phase === 'wolf') {
           controls.append(action('Логово и дозор', '', () => inspectDen(animal.den)));
+        } else if (phase === 'pen') {
+          controls.append(action('Открыть загон', '', () => {
+            target = animal.pen;
+            recenter(target);
+            open('tile');
+          }));
         } else if (phase === 'wild') {
           hunt = action('Отметить для охоты', ' ', () => mark('hunt'), 'primary');
           controls.append(hunt);
@@ -1034,13 +1046,16 @@
         if (tame) {
           const limitation = restriction || C.animalRestriction(state, animal, 'tame');
           tame.disabled = !!limitation;
-          setText(tame.lastElementChild, limitation || C.tameCost + ' пищи · отвести в свободный загон');
+          setText(tame.lastElementChild, limitation || C.tameCost + ' пищи · понадобится закрытый загон');
         }
       } else if (phase === 'gone') {
         setText(status, animal.defeated ? 'Волк повержен. Тушу можно разделать.' : 'Охота завершена. Тушу можно разделать на мясо.');
       } else if (phase === 'pen') {
         setText(status, state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
           'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
+      } else if (phase === 'loose') {
+        const worker = C.campCrew(state).find(c => c.task?.job === 'lead' && c.task.animal === animal.id);
+        setText(status, worker ? worker.name + ' отводит козу в загон.' : 'Коза ждёт свободного загона и поселенца с работой «Уход за животными».');
       } else {
         const worker = C.living(state).find(c => c.task?.animal === animal.id);
         setText(status, (phase === 'hunt' ? 'Отмечено для охоты.' : 'Отмечено для приручения.') +
@@ -1396,6 +1411,7 @@
   function paintSheet() {
     updateAnimalCard = null;
     updatePanel = null;
+    penPreview = null;
     body.replaceChildren();
     body.scrollTop = 0;
     sheet.dataset.panel = panel;
@@ -1677,9 +1693,11 @@
         }
         if (plan && C.canPlace(state, target, 'door'))
           put(action('Заменить чертёж дверью', '3 древесины', () => queueBuild(target, 'door')));
+        if (plan && C.canPlace(state, target, 'fenceGate'))
+          put(action('Заменить чертёж калиткой', '2 древесины', () => queueBuild(target, 'fenceGate')));
         if (!plan && C.plantJob(tile) === tile.order) put(action('Выбрать постройку', 'После расчистки', () => open('build', target)));
         put(action('Снять задание', '', () => { C.setOrder(state, target, null); save(); close(); }));
-      } else if (C.modular.includes(tile.type) || (tile.floor && ['grass', 'stump', 'path'].includes(tile.type))) {
+      } else if (tile.type !== 'pen' && (C.modular.includes(tile.type) || (tile.floor && ['grass', 'stump', 'path'].includes(tile.type)))) {
         if (tile.type === 'bed' || tile.type === 'sleepSpot') {
           description(C.indoorFurniture(state, tile.type).includes(target) ? 'Спальное место под крышей.' :
             'Здесь можно спать. Стены и дверь защитят спящего от непогоды.');
@@ -1693,10 +1711,11 @@
           'Поселенцы приходят сюда на лечение. Лекарство восстанавливает на 12 здоровья больше.' :
           'Больничная кровать работает в закрытой комнате с доступным входом.');
         else if (tile.type === 'lamp') description('Светильник освещает ближайшие клетки после заката.');
-        else if (tile.type === 'door') {
+        else if (C.entrances.includes(tile.type)) {
           const status = el('p');
           put(status);
-          const hold = action('Держать открытой', 'Закрытая дверь сохраняет тепло и сдерживает диких зверей.', () => {
+          const hold = action('Держать открытой', tile.type === 'fenceGate' ? 'Открытая калитка выпускает животных из загона.' :
+            'Закрытая дверь сохраняет тепло и сдерживает диких зверей.', () => {
             if (C.setDoorHold(state, target, !tile.doorHold)) { save(); refreshStation(); }
           });
           put(hold);
@@ -1709,7 +1728,10 @@
           };
           refreshStation();
         }
-        else if (C.walls.includes(tile.type)) {
+        else if (tile.type === 'fence') {
+          description('Соединяется с соседними секциями ограды.');
+          put(action('Поставить калитку в ограде', '2 древесины', () => queueBuild(target, 'fenceGate')));
+        } else if (C.walls.includes(tile.type)) {
           description('Стена соединяется с соседними секциями и закрывает помещение.');
           put(action('Поставить дверь в стене', '3 древесины', () => queueBuild(target, 'door')));
         }
@@ -1811,10 +1833,24 @@
         refreshStation();
         missingWorker('cook');
       } else if (tile.type === 'pen') {
-        const goats = C.activeAnimals(state).filter(animal => animal.pen === target);
-        description(goats.length + ' из 2 мест занято. Каждая коза даёт ' + C.milkAmount + ' пищи за удой.');
-        for (const goat of goats) put(action(C.animalName(goat), '', () => inspectAnimal(goat)));
-        if (goats.length < 2) put(action('Найти дикую козу', '', () => open('wildlife')));
+        const detail = el('p'), animals = el('div');
+        put(detail, animals, action('Домашние животные', '', () => open('livestock')));
+        let listed;
+        refreshStation = () => {
+          const area = C.penInfo(state, target);
+          penPreview = area?.cells ?? null;
+          if (!area) return;
+          const text = area.open ? 'Ограда разомкнута. Закройте проходы по периметру.' : !area.access ? 'Нужна калитка или дверь в ограде.' :
+            !area.capacity ? 'Для одной козы нужно четыре свободные клетки.' :
+              area.animals.length + ' / ' + area.capacity + ' животных · ' + area.cells.size + ' кл.';
+          if (detail.textContent !== text) detail.textContent = text;
+          const ids = area.animals.map(animal => animal.id).join(',');
+          if (listed !== ids) {
+            listed = ids;
+            animals.replaceChildren(...area.animals.map(animal => action(C.animalName(animal), '', () => inspectAnimal(animal))));
+          }
+        };
+        refreshStation();
       } else if (tile.type === 'beacon') {
         beaconControls();
       } else if (tile.type === 'wreck') {
@@ -2271,7 +2307,8 @@
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
-        settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit });
+        settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit,
+          penPreview: sheet.open && panel === 'tile' ? penPreview : null });
       drawnAt = now;
     }
     requestAnimationFrame(frame);

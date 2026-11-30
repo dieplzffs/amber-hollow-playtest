@@ -427,9 +427,9 @@
       ['#ebbf79', 'M-4-23Q-5-26-1-27L1-31 3-27 5-23Z']
     ],
     pen: [
-      ['#807653', 'M-12 6V-5Q0-9 12-5V6Q0 10-12 6Z'],
-      [null, 'M-11-6V7M-5-8V8M5-8V8M11-6V7M-11-4L0-2 11-4M-11 3L0 6 11 3'],
-      ['#af9362', 'M-3 4H4L2 7H-2Z']
+      ['#7b6048', 'M-2-9H2V8H-2Z'],
+      ['#b69c63', 'M-7-12H7V-4H-7Z'],
+      [null, 'M-4-9H4M-4-6H4M-2-10V-6M2-10V-6']
     ],
     smelter: [
       ['#5d6461', 'M2-10V-18H8V-7Z'],
@@ -618,6 +618,7 @@
     g.restore();
   }
   const wallType = type => type === 'door' || Colony.walls.includes(type);
+  const fenceType = type => type === 'fence' || type === 'fenceGate';
   function wallMask(joins) {
     return (joins(-1) ? wallLeft : 0) | (joins(1) ? wallRight : 0) |
       (joins(-W) ? wallUp : 0) | (joins(W) ? wallDown : 0);
@@ -635,6 +636,34 @@
   const wallShapes = Array.from({ length: 16 }, (_, mask) => ({
     rim: wallFootprint(mask, 7), face: wallFootprint(mask, 5.6), plan: wallFootprint(mask, 3.7)
   }));
+  const fenceRails = Array.from({ length: 16 }, (_, mask) => wallFootprint(mask || (wallLeft | wallRight), 1.5));
+  const fencePost = new Path2D('M-2.4 2V-4L0-5.5L2.4-4V2Z');
+  const gatePosts = new Path2D('M-11 3V-4L-9-5.5L-7-4V3ZM7 3V-4L9-5.5L11-4V3Z');
+  function drawFence(g, x, y, mask) {
+    g.save();
+    g.translate(x + T / 2, y + T / 2);
+    inkShape(g, fenceRails[mask], '#b48d5e');
+    inkShape(g, fencePost, '#8d694b');
+    g.restore();
+  }
+  function drawGateRails(g, open) {
+    const leaf = 8 * (1 - open);
+    if (leaf < .1) return;
+    rect(g, '#362b23', -8, -3, leaf, 5);
+    rect(g, '#362b23', 8 - leaf, -3, leaf, 5);
+    rect(g, '#be9b68', -8, -2.1, leaf, 2.9);
+    rect(g, '#be9b68', 8 - leaf, -2.1, leaf, 2.9);
+  }
+  function drawGateFrame(g, x, y, rotation, thumb = false) {
+    g.save();
+    g.translate(x + T / 2, y + T / 2);
+    g.rotate(rotation * Math.PI / 2);
+    rect(g, '#715f4d', -12, -.9, 5, 2.4);
+    rect(g, '#715f4d', 7, -.9, 5, 2.4);
+    if (thumb) drawGateRails(g, 0);
+    inkShape(g, gatePosts, '#a98056');
+    g.restore();
+  }
   const wallFinish = {
     wall: ['#ab815b', '#cfab79', '#755339'],
     stoneWall: ['#87877f', '#b9b9a5', '#555952'],
@@ -753,7 +782,9 @@
   const artTiles = {};
   function projectArt(g, x, y, type, rotation) {
     const tile = artTiles[type] ?? (artTiles[type] = { type, variant: 0, ready: 0 });
-    if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
+    if (type === 'fence') drawFence(g, x, y, wallLeft | wallRight);
+    else if (type === 'fenceGate') drawGateFrame(g, x, y, rotation ?? 0, true);
+    else if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
     else {
       sprite(g, x, y, 0, rotation === undefined ? tile : { ...tile, rotation }, 0);
       if (wallType(type)) {
@@ -798,6 +829,13 @@
         g.fillRect(-1, -3, 2, 6);
       }
       g.restore();
+    } else if (fenceType(type)) {
+      const mask = wallMask(connected);
+      if (type === 'fenceGate') drawGateFrame(g, x, y, rotation ?? Number(doorVertical(mask)), true);
+      else {
+        g.save(); g.translate(x + T / 2, y + T / 2);
+        g.fill(fenceRails[mask]); g.restore();
+      }
     } else if (rotation !== undefined && Colony.rotatableBuilds.includes(type)) {
       g.save();
       g.globalAlpha = .82;
@@ -840,8 +878,7 @@
     g.strokeRect(Math.min(x, otherX) * T + .5, Math.min(y, otherY) * T + .5,
       (Math.abs(x - otherX) + 1) * T - 1, (Math.abs(y - otherY) + 1) * T - 1);
   }
-  function outlineZone(g, s, zone, left, right, firstRow, lastRow) {
-    const inside = pos => C.inZone(s, pos, zone);
+  function outlineArea(g, inside, left, right, firstRow, lastRow) {
     g.strokeStyle = '#e7bd88';
     g.beginPath();
     for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
@@ -859,12 +896,13 @@
     if ((offset === -1 && pos % W === 0) || (offset === 1 && pos % W === W - 1)) return undefined;
     return pos + offset;
   }
-  function neighboringWalls(tiles, pos, offset, planned = false) {
+  function neighboringWalls(tiles, pos, offset, planned = false, fences = false) {
     const tile = tiles[wallNeighbor(pos, offset)];
-    return wallType((planned ? Colony.blueprint(tile) : null) ?? tile?.type);
+    const type = (planned ? Colony.blueprint(tile) : null) ?? tile?.type;
+    return wallType(type) || (fences && fenceType(type));
   }
-  function doorRotation(tiles, pos, planned) {
-    return Number(doorVertical(wallMask(offset => neighboringWalls(tiles, pos, offset, planned))));
+  function doorRotation(tiles, pos, planned, type = tiles[pos]?.type) {
+    return Number(doorVertical(wallMask(offset => neighboringWalls(tiles, pos, offset, planned, type === 'fenceGate'))));
   }
   let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
   const overview = document.createElement('canvas');
@@ -991,7 +1029,7 @@
     // A wall outside the visible band can still enclose a room inside it.
     for (let index = 0; index < s.tiles.length; index++) {
       const type = s.tiles[index].type;
-      if (type === 'door' || C.walls.includes(type)) key += index + ',';
+      if (wallType(type) || fenceType(type)) key += index + ',';
     }
     if (key === groundKey) return;
     groundKey = key;
@@ -1052,6 +1090,8 @@
         const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
         wallsOnScreen.push({ type: tile.type, x, y, mask, snow: snow && !indoors[index], rotation: tile.rotation });
       }
+      if (tile.type === 'fence') drawFence(ctx, x, y, wallMask(offset => neighboringWalls(s.tiles, index, offset, false, true)));
+      else if (tile.type === 'fenceGate') drawGateFrame(ctx, x, y, tile.rotation ?? doorRotation(s.tiles, index, false));
       if (tile.order) ordersOnScreen.push(index);
     }
     // Lay down the complete rim before any wall faces so no rim covers a joint.
@@ -1070,7 +1110,7 @@
           outlineCells(ctx, cells, color);
         } else for (const pos of cells) {
           planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
-            offset => neighboringWalls(s.tiles, index, offset, true), tile.orderRotation);
+            offset => neighboringWalls(s.tiles, index, offset, true, fenceType(blueprint)), tile.orderRotation);
         }
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
       } else if (tile.order) {
@@ -1738,7 +1778,7 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
@@ -1775,11 +1815,13 @@
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
       const tile = s.tiles[pos];
-      if (tile.type !== 'door') continue;
+      if (!C.entrances.includes(tile.type)) continue;
       g.save();
       g.translate((col + .5) * T, (row + .5) * T);
       g.rotate((tile.rotation ?? doorRotation(s.tiles, pos, false)) * Math.PI / 2);
-      drawDoorLeaves(g, C.doorAmount(s, pos, blend, reduced));
+      const open = C.doorAmount(s, pos, blend, reduced);
+      if (tile.type === 'fenceGate') drawGateRails(g, open);
+      else drawDoorLeaves(g, open);
       g.restore();
     }
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
@@ -1789,7 +1831,8 @@
     }
     beam(g, s, timestamp);
     const zone = zoneEdit ?? (target !== null ? C.zoneAt(s, target) : null);
-    if (zone && !lowDetail) outlineZone(g, s, zone, left, right, firstRow, lastRow);
+    if (!lowDetail && (zone || penPreview?.size))
+      outlineArea(g, zone ? pos => C.inZone(s, pos, zone) : pos => penPreview.has(pos), left, right, firstRow, lastRow);
     else if (target !== null) outlineCells(g, C.buildingCells(s, target), '#e7bd88');
     if (placing) {
       g.strokeStyle = '#ead5a733';
@@ -1816,7 +1859,7 @@
         const addition = valid && placing !== 'trimZone';
         rect(g, addition ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
         planMark(g, x, y, addition ? zoneEdit?.type ?? placing : 'cancel', addition ? '#d9ffe3' : '#ffbcaa',
-          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true), rotation);
+          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true, fenceType(placing)), rotation);
       }
     }
     trailMarks(g, s);
@@ -1848,7 +1891,9 @@
       rect(g, '#342c21', x, y, 18, 3);
       rect(g, '#edb574', x + 1, y + 1, Math.ceil(tile.buildWork / duration * 16), 1);
     }
-    const animals = Colony.activeAnimals(s);
+    const animals = Colony.activeAnimals(s), crew = Colony.campCrew(s);
+    const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
+      .map(person => [person.task.animal, person]));
     for (const pile of [...s.piles, ...s.stacks]) {
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
@@ -1860,16 +1905,21 @@
       const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
       const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
       if (x < left * T || x > right * T || y < firstRow * T || y > lastRow * T) continue;
-      if (animal.pen === undefined) drawAnimal(g, animal, x, y, timestamp, ink);
-      else {
-        const first = animals.find(other => other.pen === animal.pen) === animal;
-        g.save(); g.translate(x + (first ? -4 : 5), y - (first ? 1 : 4)); g.scale(.55, .55);
-        drawAnimal(g, animal, 0, 0, timestamp, ink);
+      const handler = handlers.get(animal.id);
+      if (handler) {
+        const stride = C.settlerStride(s, handler, blend);
+        const hx = ((handler.from % W) * (1 - stride) + (handler.pos % W) * stride) * T + 12;
+        const hy = (Math.floor(handler.from / W) * (1 - stride) + Math.floor(handler.pos / W) * stride) * T + 13;
+        g.save();
+        g.strokeStyle = '#d3b786'; g.lineWidth = 1.1; g.beginPath();
+        g.moveTo(x, y - 6); g.quadraticCurveTo((x + hx) / 2, (y + hy) / 2 + 2, hx, hy);
+        g.stroke();
         g.restore();
       }
+      drawAnimal(g, animal, x, y, timestamp, ink);
     }
     for (const event of effects) if (event.fallen) drawFallenAnimal(g, event, timestamp, reduced, ink);
-    for (const c of Colony.campCrew(s).sort((a, b) => a.pos - b.pos)) {
+    for (const c of crew.sort((a, b) => a.pos - b.pos)) {
       const [rx, ry] = recoil(c.id, c.pos, 'counter', effects, timestamp, reduced);
       const hunting = c.task?.job === 'hunt';
       const windup = effects.find(event => event.kind === 'windup' && event.pos === c.pos && event.actor === c.id &&
