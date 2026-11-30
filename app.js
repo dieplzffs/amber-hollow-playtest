@@ -700,8 +700,8 @@
     else {
       selectedGroup.clear(); selected = null; view.follow = null; target = anchor;
       if (choice.kind === 'route') inspectRoute(choice.id);
-      else if (choice.kind === 'den') inspectDen(choice.id, false);
-      else if (choice.kind === 'animal') inspectAnimal(choice.animal, false);
+      else if (choice.kind === 'den') inspectDen(choice.id, choices.length === 1);
+      else if (choice.kind === 'animal') inspectAnimal(choice.animal, choices.length === 1);
       else if (choice.kind === 'tile') open('tile');
       else {
         target = null;
