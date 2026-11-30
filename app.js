@@ -585,7 +585,7 @@
     }
     target = C.kitchenAnchor(state, pos);
     const repeat = placing === type && repeatPlacement();
-    if (!repeat) { placing = null; placementRotation = undefined; copying = false; }
+    if (!repeat) { placing = null; placementRotation = undefined; zoneEdit = null; copying = false; }
     view.follow = null;
     close();
     if (repeat) placementHint(type === 'sleepSpot' ? 'Спальное место отмечено' : 'Добавлено в очередь');
