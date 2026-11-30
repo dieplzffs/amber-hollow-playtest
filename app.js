@@ -415,7 +415,8 @@
     if (!draft.length) return;
     const cost = (C.project(placing)?.cost ?? 0) * validDraft.length;
     const blocked = draft.length - validDraft.length;
-    draftTotal.textContent = placing === 'kitchen' ? '2 клетки · ' + (blocked ? 'нужны две свободные клетки с проходом' : cost + supplyName(placing)) :
+    draftTotal.textContent = C.footprintSizes[placing] ? footprintText(placing, C.buildRotation(state, draft[0], placing, placementRotation)) +
+      ' · ' + (blocked ? 'место занято или нет прохода' : cost ? cost + supplyName(placing) : 'Без затрат') :
       plural(validDraft.length, ['клетка', 'клетки', 'клеток']) + (cost ? ' · до ' + cost + supplyName(placing) : '') +
       (blocked ? ' · пропуск ' + blocked : '');
   }
@@ -580,10 +581,10 @@
   function queueBuild(pos, type) {
     if (!C.setOrder(state, pos, type, placing === type ? placementRotation : undefined)) {
       if (sheet.open) close();
-      message(type === 'kitchen' ? 'Нужны две свободные клетки с проходом' : 'Нужна свободная доступная клетка', !!placing);
+      message(C.footprintSizes[type] ? 'Освободите место под весь контур и оставьте проход' : 'Нужна свободная доступная клетка', !!placing);
       return;
     }
-    target = C.kitchenAnchor(state, pos);
+    target = C.buildingAnchor(state, pos);
     const repeat = placing === type && repeatPlacement();
     if (!repeat) { placing = null; placementRotation = undefined; zoneEdit = null; copying = false; }
     view.follow = null;
@@ -606,7 +607,7 @@
       queueBuild(pos, placing);
       return;
     }
-    const anchor = C.kitchenAnchor(state, pos);
+    const anchor = C.buildingAnchor(state, pos);
     target = anchor;
     if (anchor !== pos) { open('tile'); return; }
     const trail = state.trails.locations.find(location => location.pos === pos);
@@ -624,6 +625,10 @@
   }
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
+  function footprintText(type, rotation = 0) {
+    const [width, height] = C.footprintSizes[type] ?? [1, 1];
+    return rotation % 2 ? height + ' × ' + width : width + ' × ' + height;
+  }
   const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
     mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад', expandZone: 'Расширить зону', trimZone: 'Сократить зону' })[type] ?? C.project(type).name;
@@ -631,14 +636,14 @@
     const help = placing === 'expandZone' ? 'отметьте соседние клетки' : placing === 'trimZone' ? 'отметьте клетки внутри зоны' :
       batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
     const turn = placementRotation === undefined ? '' : ' · ' + placementRotation * 90 + '°';
-    const size = placing === 'kitchen' ? ' · 2 клетки' : '';
+    const size = C.footprintSizes[placing] ? ' · ' + footprintText(placing, placementRotation) : '';
     message(toolName(placing) + size + turn + ' · ' + (status ?? (copying ? 'копия · ' + help : help)), true);
   }
   function rotatePlacement(step) {
     if (!C.rotatableBuilds.includes(placing)) return;
     const current = placementRotation ?? (placing === 'door' && draft.length ? A.doorRotation(state.tiles, draft[0], true) : 0);
     placementRotation = (current + step + 4) % 4;
-    if (placing === 'kitchen' && draft.length) updateDraft(draft[0], draft.at(-1));
+    if (C.footprintSizes[placing] && draft.length) updateDraft(draft[0], draft.at(-1));
     placementHint();
   }
   function setCatalog(visible) {
@@ -669,7 +674,7 @@
     stockpile: 'stockpile', removeStockpile: 'close' };
   const toolShortcuts = { cancel: 'C', dismantle: 'X', mineArea: 'G', clearArea: 'Y' };
   function buildCopySpec(pos) {
-    const tile = state.tiles[C.kitchenAnchor(state, pos)];
+    const tile = state.tiles[C.buildingAnchor(state, pos)];
     if (!tile) return null;
     const plan = C.blueprint(tile);
     const planned = plan && Object.hasOwn(C.builds, plan);
@@ -702,7 +707,8 @@
         const icon = toolIcons[id] ? trailIcon(toolIcons[id]) : A.buildThumb(id);
         card.setAttribute('aria-label', name);
         const shortcut = toolShortcuts[id];
-        card.title = restriction || (C.project(id)?.text || name) + (shortcut ? ' · ' + shortcut : '');
+        const size = C.footprintSizes[id] ? ' · ' + footprintText(id) : '';
+        card.title = restriction || (C.project(id)?.text || name) + size + (shortcut ? ' · ' + shortcut : '');
         if (shortcut) card.setAttribute('aria-keyshortcuts', shortcut);
         card.disabled = !!restriction;
         const price = C.project(id)?.cost;
@@ -1166,7 +1172,7 @@
     shelterTools.append(action('Стены', '', () => selectTool('wall', true)), action('Дверь', '', () => selectTool('door')),
       action('Спальные места', '', () => selectTool('sleepSpot')));
     step('camp', 'Укрыть поселенцев', progress.readyBeds + ' из ' + progress.people + ' спальных мест под крышей.' +
-      (sheltered ? '' : ' Проведите контур 4×4, замените секцию стен дверью и отметьте места внутри.'), sheltered,
+      (sheltered ? '' : ' Обведите участок 5×4, поставьте дверь и разместите три спальных места по две клетки.'), sheltered,
       sheltered ? null : shelterTools);
     const planted = progress.fields >= 2;
     step('food', 'Посеять еду', progress.fields + ' из 2 участков засеяно' +
@@ -1572,9 +1578,11 @@
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
       const zone = C.zoneAt(state, target);
-      const [, wing] = C.kitchenCells(state, target);
+      const parts = C.buildingCells(state, target).slice(1);
+      const plan = C.blueprint(tile);
+      const clearingPart = () => parts.find(pos => state.tiles[pos].order);
       const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation,
-        tile.variant, state.tiles[wing]?.order, state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
+        tile.variant, ...parts.map(pos => state.tiles[pos].order), state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
       let progress, refreshStation;
@@ -1591,6 +1599,9 @@
       title(tile.stockpile ? 'Складская зона' : zone?.type === 'field' ? C.builds.field.name :
         tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : C.berryBush(tile) ? 'Ягодный куст' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
+      if (parts.length) {
+        description('Размер · ' + footprintText(C.footprintSizes[plan] ? plan : tile.type, tile.orderRotation ?? tile.rotation));
+      }
       const copy = buildCopySpec(target);
       if (copy) {
         const cost = C.builds[copy.type].cost;
@@ -1624,15 +1635,14 @@
       }
       if (zone) zoneControls(zone);
       if (tile.order) {
-        const plan = C.blueprint(tile);
         const job = C.project(tile.order) ? 'build' : tile.order;
-        const clearing = tile.afterCut || state.tiles[wing]?.order;
+        const clearing = tile.afterCut || state.tiles[clearingPart()]?.order;
         const orderName = C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? (job === 'clearPlants' ? 'Срезать растения' : 'Рубка');
         description('В очереди · ' + orderName);
         if (clearing) description('Сначала поселенцы расчистят место под постройку.');
         const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
         if (worker) description(worker.name + (worker.task.path.length ? ' идёт к клетке.' : ' уже работает.'));
-        else missingWorker(C.workType(state.tiles[wing]?.order ?? job, tile.order));
+        else missingWorker(C.workType(state.tiles[clearingPart()]?.order ?? job, tile.order));
         if (plan) {
           const spec = C.project(plan);
           if (!clearing) {
@@ -1735,7 +1745,6 @@
         refreshStation();
         missingWorker('cook');
       } else if (tile.type === 'kitchen') {
-        if (C.kitchenCells(state, target).length === 2) description('Занимает две клетки. Оставьте свободный подход к столу.');
         description('Повар готовит блюда из сырой еды и ставит их рядом со столом. Их можно отнести на склад. В обед поселенцы берут порцию и едят за кухонным столом.');
         const supplies = el('p'), status = el('p');
         put(supplies, status);

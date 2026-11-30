@@ -165,13 +165,13 @@
     door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Пропускает поселенцев и закрывает помещение' },
     floor: { name: 'Дощатый пол', cost: 1, time: 2, text: 'Настил под мебелью и в проходах' },
     stoneFloor: { name: 'Каменный пол', cost: 1, material: 'stone', time: 3, text: 'Плиты под мебелью и в проходах' },
-    sleepSpot: { name: 'Спальное место', cost: 0, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
+    sleepSpot: { name: 'Спальное место', cost: 0, time: 1, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
     bed: { name: 'Кровать', cost: 4, time: 5, text: 'Одно место для сна в закрытом помещении' },
     table: { name: 'Стол с лавкой', cost: 5, time: 5, text: 'В закрытой комнате поднимает настроение после еды' },
     smelter: { name: 'Плавильня', cost: 8, material: 'stone', time: 9, text: 'Перерабатывает руду и древесину в металл' },
     stove: { name: 'Медная жаровня', cost: 3, material: 'copper', time: 5, text: 'Греет спящих в закрытой комнате' },
     pen: { name: 'Козий загон', cost: 9, time: 8, text: 'Два места для приручённых коз. Они дают молоко' },
-    kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: '2 × 1 клетки · автоматически готовит простые блюда из сырой еды' },
+    kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: 'Автоматически готовит простые блюда из сырой еды' },
     butcherTable: { name: 'Разделочный стол', cost: 5, time: 5, text: 'Поселенцы приносят туши и разделывают их на сырое мясо' },
     shelf: { name: 'Складская полка', cost: 4, time: 4, text: 'Защищает 8 порций от порчи в закрытой комнате' },
     hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Место лечения в закрытой комнате. Лекарства восстанавливают больше здоровья' },
@@ -184,7 +184,9 @@
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
   const furniture = ['door', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
-  const rotatableBuilds = ['door', 'bed', 'table', 'shelf', 'hospitalBed', 'kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen'];
+  const footprintSizes = { sleepSpot: [1, 2], bed: [1, 2], hospitalBed: [1, 2], table: [1, 2],
+    shelf: [2, 1], kitchen: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1] };
+  const rotatableBuilds = ['door', 'pen', ...Object.keys(footprintSizes)];
   const modular = [...walls, ...floors, ...furniture];
   const crops = ['plot', 'field'];
   const zoneIds = { stockpile: ['stockpileId', 'nextStockpileId'], field: ['fieldZoneId', 'nextFieldZoneId'] };
@@ -756,7 +758,8 @@
         type = fine < .05 ? (moisture > .52 ? 'copperVein' : 'ironVein') : fine < .14 ? 'boulder' : 'rock';
       } else if (patch * .47 + fine * .53 > ({ pinewood: .43, meadow: .67, upland: .72, willow: .54 })[biome]) type = 'tree';
       else if (fine < (biome === 'willow' ? .085 : .025)) type = 'wildHerbs';
-      if (distanceToCamp <= 4.6 + patch * .6 && type !== 'water' && type !== 'bridge') type = 'grass';
+      const shelterSpace = x >= campX - 1 && x <= campX + 3 && y >= campY - 4 && y < campY;
+      if ((shelterSpace || distanceToCamp <= 4.6 + patch * .6) && type !== 'water' && type !== 'bridge') type = 'grass';
       s.tiles.push({ type, biome, variant: Math.floor(fine * 6) });
     }
     // Keep the far approach connected even when the river opens directly into a lake.
@@ -921,7 +924,7 @@
       if (s.tiles[at(x, y)].type === 'grass') s.tiles[at(x, y)].biome = 'meadow';
     }
     Object.assign(s.tiles[home], { type: 'grass', variant: 0 });
-    for (let y = -4; y < 0; y++) for (let x = -1; x <= 2; x++) {
+    for (let y = -4; y < 0; y++) for (let x = -1; x <= 3; x++) {
       const tile = s.tiles[home + y * W + x];
       if (['tree', 'rock'].includes(tile.type)) tile.type = 'grass';
     }
@@ -959,7 +962,7 @@
     return [x > 0 ? pos - 1 : -1, x < W - 1 ? pos + 1 : -1, y > 0 ? pos - W : -1, y < H - 1 ? pos + W : -1].filter(i => i >= 0);
   });
   const neighbors = pos => adjacentCells[pos];
-  const walkable = new Set([...furniture, 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump',
+  const walkable = new Set([...furniture, 'furniturePart', 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump',
     'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
   const passable = tile => walkable.has(tile.type);
   function campGround(s) {
@@ -1873,7 +1876,7 @@
     const queueCount = type => s.tiles.filter(tile => tile.order === type).length;
     return {
       occupied, beds: shelters(s), bedsQueued: queueCount('hut') * 2 + queueCount('mend') +
-        s.tiles.filter(tile => blueprint(tile) === 'bed').length,
+        s.tiles.filter(tile => ['bed', 'sleepSpot'].includes(blueprint(tile))).length,
       foodPerDay: occupied * ((s.weather === 'cold' ? 4 : 3) - Number(s.rations === 'light')), protectedFood: protectedFood(s),
       sick: group.filter(person => person.sick).length, storage: storageCount(s),
       fields: crops.reduce((count, type) => count + buildings(s, type) + queueCount(type), 0),
@@ -1899,7 +1902,7 @@
     const landmarks = (s.trails?.locations ?? []).map(entry => entry.pos);
     const preserve = new Set([...people, ...landmarks].filter(pos => before[pos] >= 0));
     const terrain = s.tiles.flatMap((tile, pos) =>
-      before[pos] >= 0 && ['grass', 'stump'].includes(tile.type) && !tile.order && !preserve.has(pos) ? [pos] : []);
+      before[pos] >= 0 && ['grass', 'stump'].includes(tile.type) && !tile.order && !linkedPart(tile) && !preserve.has(pos) ? [pos] : []);
     const ordered = terrain.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)) ||
       (s.tiles[a].variant === 5 ? 1 : 0) - (s.tiles[b].variant === 5 ? 1 : 0) || a - b);
     return ordered.find(pos => {
@@ -1918,7 +1921,9 @@
       if (roof >= 0 && route(paths(s, campPosition(s)), campPosition(s), roof, true)) return { type: 'mend', pos: roof, reason: 'Вернётся сухое место для сна.' };
       if (report.beds + report.bedsQueued < report.occupied) {
         const indoors = indoorTiles(s), reachable = paths(s, campPosition(s));
-        const space = s.tiles.some((tile, pos) => indoors[pos] && reachable[pos] >= 0 && canPlace(s, pos, 'sleepSpot'));
+        const space = s.tiles.some((tile, pos) => indoors[pos] && reachable[pos] >= 0 &&
+          [0, 1].some(turn => canPlace(s, pos, 'sleepSpot', turn) &&
+            buildingFootprint(pos, 'sleepSpot', turn).every(cell => indoors[cell])));
         return space ? { type: 'sleepSpot', reason: 'Отметьте место для сна в закрытой комнате.' } :
           { type: 'wall', reason: 'Проведите контур стен и поставьте дверь.' };
       }
@@ -2061,27 +2066,62 @@
     const order = tile?.afterCut ?? tile?.order;
     return project(order) ? order : null;
   };
-  const kitchenDirections = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  function kitchenFootprint(pos, rotation = 0) {
-    const turn = Number.isInteger(rotation) ? (rotation % 4 + 4) % 4 : 0;
-    const [dx, dy] = kitchenDirections[turn];
-    const x = pos % W + dx, y = Math.floor(pos / W) + dy;
-    return x >= 0 && x < W && y >= 0 && y < H ? [pos, at(x, y)] : [pos];
+  const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const normalizeTurn = rotation => Number.isInteger(rotation) ? (rotation % 4 + 4) % 4 : 0;
+  function buildingFootprint(pos, type, rotation = 0) {
+    const [width, height] = Object.hasOwn(footprintSizes, type) ? footprintSizes[type] : [1, 1];
+    const [dx, dy] = directions[normalizeTurn(rotation)];
+    const cells = [];
+    for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+      const x = pos % W + col * dx - row * dy, y = Math.floor(pos / W) + col * dy + row * dx;
+      if (x >= 0 && x < W && y >= 0 && y < H) cells.push(at(x, y));
+    }
+    return cells;
   }
-  function kitchenAnchor(s, pos) {
+  const kitchenFootprint = (pos, rotation) => buildingFootprint(pos, 'kitchen', rotation);
+  const linkedPart = tile => tile?.partOf !== undefined || tile?.kitchenLink !== undefined;
+  function buildingAnchor(s, pos) {
+    const owner = s.tiles[pos]?.partOf;
+    if (owner !== undefined) return owner;
     const link = s.tiles[pos]?.kitchenLink;
     return link === undefined ? pos : kitchenFootprint(pos, link + 2)[1] ?? pos;
   }
-  function kitchenCells(s, pos) {
+  function buildingCells(s, pos) {
+    pos = buildingAnchor(s, pos);
     const tile = s.tiles[pos];
-    if (tile?.type !== 'kitchen' && blueprint(tile) !== 'kitchen') return [pos];
-    const wing = kitchenFootprint(pos, tile.orderRotation ?? tile.rotation)[1];
-    return wing !== undefined && kitchenAnchor(s, wing) === pos ? [pos, wing] : [pos];
+    const type = blueprint(tile) === 'bed' && tile?.type === 'sleepSpot' ? 'bed' :
+      Object.hasOwn(footprintSizes, tile?.type) ? tile.type : blueprint(tile);
+    if (!Object.hasOwn(footprintSizes, type)) return [pos];
+    return buildingFootprint(pos, type, tile.orderRotation ?? tile.rotation)
+      .filter(cell => buildingAnchor(s, cell) === pos);
   }
-  const outsideKitchen = cells => cells.flatMap(neighbors).filter(pos => !cells.includes(pos));
-  function kitchenReady(s, pos) {
-    const [, wing] = kitchenCells(s, pos);
-    return wing === undefined || !s.tiles[wing].order;
+  const outsideBuilding = cells => cells.flatMap(neighbors).filter(pos => !cells.includes(pos));
+  const partBuilt = tile => ['kitchenPart', 'buildingPart', 'furniturePart'].includes(tile.type);
+  function footprintReady(s, pos) {
+    return buildingCells(s, pos).slice(1).every(cell => !s.tiles[cell].order);
+  }
+  function buildRotation(s, pos, type, rotation) {
+    const tile = s.tiles[pos];
+    return type === 'bed' && tile?.type === 'sleepSpot' && buildingCells(s, pos).length > 1 ?
+      tile.rotation ?? 0 : normalizeTurn(rotation);
+  }
+  function placeBuildingParts(s, pos, type) {
+    for (const cell of buildingCells(s, pos).slice(1)) {
+      const part = s.tiles[cell];
+      part.foundation ??= part.type;
+      changeTile(s, cell, type === 'kitchen' ? 'kitchenPart' : furniture.includes(type) ? 'furniturePart' : 'buildingPart');
+      removeStockpile(s, cell);
+    }
+  }
+  function reserveBuilding(s, pos, type, rotation) {
+    const turn = buildRotation(s, pos, type, rotation);
+    s.tiles[pos].orderRotation = turn;
+    for (const cell of buildingFootprint(pos, type, turn).slice(1)) {
+      const part = s.tiles[cell];
+      if (type === 'kitchen') part.kitchenLink = turn;
+      else part.partOf = pos;
+      if (!part.order && plantBlocksBuilding(part)) setTileOrder(s, cell, plantJob(part));
+    }
   }
   function setTileOrder(s, pos, order) {
     if (order) s.tiles[pos].order = order;
@@ -2104,7 +2144,7 @@
     if (tile.type !== 'field') delete tile.fieldZoneId;
   }
   function prioritizeOrder(s, pos) {
-    pos = kitchenAnchor(s, pos);
+    pos = buildingAnchor(s, pos);
     const tile = s.tiles[pos];
     if (s.result || !tile || !blueprint(tile)) return false;
     if (tile.urgent) delete tile.urgent;
@@ -2112,16 +2152,16 @@
     return true;
   }
   function placementCells(s, cells, type, rotation) {
-    if (type === 'cancel') return cells.filter(pos => s.tiles[kitchenAnchor(s, pos)]?.order);
+    if (type === 'cancel') return cells.filter(pos => s.tiles[buildingAnchor(s, pos)]?.order);
     const pathsFromCamp = paths(s, campPosition(s), -1, undefined, navigationGrid(s, !largeMap));
     if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
       const tile = s.tiles[pos];
       if (!tile) return false;
-      return type === 'stockpile' ? bareGround(tile) && !tile.order && !tile.stockpile && tile.kitchenLink === undefined && pathsFromCamp[pos] >= 0 :
+      return type === 'stockpile' ? bareGround(tile) && !tile.order && !tile.stockpile && !linkedPart(tile) && pathsFromCamp[pos] >= 0 :
         !!tile.stockpile;
     });
     if (type === 'clearArea') {
-      const plants = cells.filter(pos => plantJob(s.tiles[pos]) && !s.tiles[pos].order && s.tiles[pos].kitchenLink === undefined);
+      const plants = cells.filter(pos => plantJob(s.tiles[pos]) && !s.tiles[pos].order && !linkedPart(s.tiles[pos]));
       const trees = new Set(plants.filter(pos => !passable(s.tiles[pos])));
       let opened;
       return plants.filter(pos => {
@@ -2137,8 +2177,8 @@
     });
     return cells.filter(pos => {
       if (!canPlace(s, pos, type, rotation)) return false;
-      const approaches = type === 'kitchen' ? outsideKitchen(kitchenFootprint(pos, rotation)) :
-        type === 'dismantle' ? outsideKitchen(kitchenCells(s, kitchenAnchor(s, pos))) :
+      const approaches = Object.hasOwn(footprintSizes, type) ? outsideBuilding(buildingFootprint(pos, type, buildRotation(s, pos, type, rotation))) :
+        type === 'dismantle' ? outsideBuilding(buildingCells(s, pos)) :
         wallProject(type) ? workNeighbors(pos) : true;
       return routeEnd(pathsFromCamp, pos, approaches) !== undefined;
     });
@@ -2147,16 +2187,19 @@
     const tile = s.tiles[pos];
     if (!tile || buildRestriction(s, type) || s.trails?.locations.some(location => location.pos === pos)) return false;
     if (type === 'field' && tile.stockpile) return false;
-    if (tile.kitchenLink !== undefined) {
-      const anchor = s.tiles[kitchenAnchor(s, pos)];
-      return type === 'dismantle' && anchor?.type === 'kitchen' && !anchor.order;
+    if (linkedPart(tile)) {
+      const anchor = s.tiles[buildingAnchor(s, pos)];
+      return type === 'dismantle' && partBuilt(tile) && !anchor.order;
     }
-    if (type === 'kitchen') {
-      const cells = kitchenFootprint(pos, rotation);
-      return cells.length === 2 && cells.every(cell => {
+    if (Object.hasOwn(footprintSizes, type)) {
+      const upgrading = type === 'bed' && tile.type === 'sleepSpot';
+      const [width, height] = footprintSizes[type];
+      const cells = buildingFootprint(pos, type, buildRotation(s, pos, type, rotation));
+      return cells.length === width * height && cells.every(cell => {
         const space = s.tiles[cell];
+        if (upgrading && !space.order && (cell === pos || (partBuilt(space) && buildingAnchor(s, cell) === pos))) return true;
         return (bareGround(space) || plantBlocksBuilding(space)) && (!space.order || queuedPlantClearance(space)) &&
-          !space.stockpile && space.kitchenLink === undefined &&
+          !space.stockpile && !linkedPart(space) &&
           !s.trails?.locations.some(location => location.pos === cell);
       });
     }
@@ -2165,8 +2208,6 @@
     if (Object.hasOwn(repairs, type)) return tile.type === repairs[type].from;
     if (Object.hasOwn(builds, type) && (plantBlocksBuilding(tile) || queuedPlantClearance(tile))) return true;
     if (type === 'field') return !tile.floor && ['grass', 'stump'].includes(tile.type);
-    if (type === 'sleepSpot') return bareGround(tile) && !tile.stockpile;
-    if (type === 'bed' && tile.type === 'sleepSpot') return true;
     if (type === 'door' && wallProject(tile.type)) return true;
     if (floors.includes(type)) return !tile.floor && (bareGround(tile) || furniture.includes(tile.type));
     if (modular.includes(type)) return bareGround(tile);
@@ -2175,7 +2216,7 @@
   }
   function setOrder(s, pos, type, rotation) {
     if (s.result || !Number.isInteger(pos) || !s.tiles[pos]) return false;
-    if (type === null || type === 'dismantle') pos = kitchenAnchor(s, pos);
+    if (type === null || type === 'dismantle') pos = buildingAnchor(s, pos);
     const tile = s.tiles[pos];
     if (type === null) {
       if (!tile.order) return false;
@@ -2183,19 +2224,22 @@
       for (const c of s.colonists) {
         if (c.task?.pos === pos && (c.task.job === 'build' || c.task.job === tile.order)) c.task = null;
       }
-      if (blueprint(tile) === 'kitchen') {
-        const [, wing] = kitchenCells(s, pos);
-        if (wing !== undefined) {
+      if (Object.hasOwn(footprintSizes, blueprint(tile))) {
+        for (const cell of buildingCells(s, pos).slice(1)) {
+          const part = s.tiles[cell];
+          if (partBuilt(part)) continue;
           for (const c of s.colonists) {
-            if (c.task?.pos === wing && c.task.job === s.tiles[wing].order) c.task = null;
+            if (c.task?.pos === cell && c.task.job === part.order) c.task = null;
           }
-          clearOrder(s, wing);
-          delete s.tiles[wing].kitchenLink;
+          clearOrder(s, cell);
+          delete part.kitchenLink;
+          delete part.partOf;
         }
       }
       clearOrder(s, pos);
       return true;
     }
+    if (linkedPart(tile)) return false;
     if (tile.order) return (type === 'door' || queuedPlantClearance(tile) && Object.hasOwn(builds, type)) &&
       queuePlacement(s, [pos], type, rotation) > 0;
     if (type === 'clearPlants') return plantJob(tile) === type && queuePlacement(s, [pos], 'clearArea') > 0;
@@ -2224,7 +2268,7 @@
     }
     let count = 0;
     for (const cell of placements) {
-      const pos = type === 'dismantle' ? kitchenAnchor(s, cell) : cell;
+      const pos = type === 'dismantle' ? buildingAnchor(s, cell) : cell;
       const tile = s.tiles[pos];
       if (type === 'cancel') count += Number(setOrder(s, pos, null));
       else if (type === 'stockpile') {
@@ -2250,10 +2294,6 @@
       else if (type === 'mineArea') {
         if (!tile.order) { setTileOrder(s, pos, miningJob(tile)); count++; }
       }
-      else if (type === 'sleepSpot' && !plantBlocksBuilding(tile) && !queuedPlantClearance(tile)) {
-        placeSleepingSpot(s, pos);
-        count++;
-      }
       else if (canPlace(s, pos, type, turn)) {
         if (tile.order && !queuedPlantClearance(tile)) {
           if (tile.afterCut) {
@@ -2273,12 +2313,9 @@
         if (type === 'field' && queuedPlantClearance(tile)) tile.fieldKeepsClearance = true;
         markProject(s, pos, type);
         if (type === 'field') tile.fieldZoneId = zoneId;
-        if (type === 'kitchen') {
-          tile.orderRotation = turn ?? 0;
-          const [, wing] = kitchenFootprint(pos, turn);
-          const extension = s.tiles[wing];
-          extension.kitchenLink = tile.orderRotation;
-          if (!extension.order && plantBlocksBuilding(extension)) setTileOrder(s, wing, plantJob(extension));
+        if (Object.hasOwn(footprintSizes, type)) {
+          reserveBuilding(s, pos, type, turn);
+          if (type === 'sleepSpot' && tile.order === type && footprintReady(s, pos)) placeSleepingSpot(s, pos);
         } else if (turn !== undefined) tile.orderRotation = turn;
         count++;
       }
@@ -2324,17 +2361,17 @@
   function placeSleepingSpot(s, pos) {
     const tile = s.tiles[pos];
     tile.foundation = tile.type === 'path' ? 'path' : 'grass';
+    tile.rotation = tile.orderRotation;
+    placeBuildingParts(s, pos, 'sleepSpot');
     changeTile(s, pos, 'sleepSpot');
     emptyStorage(s, pos);
+    clearOrder(s, pos);
   }
   function finishPlantOrder(s, pos) {
     const tile = s.tiles[pos], next = tile.afterCut;
     delete tile.afterCut;
     delete tile.fieldKeepsClearance;
-    if (next === 'sleepSpot') {
-      clearOrder(s, pos);
-      placeSleepingSpot(s, pos);
-    } else setTileOrder(s, pos, next);
+    setTileOrder(s, pos, next);
   }
   function treatment(s, healer, patient, healerPaths) {
     const patientPaths = patient === healer ? healerPaths : paths(s, patient.pos);
@@ -2512,11 +2549,11 @@
     return count(s.piles) + count(s.stacks) + count(living(s).map(person => person.carry));
   }
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
-    const policy = s.tiles[kitchenAnchor(s, pos)]?.mealPolicy ?? 'daily';
+    const policy = s.tiles[buildingAnchor(s, pos)]?.mealPolicy ?? 'daily';
     return (mealPolicies[policy]?.portions ?? 1) * people;
   }
   function setMealPolicy(s, pos, policy) {
-    const tile = s.tiles[kitchenAnchor(s, pos)];
+    const tile = s.tiles[buildingAnchor(s, pos)];
     if (s.result || tile?.type !== 'kitchen' || !Object.hasOwn(mealPolicies, policy)) return false;
     if (policy === 'daily') delete tile.mealPolicy;
     else tile.mealPolicy = policy;
@@ -2592,7 +2629,8 @@
     for (const pile of piles) pile.urgent = true;
     return piles.length > 0;
   }
-  const campStorage = (s, pos) => distance(pos, campPosition(s)) <= 3 && bareGround(s.tiles[pos]) && !s.tiles[pos].order;
+  const campStorage = (s, pos) => distance(pos, campPosition(s)) <= 3 && bareGround(s.tiles[pos]) &&
+    !s.tiles[pos].order && !linkedPart(s.tiles[pos]);
   function storagePlan(s, c, previous) {
     const marked = [...stockpilePositions(s)].sort((a, b) => a - b);
     const cells = marked.length ? marked.filter(pos => storageCell(s.tiles[pos])) :
@@ -2855,7 +2893,7 @@
       let job, priority, metal;
       if (Object.hasOwn(gathering, tile.order)) {
         job = tile.order; priority = oreJobs.includes(job) ? 29 : 23;
-      } else if (project(tile.order) && (tile.order !== 'kitchen' || kitchenReady(s, pos)) &&
+      } else if (project(tile.order) && (!Object.hasOwn(footprintSizes, tile.order) || footprintReady(s, pos)) &&
           (tile.delivered !== undefined || s.stock[material(tile.order)] >= cost(tile, c))) {
         job = 'build'; priority = Object.hasOwn(repairs, tile.order) || tile.order === 'dismantle' ? 19 : 13;
         if (tile.order === 'door') priority += 3;
@@ -2881,11 +2919,11 @@
       } else continue;
       const branch = workType(job, tile.order);
       if (!workPriority(c, branch)) continue;
-      const urgent = tile.urgent || (tile.kitchenLink !== undefined && s.tiles[kitchenAnchor(s, pos)]?.urgent);
+      const urgent = tile.urgent || (linkedPart(tile) && s.tiles[buildingAnchor(s, pos)]?.urgent);
       if (urgent && ['build', 'wood', 'clearPlants'].includes(job)) priority += 12;
       const wall = job === 'build' && wallProject(tile.order);
-      const kitchen = tile.type === 'kitchen' || tile.order === 'kitchen';
-      const approaches = kitchen ? outsideKitchen(kitchenCells(s, pos)) : wall ? workNeighbors(pos) :
+      const footprint = job === 'build' || ['smelt', 'cutStone', 'cook'].includes(job) ? buildingCells(s, pos) : [pos];
+      const approaches = footprint.length > 1 ? outsideBuilding(footprint) : wall ? workNeighbors(pos) :
         job === 'build' && (floors.includes(tile.order) || furniture.includes(tile.order)) ? [...neighbors(pos), pos] :
         ['wood', 'build', 'smelt', 'cutStone', 'cook'].includes(job) || Object.hasOwn(gathering, job);
       const end = routeEnd(previous, pos, approaches);
@@ -3006,7 +3044,7 @@
     let table, seat;
     for (const pos of tilePositions(s, 'butcherTable')) {
       if (s.tiles[pos].order || crew.some(person => person.task?.job === 'butcher' && person.task.pos === pos)) continue;
-      const end = routeEnd(previous, pos, true);
+      const end = routeEnd(previous, pos, outsideBuilding(buildingCells(s, pos)));
       if (end !== undefined && (seat === undefined || previous.steps[end] < previous.steps[seat])) {
         table = pos; seat = end;
       }
@@ -3031,7 +3069,7 @@
     for (const pos of tilePositions(s, 'kitchen')) {
       const tile = s.tiles[pos];
       if (tile.order) continue;
-      const end = routeEnd(previous, pos, outsideKitchen(kitchenCells(s, pos)));
+      const end = routeEnd(previous, pos, outsideBuilding(buildingCells(s, pos)));
       if (end !== undefined && previous.steps[end] < best) {
         kitchen = pos; seat = end; best = previous.steps[end];
       }
@@ -3077,7 +3115,7 @@
       if (!task.path.length) c.facing = settlerFacing(c);
       if (!task.path.length && task.source !== undefined) {
         if (takeItem(s, task.source, 'meal')) c.carry = { key: 'meal', amount: 1 };
-      } else if (!task.path.length && c.carry?.key === 'meal' && outsideKitchen(kitchenCells(s, task.pos)).includes(c.pos)) {
+      } else if (!task.path.length && c.carry?.key === 'meal' && outsideBuilding(buildingCells(s, task.pos)).includes(c.pos)) {
         if (!task.eating) { task.eating = true; return; }
         if (--c.carry.amount === 0) delete c.carry;
         c.hunger = Math.max(0, c.hunger - mealHunger);
@@ -3151,7 +3189,7 @@
     const resource = gathering[job];
     if ((job === 'wood' && tile.type !== 'tree') ||
         (job === 'clearPlants' && (tile.order !== job || plantJob(tile) !== job)) ||
-        (job === 'build' && (!project(tile.order) || (tile.order === 'kitchen' && !kitchenReady(s, pos)) ||
+        (job === 'build' && (!project(tile.order) || (Object.hasOwn(footprintSizes, tile.order) && !footprintReady(s, pos)) ||
         (task.project && task.project !== tile.order) || (tile.delivered === undefined &&
           s.stock[material(tile.order)] < cost(tile, c)))) ||
         (resource && (tile.type !== resource.tile || tile.order !== job)) ||
@@ -3182,7 +3220,7 @@
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     if (job === 'butcher' && task.source !== undefined) {
-      const path = findPath(s, c.pos, pos, true);
+      const path = route(paths(s, c.pos), c.pos, pos, outsideBuilding(buildingCells(s, pos)));
       if (!path || !takeItem(s, task.source, task.key)) { c.task = null; return; }
       c.carry = { key: task.key, amount: 1 };
       delete task.source;
@@ -3348,12 +3386,11 @@
       note(s, `${c.name} заготавливает лекарство из трав.`, 'good');
     } else if (job === 'build') {
       const order = tile.order;
-      const cells = kitchenCells(s, pos);
-      const [, wing] = cells;
-      if (order === 'kitchen' && wing !== undefined) {
+      const cells = buildingCells(s, pos);
+      if (Object.hasOwn(footprintSizes, order) && !furniture.includes(order) && cells.length > 1) {
         const occupant = campCrew(s).find(person => cells.includes(person.pos));
         if (occupant) {
-          const exits = outsideKitchen(cells);
+          const exits = outsideBuilding(cells);
           const path = route(paths(s, occupant.pos), occupant.pos, pos, exits);
           if (path) occupant.task = { job: 'clearSite', pos: path.at(-1), path };
           return;
@@ -3386,10 +3423,11 @@
         s.stock[material(type)] += has(c, 'salvageFrame') ? invested : Math.floor(invested / 2);
         if (floors.includes(type)) { delete tile.floor; delete tile.floorCost; delete tile.floorKind; }
         else {
-          if (wing !== undefined) {
-            const extension = s.tiles[wing];
-            changeTile(s, wing, extension.foundation ?? 'grass');
+          for (const cell of cells.slice(1)) {
+            const extension = s.tiles[cell];
+            changeTile(s, cell, extension.foundation ?? 'grass');
             delete extension.foundation; delete extension.kitchenLink;
+            delete extension.partOf;
           }
           changeTile(s, pos, tile.foundation ?? 'grass');
           delete tile.foundation; delete tile.builtCost; delete tile.smelt; delete tile.cutNow; delete tile.rotation;
@@ -3406,11 +3444,7 @@
           else tile.rotation = tile.orderRotation;
         }
         if (tile.orderFloor && !tile.floor) { tile.floor = true; tile.floorCost = 0; }
-        if (order === 'kitchen' && wing !== undefined) {
-          const extension = s.tiles[wing];
-          extension.foundation = extension.type;
-          changeTile(s, wing, 'kitchenPart');
-        }
+        if (Object.hasOwn(footprintSizes, order)) placeBuildingParts(s, pos, order);
         changeTile(s, pos, restoring?.to ?? order);
         removeStockpile(s, pos);
       }
@@ -3636,7 +3670,7 @@
     const group = campCrew(s);
     for (const pos of [...tilePositions(s, 'stump')]) {
       const tile = s.tiles[pos];
-      if (!tile.order && tile.kitchenLink === undefined && tile.regrow <= s.tick &&
+      if (!tile.order && !linkedPart(tile) && tile.regrow <= s.tick &&
           !group.some(c => c.pos === pos)) changeTile(s, pos, 'tree');
     }
     const beds = shelters(s);
@@ -3736,7 +3770,9 @@
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, campSuggestion, rations, setRations,
-    modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings, kitchenFootprint, kitchenAnchor, kitchenCells,
+    modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
+    footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
+    kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
     plantJob, berryBush,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, rotatableBuilds, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,

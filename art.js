@@ -576,6 +576,47 @@
     }
     g.restore();
   }
+  const longBed = roundedPath(-8, -20, 16, 40, 2);
+  const longPillow = roundedPath(-5.5, -17, 11, 6, 1.7);
+  const longQuilt = roundedPath(-6, -9, 12, 25, 2);
+  const benchSurface = roundedPath(-33, -8, 66, 16, 2);
+  const benchLegs = new Path2D('M-31 3H31V11H27V7H-27V11H-31Z');
+  const benchGrain = new Path2D('M-30-4H-12M12-4H30M-30 1H-13M13 1H30M-29 5H29');
+  function drawSizedBuilding(g, x, y, type, rotation = 0) {
+    if (type === 'kitchen') { drawWideKitchen(g, x, y, rotation); return; }
+    const [width, height] = C.footprintSizes[type];
+    g.save();
+    g.translate(x + T / 2, y + T / 2);
+    g.rotate(rotation * Math.PI / 2);
+    g.translate((width - 1) * T / 2, (height - 1) * T / 2);
+    if (type === 'bed' || type === 'hospitalBed' || type === 'sleepSpot') {
+      const floorMat = type === 'sleepSpot', medical = type === 'hospitalBed';
+      inkOval(g, '#312b2a61', 1, 16, 8.5, 5);
+      inkShape(g, longBed, floorMat ? '#987957' : '#a77755');
+      inkShape(g, longPillow, floorMat ? '#c5a886' : '#ede1c8');
+      inkShape(g, longQuilt, floorMat ? '#c7a66b' : medical ? '#a8bca3' : '#6f96a8');
+      if (medical) inkShape(g, medicalCross, '#a6564c', null);
+      else inkShape(g, quiltFold, null, '#d7caa277');
+    } else if (width === 3) {
+      const furnace = type === 'smelter';
+      inkOval(g, '#312b2a61', 1, 8, 31, 4);
+      inkShape(g, benchLegs, furnace ? '#565954' : '#715b48');
+      inkShape(g, benchSurface, furnace ? '#848575' : '#b38d67');
+      inkShape(g, benchGrain, null, '#5447388e');
+      drawProp(g, -12, -15, type, 0);
+      if (furnace || type === 'stonecutter') {
+        inkOval(g, '#a1a496', -22, -1, 6, 3, true);
+        inkOval(g, '#8c948a', 22, 1, 5, 3, true);
+      }
+    } else if (type === 'shelf') {
+      drawProp(g, -23, -13, type, 0);
+      drawProp(g, -1, -13, type, 0);
+    } else {
+      g.scale(1, 1.9);
+      drawProp(g, -12, -13, type, 0);
+    }
+    g.restore();
+  }
   const wallType = type => type === 'door' || Colony.walls.includes(type);
   function wallMask(joins) {
     return (joins(-1) ? wallLeft : 0) | (joins(1) ? wallRight : 0) |
@@ -714,10 +755,12 @@
     canvas.width = 64; canvas.height = 68;
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
-    if (type === 'kitchen') {
-      g.translate(2, 17);
-      g.scale(1.25, 1.25);
-      drawWideKitchen(g, 0, 0);
+    if (C.footprintSizes[type]) {
+      const [width, height] = C.footprintSizes[type];
+      const scale = Math.min(60 / (width * T), 57 / (height * T));
+      g.translate((64 - width * T * scale) / 2, (68 - height * T * scale) / 2);
+      g.scale(scale, scale);
+      drawSizedBuilding(g, 0, 0, type);
       return canvas;
     }
     g.scale(2, 2);
@@ -841,7 +884,7 @@
   function terrainKey(tile, tick) {
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
-      (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') +
+      (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') +
       (tick >= tile.ready ? '+' : '') + (tick < tile.bareUntil ? '-' : '');
   }
   const chunkSize = 8, terrainChunks = new Map();
@@ -868,9 +911,9 @@
         if (chunk.tick !== s.tick || chunk.revision !== terrainRevision) {
           const cells = [];
           let signature = String(snow);
-          // Objects and walls can overlap a chunk boundary by one cell.
-          for (let row = Math.max(0, y - 1); row < Math.min(H, y + chunk.height + 1); row++) {
-            for (let col = Math.max(0, x - 1); col < Math.min(W, x + chunk.width + 1); col++) {
+          // The anchor of a three-cell building can sit two cells beyond this chunk.
+          for (let row = Math.max(0, y - 2); row < Math.min(H, y + chunk.height + 2); row++) {
+            for (let col = Math.max(0, x - 2); col < Math.min(W, x + chunk.width + 2); col++) {
               const pos = row * W + col;
               cells.push(pos);
               signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s.tick) + '|';
@@ -986,9 +1029,9 @@
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       const behind = s.tiles[index - W];
-      if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || behind.type === 'kitchenPart' ||
+      if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || C.buildingAnchor(s, index - W) !== index - W ||
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
-      if (tile.type === 'kitchen' && C.kitchenCells(s, index).length === 2) drawWideKitchen(ctx, x, y, tile.rotation);
+      if (C.footprintSizes[tile.type] && C.buildingCells(s, index).length > 1) drawSizedBuilding(ctx, x, y, tile.type, tile.rotation);
       else sprite(ctx, x, y, index, tile, s.tick, snow, ink);
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
@@ -1006,10 +1049,10 @@
       const blueprint = Colony.blueprint(tile);
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
-        const cells = C.kitchenCells(s, index);
+        const cells = C.buildingCells(s, index);
         for (const pos of cells) rect(ctx, '#1e382ccf', pos % W * T + 1, Math.floor(pos / W) * T + 1, T - 2, T - 2);
-        if (blueprint === 'kitchen' && cells.length === 2) {
-          drawWideKitchen(ctx, x, y, tile.orderRotation);
+        if (C.footprintSizes[blueprint] && cells.length > 1) {
+          drawSizedBuilding(ctx, x, y, blueprint, tile.orderRotation);
           outlineCells(ctx, cells, color);
         } else for (const pos of cells) {
           planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
@@ -1671,7 +1714,7 @@
     const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
     const zone = zoneEdit ?? (target !== null ? C.zoneAt(s, target) : null);
     if (zone && !lowDetail) outlineZone(g, s, zone, left, right, firstRow, lastRow);
-    else if (target !== null) outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
+    else if (target !== null) outlineCells(g, C.buildingCells(s, target), '#e7bd88');
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -1681,13 +1724,14 @@
         const valid = validCells.has(pos);
         if (zoneEdit && (placing === 'trimZone' ? !valid : C.inZone(s, pos, zoneEdit))) continue;
         const x = pos % W * T, y = Math.floor(pos / W) * T;
-        if (placing === 'kitchen') {
-          const cells = C.kitchenFootprint(pos, rotation);
+        if (C.footprintSizes[placing]) {
+          const turn = C.buildRotation(s, pos, placing, rotation);
+          const cells = C.buildingFootprint(pos, placing, turn);
           for (const cell of cells) rect(g, valid ? '#9fe4ba60' : '#df745e66',
             cell % W * T + 1, Math.floor(cell / W) * T + 1, T - 2, T - 2);
-          if (cells.length === 2) {
+          if (cells.length === C.footprintSizes[placing][0] * C.footprintSizes[placing][1]) {
             g.save(); g.globalAlpha = .7;
-            drawWideKitchen(g, x, y, rotation);
+            drawSizedBuilding(g, x, y, placing, turn);
             g.restore();
           }
           outlineCells(g, cells, valid ? '#d9ffe3' : '#ffbcaa');
