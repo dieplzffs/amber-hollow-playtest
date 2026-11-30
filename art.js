@@ -452,6 +452,13 @@
       ['#597987', 'M4-1V-6H6V-2L10-3V0H7V2H4Z'],
       [null, 'M1-5L-3-3M8-3V-7']
     ],
+    gearBench: [
+      ['#604a40', 'M-10 0H10V8H6V4H-6V8H-10Z'],
+      ['#c5a176', 'M-11-1-8-6H9L11-1V2H-11Z'],
+      ['#574b42', 'M-2-3H3V-8L6-10 9-9 7-5H5V0H-2Z'],
+      ['#b1b9ad', 'M5-10H9L8-7 4-6 3-8Z'],
+      [null, 'M-8-3H-4M-8 0H-2']
+    ],
     butcherTable: [
       ['#694a3b', 'M-10-4H10V8H7V3H-7V8H-10Z'],
       ['#b18763', 'M-11 0-9-7H9L11 0V3H-11Z'],
@@ -610,6 +617,10 @@
       if (furnace || type === 'stonecutter') {
         inkOval(g, '#a1a496', -22, -1, 6, 3, true);
         inkOval(g, '#8c948a', 22, 1, 5, 3, true);
+      }
+      if (type === 'gearBench') {
+        gearMark(g, 'buckler', -21, -2, 1.1);
+        gearMark(g, 'pike', 20, -1, 1.25);
       }
     } else if (type === 'shelf') {
       drawProp(g, -23, -13, type, 0);
@@ -947,7 +958,7 @@
     overviewContext.putImageData(image, 0, 0);
     overviewState = s; overviewTick = s.tick; overviewInk = ink; overviewSnow = snow;
   }
-  const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a' };
+  const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a', gear: '#e3bd79' };
   function terrainKey(tile, s) {
     const status = C.crops.includes(tile.type) ? C.cropStage(s, tile) : s.tick >= tile.ready ? '+' : '';
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
@@ -955,19 +966,21 @@
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') +
       status + (s.tick < tile.bareUntil ? '-' : '');
   }
-  const chunkSize = 8, terrainChunks = new Map();
+  // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
+  const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
   let chunkState, chunkInk, chunkScale;
-  function drawTerrainChunks(g, s, ink, canvas, view) {
-    const density = view.scale * (view.ratio ?? 1);
+  function drawTerrainChunks(g, s, ink, canvas) {
+    const { a: zoomX, d: zoomY, e: mapX, f: mapY } = g.getTransform();
+    const density = Math.max(zoomX, zoomY);
     const scale = density >= 2.6 ? 3 : density >= 1.7 ? 2 : density >= 1.15 ? 1.5 : 1;
     if (chunkState !== s || chunkInk !== ink || chunkScale !== scale) {
       chunkState = s; chunkInk = ink; chunkScale = scale;
       terrainChunks.clear();
     }
-    const left = Math.max(0, -view.x / (view.scale * T));
-    const top = Math.max(0, -view.y / (view.scale * T));
-    const right = Math.min(W, (canvas.width - view.x) / (view.scale * T));
-    const bottom = Math.min(H, (canvas.height - view.y) / (view.scale * T));
+    const left = Math.max(0, -mapX / (zoomX * T));
+    const top = Math.max(0, -mapY / (zoomY * T));
+    const right = Math.min(W, (canvas.width - mapX) / (zoomX * T));
+    const bottom = Math.min(H, (canvas.height - mapY) / (zoomY * T));
     const snow = s.weather === 'cold', rooms = C.indoorTiles(s);
     const visible = [], dirty = [];
     for (let y = Math.floor(top / chunkSize) * chunkSize; y < bottom; y += chunkSize) {
@@ -979,9 +992,9 @@
         if (chunk.tick !== s.tick || chunk.revision !== terrainRevision) {
           const cells = [];
           let signature = String(snow);
-          // The anchor of a three-cell building can sit two cells beyond this chunk.
-          for (let row = Math.max(0, y - 2); row < Math.min(H, y + chunk.height + 2); row++) {
-            for (let col = Math.max(0, x - 2); col < Math.min(W, x + chunk.width + 2); col++) {
+          // Include overhanging art in the gutter, even when a three-cell building starts in another chunk.
+          for (let row = Math.max(0, y - 3); row < Math.min(H, y + chunk.height + 3); row++) {
+            for (let col = Math.max(0, x - 3); col < Math.min(W, x + chunk.width + 3); col++) {
               const pos = row * W + col;
               cells.push(pos);
               signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s) + '|';
@@ -997,25 +1010,39 @@
         Math.abs(chunk.y + chunk.height / 2 - (top + bottom) / 2);
       const chunk = dirty.sort((a, b) => distance(a) - distance(b))[0];
       chunk.surface ??= document.createElement('canvas');
-      chunk.surface.width = chunk.width * T * scale;
-      chunk.surface.height = chunk.height * T * scale;
+      chunk.surface.width = (chunk.width * T + chunkGutter * 2) * scale;
+      chunk.surface.height = (chunk.height * T + chunkGutter * 2) * scale;
       const ctx = chunk.surface.getContext('2d');
-      ctx.setTransform(scale, 0, 0, scale, -chunk.x * T * scale, -chunk.y * T * scale);
+      ctx.setTransform(scale, 0, 0, scale, (chunkGutter - chunk.x * T) * scale, (chunkGutter - chunk.y * T) * scale);
       paintLandscape(ctx, s, chunk.cells, ink, snow, rooms);
       chunk.painted = chunk.signature;
       chunk.snow = snow;
     }
-    if (visible.some(chunk => !chunk.surface || chunk.snow !== snow)) overviewTerrain(s, ink);
+    if (visible.some(chunk => !chunk.surface || chunk.snow !== snow)) {
+      overviewTerrain(s, ink);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
+      g.imageSmoothingEnabled = true;
+    }
+    g.save();
+    g.resetTransform();
     for (const chunk of visible) {
       const { x, y, width, height, surface } = chunk;
-      if (surface && chunk.snow === snow) g.drawImage(surface, x * T, y * T, width * T, height * T);
-      else {
-        g.imageSmoothingEnabled = false;
-        g.drawImage(overview, x, y, width, height, x * T, y * T, width * T, height * T);
-        g.imageSmoothingEnabled = true;
-      }
+      if (!surface || chunk.snow !== snow) continue;
+      const x0 = mapX + x * T * zoomX, y0 = mapY + y * T * zoomY;
+      const x1 = mapX + (x + width) * T * zoomX, y1 = mapY + (y + height) * T * zoomY;
+      const clipX = Math.round(x0), clipY = Math.round(y0);
+      // Clip neighbors to the same physical pixel and sample their gutter through the shared camera transform.
+      g.save();
+      g.beginPath();
+      g.rect(clipX, clipY, Math.round(x1) - clipX, Math.round(y1) - clipY);
+      g.clip();
+      g.drawImage(surface, x0 - chunkGutter * zoomX, y0 - chunkGutter * zoomY,
+        surface.width / scale * zoomX, surface.height / scale * zoomY);
+      g.restore();
     }
-    const maxCached = Math.min(72, Math.floor(10_000_000 / (chunkSize * T * scale) ** 2));
+    g.restore();
+    const maxCached = Math.min(72, Math.floor(10_000_000 / ((chunkSize * T + 2 * chunkGutter) * scale) ** 2));
     while (terrainChunks.size > Math.max(maxCached, visible.length)) terrainChunks.delete(terrainChunks.keys().next().value);
   }
   function landscape(s, ink, canvas, view) {
@@ -1590,7 +1617,7 @@
     if (!c.task || c.task.path.length) return;
     const branch = Colony.workType(c.task.job, c.task.project);
     const butchering = c.task.job === 'butcher' && c.task.source === undefined;
-    if (!butchering && !['wood', 'mine', 'build'].includes(branch)) return;
+    if (!butchering && c.task.job !== 'makeGear' && !['wood', 'mine', 'build'].includes(branch)) return;
     g.save();
     g.translate(x + facing * 3, y - 6);
     g.scale(facing, 1);
@@ -1621,12 +1648,36 @@
   const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
     copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
+  const pikeTip = new Path2D('M-2-2.4L4 0-2 2.4-1 0Z');
+  function gearMark(g, kind, x, y, size = 1, angle = -.52) {
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    if (kind === 'buckler') {
+      inkOval(g, '#d1a775', 0, 0, 5.5, 5, true);
+      inkOval(g, '#4e7880', 0, 0, 4.1, 3.8);
+      inkOval(g, '#c0d7cf', 0, -.4, 1.7, 1.55, true);
+      inkOval(g, '#f2db9e', -3.5, -2.4, .5, .5);
+      inkOval(g, '#f2db9e', 3.6, 2.35, .5, .5);
+    } else {
+      g.rotate(angle);
+      rect(g, inkEdge, -8, -1.3, 14, 2.6);
+      rect(g, '#b48b5b', -7.5, -.5, 12, 1);
+      g.translate(4.5, 0);
+      inkShape(g, pikeTip, '#c0d7cf');
+    }
+    g.restore();
+  }
   function drawCargo(g, item, x, y, count, ink) {
     g.save();
     g.translate(x, y);
     const color = cargoColors[item.key];
     const carcass = C.carcasses[item.key];
-    if (carcass) {
+    const gear = C.equipmentItems[item.key];
+    if (gear) {
+      inkOval(g, '#25282166', 0, 2.8, 7.5, 2);
+      gearMark(g, gear, 0, 0);
+    } else if (carcass) {
       inkOval(g, '#25282166', 0, 2, 8, 2);
       g.save(); g.rotate(Math.PI - .13); g.scale(.62, .57);
       animalShape(g, carcass.kind, 0, ink);
@@ -1677,14 +1728,17 @@
     if (to === undefined) return facing === -1 ? -Math.PI + .85 : -.85;
     return Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
   }
-  function drawCombatWeapon(g, x, y, angle, windup, thrust, facing) {
+  function drawCombatWeapon(g, x, y, angle, windup, thrust, facing, gear) {
     g.save();
     g.translate(x + Math.cos(angle) * 3, y - 6 + Math.sin(angle) * 2);
     g.rotate(angle - .55 * windup * facing);
-    const reach = 9 + thrust * 4;
+    const reach = gear === 'pike' ? 15 + thrust * 7 : 9 + thrust * 4;
     rect(g, '#3d3028', -2, -1.3, reach + 2, 2.6);
     rect(g, '#bd8b5d', -2, -.5, reach + 2, 1);
-    poly(g, '#d7d3bf', reach, 0, [[-2,-2],[4,0],[-2,2]]);
+    if (gear === 'pike') {
+      g.translate(reach, 0);
+      inkShape(g, pikeTip, '#c0d7cf');
+    } else poly(g, '#d7d3bf', reach, 0, [[-2,-2],[4,0],[-2,2]]);
     g.restore();
   }
   function drawFallenAnimal(g, event, timestamp, reduced, ink) {
@@ -1706,7 +1760,7 @@
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 11;
-    const color = sparks[kind];
+    const color = event.shield ? '#b9dade' : sparks[kind];
     g.save();
     const combat = ['windup', 'meleeHit', 'counter'].includes(kind);
     if (combat && age < 280) {
@@ -1721,6 +1775,13 @@
         rect(g, color, x - 2, y - 5, 4, 10);
         rect(g, color, x - 5, y - 2, 10, 4);
       }
+    }
+    if (event.shield && age < 280) {
+      const angle = attackAngle(also[0], pos);
+      g.globalAlpha = 1 - age / 280;
+      g.strokeStyle = color;
+      g.lineWidth = 2.5;
+      g.beginPath(); g.arc(x, y + 2, 11, angle - 2.15, angle - .95); g.stroke();
     }
     if (!reduced && ['hit', 'doubleHit', 'crit', 'fell'].includes(kind)) {
       for (const delay of kind === 'doubleHit' ? [0, 145] : [0]) {
@@ -1799,7 +1860,7 @@
       const anchor = Math.max(width / 2 + 2, Math.min(canvas.width - width / 2 - 2, x));
       g.globalAlpha = Math.min(1, (event.duration - age) / 280);
       rect(g, '#283128ee', anchor - width / 2, y - 8, width, 17);
-      g.fillStyle = sparks[event.kind];
+      g.fillStyle = event.shield ? '#b9dade' : sparks[event.kind];
       g.fillText(event.label, anchor, y);
     }
     g.restore();
@@ -1877,7 +1938,7 @@
       g.imageSmoothingEnabled = false;
       g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
       g.imageSmoothingEnabled = true;
-    } else if (large) drawTerrainChunks(g, s, ink, viewport, view);
+    } else if (large) drawTerrainChunks(g, s, ink, canvas);
     else g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
       ground.width / rasterScale, ground.height / rasterScale);
     const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
@@ -2002,7 +2063,8 @@
         timestamp - event.start < 280);
       const hit = effects.find(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
         timestamp - event.start < 240);
-      const hostile = c.defense && animals.find(animal => C.activeHostile(animal) && C.distance(c.pos, animal.pos) <= 1);
+      const hostile = c.defense && animals.find(animal => C.activeHostile(animal) &&
+        (c.defense.target === undefined ? C.distance(c.pos, animal.pos) <= 1 : animal.id === c.defense.target));
       const activeHunt = hunting && !c.task.path.length;
       const combatTarget = hit?.pos ?? windup?.also[0] ?? hostile?.pos ?? (activeHunt ? c.task.pos : undefined);
       const facing = C.settlerFacing(c, combatTarget);
@@ -2023,9 +2085,10 @@
       if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
       else {
         drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
-        if (hit || windup || hunting || c.defense || c.drafted || c.task?.job === 'guard' || c.patrol !== undefined) {
-          drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
-        }
+        const armed = hit || windup || hunting || c.defense || c.drafted || c.task?.job === 'guard' || c.patrol !== undefined;
+        if (armed) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing, c.gear);
+        if (c.gear === 'buckler') gearMark(g, c.gear, x + facing * (armed ? 5 : 4), y - 3, armed ? .8 : .62);
+        else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
         if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
       }
@@ -2073,6 +2136,8 @@
     danger:'M12 3 2.5 20h19L12 3Zm0 6v5m0 3h.01',
     work:'M7 5h12M7 12h12M7 19h12M3 5h.1M3 12h.1M3 19h.1',
     hunt:'M4 20 20 4m-6 0h6v6M8 16l-4-1v5h5z',
+    shield:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    pike:'M4 20 15 9m-1 4 3-1 3-8-8 3-1 3 3 3Zm-6 3 1 1',
     goat:'M8 7 5 3v5l3 3v4l4 5 4-5v-4l3-3V3l-3 4zM10 13h.1m3.9 0h.1',
     stockpile:'M4 4h16v16H4zM4 10h16m-9 0v10m-1-12h4',
     mark:'M12 2c.7 4.3-4 5.8-3 10.2 1.4-.8 2.3-1.8 2.8-3.3 1.3 3 4.4 4 4.4 7.4A4.5 4.5 0 0 1 12 21c-3.7 0-6.5-2.7-6.5-6.2C5.5 9.2 10.6 8 12 2Z M3 21h18',

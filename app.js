@@ -42,6 +42,7 @@
   let routeId = null, routeGuide = null;
   let journalFilter = 'all';
   let workPerson = null;
+  let gearPerson = null;
   let updateAnimalCard = null;
   let updatePanel = null;
   let penPreview = null;
@@ -53,7 +54,8 @@
     farm: 'Собирает урожай', sow: 'Пересевает участок', forage: 'Собирает ягоды', clearSite: 'Выходит со стройки',
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
-    smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон', milk: 'Доит козу',
+    smelt: 'Плавит руду', cutStone: 'Тешет камень', makeGear: 'Изготавливает снаряжение', equip: 'Идёт за снаряжением',
+    cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон', milk: 'Доит козу',
     haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
@@ -732,7 +734,7 @@
   const toolGroups = [
     ['Конструкции', ['wall', 'door', 'floor', 'fence', 'fenceGate', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
     ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
-    ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen', 'beacon']],
+    ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'gearBench', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
     ['Приказы', ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea']]
   ];
@@ -843,6 +845,65 @@
     if (id !== undefined) workPerson = id;
     open('work');
     if (branch) body.querySelector(`[data-work-type="${branch}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+  function openGear(id = gearPerson) {
+    gearPerson = id;
+    open('gear');
+  }
+  function paintGear() {
+    title('Снаряжение');
+    const crew = C.living(state), person = crew.find(c => c.id === gearPerson) ?? crew[0];
+    if (!person) return;
+    gearPerson = person.id;
+    const people = el('div', undefined, 'work-people');
+    people.setAttribute('role', 'group');
+    people.setAttribute('aria-label', 'Кому назначить снаряжение');
+    for (const c of crew) {
+      const tab = el('button', undefined, 'work-person');
+      tab.setAttribute('aria-pressed', String(c === person));
+      tab.append(portraitFor(c), el('span', c.name));
+      tab.onclick = () => openGear(c.id);
+      people.append(tab);
+    }
+    put(people);
+    const worn = el('p'), waiting = el('p');
+    put(worn, waiting);
+    function request(kind) {
+      if (C.setEquipmentOrder(state, person.id, kind)) { save(); updatePanel(); }
+    }
+    const choices = Object.entries(C.equipment).map(([kind, item]) => {
+      const info = Object.entries(item.cost).map(([key, quantity]) => quantity + ' ' + C.haulLabels[key]).join(' · ');
+      const button = action(item.name, item.detail + ' ' + info + '.', () => request(kind), 'gear-option');
+      button.prepend(trailIcon(item.icon));
+      return { kind, button };
+    });
+    put(...choices.map(({ button }) => button));
+    const cancel = action('Отменить заказ', '', () => request(null));
+    const remove = action('Снять снаряжение', 'Оставит предмет на земле', () => {
+      if (C.unequip(state, person.id)) { save(); updatePanel(); }
+    });
+    const plan = action('Поставить верстак снаряжения', '3 клетки · 7 древесины', () => selectTool('gearBench'));
+    put(cancel, remove, plan);
+    const pendingLabels = { pickup: 'Идёт за предметом', ready: 'Готово к получению', claimed: 'Предмет в пути', crafting: 'Ремесленник уже работает',
+      bench: 'Нужен верстак снаряжения', materials: 'Ждёт материалы', queued: 'Ждёт свободного ремесленника' };
+    updatePanel = () => {
+      if (person.dead) { paintSheet(); return; }
+      const current = person.gear ? 'Надето · ' + C.equipment[person.gear].name : 'Нет надетого снаряжения';
+      if (worn.textContent !== current) worn.textContent = current;
+      const status = C.gearStatus(state, person);
+      const label = status ? C.equipment[person.gearOrder].name + ' · ' + pendingLabels[status] : '';
+      waiting.hidden = !status;
+      if (waiting.textContent !== label) waiting.textContent = label;
+      for (const { kind, button } of choices) {
+        button.disabled = !!state.result || person.gear === kind || person.gearOrder === kind;
+        button.classList.toggle('chosen', person.gear === kind || person.gearOrder === kind);
+      }
+      cancel.hidden = !status || !!state.result;
+      remove.hidden = !person.gear || !!state.result;
+      remove.disabled = !!(person.drafted || person.defense || person.task?.job === 'guard' || C.journeyOf(state, person));
+      plan.hidden = !!state.result || C.gearBenchPlanned(state);
+    };
+    updatePanel();
   }
   function missingWorker(branch) {
     if (!branch || state.result || C.campCrew(state).some(c => C.workPriority(c, branch))) return;
@@ -1044,7 +1105,7 @@
       if (C.releaseGuard(state)) save();
       updatePanel();
     });
-    put(guard, release);
+    put(guard, release, action('Снаряжение', 'Щиты и пики для защитников', () => openGear()));
     put(action('Показать на карте', '', () => {
       const current = C.threatStatus(state);
       if (!current) return;
@@ -1470,7 +1531,7 @@
     view.follow = null;
     peopleKey = ''; selected = null; selectedGroup.clear(); selectedAnimal = null; stopPlacement();
     elapsed = 0; hasAdvanced = false;
-    workPerson = null; patrolDen = null;
+    workPerson = gearPerson = null; patrolDen = null;
     lastLog = state.log[0]; readJournal();
     close(); updateDraft(); message(''); recenter(C.campPosition(state), true); hud(); save();
   }
@@ -1741,6 +1802,8 @@
       paintAnimal();
     } else if (panel === 'patrol') {
       paintPatrol();
+    } else if (panel === 'gear') {
+      paintGear();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
       const zone = C.zoneAt(state, target);
@@ -1939,6 +2002,16 @@
             paintSheet();
           }));
         }
+      } else if (tile.type === 'gearBench') {
+        const status = el('p');
+        put(status, action('Снаряжение поселенцев', '', () => openGear()));
+        refreshStation = () => {
+          const worker = C.campCrew(state).find(c => c.task?.job === 'makeGear' && c.task.pos === target);
+          const text = worker ? worker.name + ' · ' + C.equipment[worker.task.gear].name : 'Ждёт заказ на снаряжение';
+          if (status.textContent !== text) status.textContent = text;
+        };
+        refreshStation();
+        missingWorker('craft');
       } else if (tile.type === 'butcherTable') {
         description('Поселенцы с работой «Готовка» приносят туши сюда. Мясо разных животных хранится отдельно.');
         const status = el('p'), count = el('p');
@@ -2083,12 +2156,13 @@
       });
       put(care);
       const work = action('Назначить работы', '', () => openWork(c.id));
+      const gear = action('Снаряжение', 'Нет надетого снаряжения', () => openGear(c.id));
       const follow = action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
         recenter(c.pos);
         close();
       });
-      put(work, follow);
+      put(work, gear, follow);
       const stats = el('div', undefined, 'stats');
       const vitals = [];
       for (const [label, key, low] of [['Здоровье', 'hp', 55], ['Настроение', 'mood', 35], ['Силы', 'energy', 25], ['Голод', 'hunger', -1]]) {
@@ -2129,6 +2203,9 @@
           if (cargo.textContent !== load) cargo.textContent = load;
         }
         work.hidden = c.dead || !!state.result;
+        gear.hidden = c.dead || !!state.result;
+        const kit = C.equipment[c.gear]?.name ?? 'Нет надетого снаряжения';
+        if (gear.lastElementChild.textContent !== kit) gear.lastElementChild.textContent = kit;
         follow.hidden = c.dead || C.away(state, c);
         vitals.forEach(update => update());
       };
