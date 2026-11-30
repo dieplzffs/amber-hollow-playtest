@@ -183,6 +183,7 @@
     door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Открывается для поселенцев и удерживает тепло, когда закрыта' },
     fence: { name: 'Деревянная ограда', cost: 1, time: 2, text: 'Удерживает домашних животных. Протяните линию или замкнутый контур' },
     fenceGate: { name: 'Калитка', cost: 2, time: 3, text: 'Пропускает поселенцев и животных на привязи' },
+    barricade: { name: 'Плетёный заслон', cost: 2, time: 4, text: 'Пропускает поселенцев и задерживает наступающих врагов на два такта' },
     floor: { name: 'Дощатый пол', cost: 1, time: 2, text: 'Настил под мебелью и в проходах' },
     stoneFloor: { name: 'Каменный пол', cost: 1, material: 'stone', time: 3, text: 'Плиты под мебелью и в проходах' },
     sleepSpot: { name: 'Спальное место', cost: 0, time: 1, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
@@ -206,7 +207,7 @@
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const entrances = ['door', 'fenceGate'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
-  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp', 'grave'];
+  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp', 'grave', 'barricade'];
   const footprintSizes = { sleepSpot: [1, 2], bed: [1, 2], hospitalBed: [1, 2], table: [1, 2],
     shelf: [2, 1], kitchen: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1], gearBench: [3, 1] };
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
@@ -738,6 +739,7 @@
       const width = legacy ? oldW : priorValley ? valleyW : coreW;
       const convert = pos => legacy ? original(pos % width, Math.floor(pos / width)) : at(pos % width, Math.floor(pos / width));
       if (s.guardPoint !== undefined) s.guardPoint = convert(s.guardPoint);
+      for (const post of s.guardPlan?.posts ?? []) post.pos = convert(post.pos);
       for (const c of s.colonists) {
         const from = c.from ?? c.pos;
         c.pos = convert(c.pos);
@@ -757,6 +759,7 @@
         for (const key of ['pos', 'from', 'origin', 'pen', 'waterSource']) {
           if (animal[key] !== undefined) animal[key] = convert(animal[key]);
         }
+        if (animal.crossing) animal.crossing.pos = convert(animal.crossing.pos);
       }
       if (s.valleyAreas && !legacy) {
         for (const id of Object.keys(s.valleyAreas)) s.valleyAreas[id] = convert(s.valleyAreas[id]);
@@ -1486,7 +1489,7 @@
     stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово',
     led: 'Идёт на привязи', loose: 'Бродит без загона', waiting: 'Ещё не приблизилось к лагерю',
     raiding: 'Продвигается к лагерю', charging: 'Бросается в атаку', withdrawing: 'Отходит от лагеря',
-    staggered: 'Сбит с шага', breaching: 'Выламывает вход'
+    staggered: 'Сбит с шага', breaching: 'Выламывает вход', crossing: 'Перебирается через заслон'
   };
   const wildlifeHabitat = {
     rabbit: { range: 6, alert: 3, pace: 2, food: 'grazing' },
@@ -1732,7 +1735,7 @@
     }
     delete wolf.biteAt;
     if (s.tick < (wolf.staggerUntil ?? 0)) { wolf.behavior = 'staggered'; return; }
-    wolf.behavior = victim ? 'stalking' : 'roaming';
+    wolf.behavior = wolf.crossing ? 'crossing' : victim ? 'stalking' : 'roaming';
     if ((s.tick + wolf.id) % (victim ? 2 : 5)) return;
     const spots = [wolf.pos, ...neighbors(wolf.pos).filter(pos => {
       const tile = s.tiles[pos];
@@ -1743,6 +1746,8 @@
     const score = pos => -distance(pos, focus) * (victim ? 5 : .55) +
       valleySample(s.seed ^ wolf.id, pos % W + s.tick, Math.floor(pos / W)) * 3;
     const best = spots.sort((a, b) => score(b) - score(a))[0];
+    if (best !== wolf.pos && !crossBarricade(s, wolf, best)) return;
+    delete wolf.crossing;
     occupied.delete(wolf.pos);
     if (best % W !== wolf.pos % W) wolf.facing = best % W > wolf.pos % W ? 1 : -1;
     wolf.pos = best;
@@ -1787,16 +1792,21 @@
     person.task = { job: 'move', pos, path: prior ? [...prior.path, ...path] : path };
     return true;
   }
-  function availableGuards(s) {
-    if (s.result || !s.threats?.active || s.threats.active.phase === 'retreat') return [];
-    return campCrew(s).filter(c => !c.drafted && !isRecovering(c) && c.patrol === undefined && !journeyOf(s, c) &&
+  const guardingThreat = s => !s.result && s.threats?.active && s.threats.active.phase !== 'retreat';
+  function canGuard(s, c) {
+    return !c.dead && !c.casualty && !c.drafted && !isRecovering(c) && c.patrol === undefined && !journeyOf(s, c) &&
       c.hp >= 45 && c.energy >= 24 && workPriority(c, 'combat') &&
-      !['heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job));
+      !['heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job);
+  }
+  function availableGuards(s) {
+    return guardingThreat(s) ? campCrew(s).filter(c => canGuard(s, c)) : [];
   }
   function guardStatus(s) {
-    if (s.result || s.guardPoint === undefined) return null;
-    const posts = campCrew(s).filter(c => c.task?.job === 'guard').map(c => ({ pos: c.task.pos, ready: c.pos === c.task.pos }));
-    return posts.length ? { pos: s.guardPoint, posts } : null;
+    if (!guardingThreat(s)) return null;
+    const guards = campCrew(s).filter(c => c.task?.job === 'guard');
+    if (!guards.length) return null;
+    const center = guards.some(c => !c.task.plannedPost) ? s.guardPoint : undefined;
+    return { pos: center ?? guards[0].task.pos, posts: guards.map(c => ({ pos: c.task.pos, ready: c.pos === c.task.pos })) };
   }
   function releaseGuard(s) {
     let released = 0;
@@ -1806,6 +1816,85 @@
     }
     delete s.guardPoint;
     return released;
+  }
+  const guardPlanPosts = s => s.guardPlan?.posts ?? [];
+  function guardPostRestriction(s, id, pos) {
+    if (s.result || !living(s).some(c => c.id === id)) return 'Этот поселенец недоступен.';
+    if (!Number.isInteger(pos) || !s.tiles[pos] || !guardGround(s.tiles[pos])) return 'Выберите свободную клетку или мостки.';
+    if (guardPlanPosts(s).some(post => post.id !== id && post.pos === pos)) return 'На этой клетке уже назначен пост.';
+    if (!findPath(s, campGround(s), pos, false, undefined, true)) return 'К посту нужен проход из лагеря.';
+    return '';
+  }
+  function setGuardPost(s, id, pos) {
+    if (guardPostRestriction(s, id, pos)) return false;
+    const plan = s.guardPlan ??= { posts: [], auto: false };
+    const post = plan.posts.find(entry => entry.id === id);
+    if (post) post.pos = pos;
+    else plan.posts.push({ id, pos });
+    return true;
+  }
+  function recallGuardPost(s, id) {
+    const c = campCrew(s).find(person => person.id === id && person.task?.job === 'guard');
+    if (!c) return false;
+    c.task = null;
+    if (guardingThreat(s)) s.threats.active.planDispatched = true;
+    return true;
+  }
+  function removeGuardPost(s, id) {
+    const plan = s.guardPlan;
+    const index = plan?.posts.findIndex(post => post.id === id) ?? -1;
+    if (index < 0) return false;
+    plan.posts.splice(index, 1);
+    if (s.colonists.find(c => c.id === id)?.task?.plannedPost) recallGuardPost(s, id);
+    return true;
+  }
+  function setGuardPlanAuto(s, enabled) {
+    if (s.result || typeof enabled !== 'boolean' || !!s.guardPlan?.auto === enabled) return false;
+    (s.guardPlan ??= { posts: [], auto: false }).auto = enabled;
+    return true;
+  }
+  const manualGuardCells = s => new Set(campCrew(s).filter(c => c.drafted)
+    .flatMap(c => c.task?.job === 'move' ? [c.pos, c.task.pos] : [c.pos]));
+  function guardPlanEntry(s, c) {
+    const pos = guardPlanPosts(s).find(post => post.id === c.id)?.pos;
+    if (pos === undefined) return { status: 'unassigned' };
+    const guarding = c.task?.job === 'guard';
+    const activeHere = guarding && c.task.pos === pos;
+    return { pos, guarding, status: !s.tiles[pos] || !guardGround(s.tiles[pos]) ? 'blocked' :
+      activeHere ? c.pos === pos ? 'ready' : 'moving' : canGuard(s, c) ? 'planned' : 'unavailable' };
+  }
+  function deployGuardPlan(s, id) {
+    if (!guardingThreat(s)) return 0;
+    const posts = id === undefined ? guardPlanPosts(s) : guardPlanPosts(s).filter(post => post.id === id);
+    if (!posts.length) return 0;
+    s.threats.active.planDispatched = true;
+    const fighters = availableGuards(s), reserved = manualGuardCells(s), assignments = [];
+    if (id !== undefined) for (const c of campCrew(s)) {
+      if (c.id !== id && c.task?.job === 'guard') reserved.add(c.task.pos);
+    }
+    for (const post of posts) {
+      const { pos } = post;
+      const person = fighters.find(c => c.id === post.id);
+      if (!person || reserved.has(pos) || !s.tiles[pos] || !guardGround(s.tiles[pos])) continue;
+      const path = findPath(s, person.pos, pos);
+      if (path) assignments.push({ person, pos, path });
+    }
+    if (!assignments.length) return 0;
+    if (id === undefined) releaseGuard(s);
+    for (const { person, pos, path } of assignments) {
+      dropCarried(s, person);
+      person.task = { job: 'guard', pos, path, plannedPost: true };
+    }
+    return assignments.length;
+  }
+  function dispatchGuardPlan(s) {
+    if (!guardingThreat(s) || !s.guardPlan?.auto || !s.guardPlan.posts.length || s.threats.active.planDispatched) return;
+    const sent = deployGuardPlan(s);
+    if (sent) note(s, 'Защитники занимают посты по плану обороны.', 'story');
+  }
+  function recallGuardLine(s) {
+    if (guardingThreat(s)) s.threats.active.planDispatched = true;
+    return releaseGuard(s);
   }
   function assignRangedGuardPosts(s, center, threat, stations, fighters, manualPosts) {
     const x = center % W, y = Math.floor(center / W);
@@ -1860,7 +1949,7 @@
     const tile = s.tiles[pos];
     const fighters = availableGuards(s);
     if (!fighters.length || !Number.isInteger(pos) || !tile || !guardGround(tile)) return 0;
-    const manualPosts = new Set(campCrew(s).filter(c => c.drafted).map(c => c.task?.job === 'move' ? c.task.pos : c.pos));
+    const manualPosts = manualGuardCells(s);
     const stations = [...threatField(s, pos, 2).keys()].filter(cell => !manualPosts.has(cell) && guardGround(s.tiles[cell]));
     const routes = paths(s, pos, -1, undefined, navigationGrid(s, true));
     const reachable = fighters.filter(c => routes[c.pos] >= 0);
@@ -1877,7 +1966,7 @@
       reachable.splice(reachable.indexOf(nearest), 1);
     }
     if (!assignments.length) return 0;
-    releaseGuard(s);
+    recallGuardLine(s);
     s.guardPoint = pos;
     for (const { person, cell, path } of assignments) {
       dropCarried(s, person);
@@ -1977,16 +2066,24 @@
     }
     return true;
   }
-  function slingCells(s, c) {
+  function slingCells(s, c, origin = c?.pos, allies) {
     if (!c || c.gear !== 'sling' || !workPriority(c, 'combat')) return [];
-    const x = c.pos % W, y = Math.floor(c.pos / W), allies = alliesInLine(s, c), cells = [];
+    allies ??= alliesInLine(s, c);
+    const x = origin % W, y = Math.floor(origin / W), cells = [];
     for (let row = Math.max(0, y - slingRange); row <= Math.min(H - 1, y + slingRange); row++) {
       for (let col = Math.max(0, x - slingRange); col <= Math.min(W - 1, x + slingRange); col++) {
         const gap = Math.abs(row - y) + Math.abs(col - x), pos = at(col, row);
-        if (gap >= 2 && gap <= slingRange && clearSlingLine(s, c.pos, pos, allies)) cells.push(pos);
+        if (gap >= 2 && gap <= slingRange && clearSlingLine(s, origin, pos, allies)) cells.push(pos);
       }
     }
     return cells;
+  }
+  function plannedSlingCells(s, id) {
+    const c = living(s).find(person => person.id === id);
+    const posts = guardPlanPosts(s);
+    const pos = posts.find(post => post.id === id)?.pos;
+    if (c?.gear !== 'sling' || pos === undefined || !guardGround(s.tiles[pos])) return [];
+    return slingCells(s, c, pos, new Set(posts.filter(post => post.id !== id).map(post => post.pos)));
   }
   function canStrikeHostile(s, c, animal, allies) {
     if (animal.defeated) return false;
@@ -1998,8 +2095,19 @@
     if (offset !== 2 && offset !== W * 2) return false;
     return hostileWalkable(s.tiles[(c.pos + animal.pos) / 2]);
   }
-  const guardGround = tile => !tile.order && (bareGround(tile) || tile.type === 'bridge');
+  const guardGround = tile => !!tile && !tile.order && (bareGround(tile) || tile.type === 'bridge');
   const activeHostile = animal => animal.threat ? !['waiting', 'withdrawing'].includes(animal.behavior) : animal.kind === 'wolf';
+  function crossBarricade(s, animal, pos) {
+    if (s.tiles[pos].type !== 'barricade') return true;
+    if (animal.crossing?.pos !== pos) {
+      animal.crossing = { pos, until: s.tick + 2 };
+      animal.facing = settlerFacing(animal, pos);
+      effect(s, pos, 'barricade', 'Задержан заслоном', [animal.pos], animal.id);
+    }
+    if (animal.crossing.until <= s.tick) return true;
+    animal.behavior = 'crossing';
+    return false;
+  }
   const raidNames = ['Седой', 'Руна', 'Коршун', 'Искра', 'Костяк', 'Тень'];
   const raidCoats = ['#914d4b', '#634856', '#726047', '#81483f'];
   function threatField(s, start, reach, throughDoors = false) {
@@ -2085,6 +2193,7 @@
       delete animal.biteAt;
       delete animal.readyAt;
       delete animal.victim;
+      delete animal.crossing;
       if (animal.defeated) {
         delete animal.defeated;
         animal.returnAt = s.tick + DAY * 3;
@@ -2107,6 +2216,7 @@
     note(s, c.name + ' отражает атаку. Противник повержен.', 'good', 'people');
   }
   function attackHostile(s, animal, victim) {
+    delete animal.crossing;
     animal.facing = settlerFacing(animal, victim.pos);
     if (animal.biteAt !== undefined && animal.victim === victim.id && s.tick >= animal.biteAt) {
       const hit = species[animal.kind].damage;
@@ -2227,7 +2337,8 @@
         if (forceEntrance(s, threat, animal)) break;
         continue;
       }
-      animal.behavior = retreat ? 'withdrawing' : 'raiding';
+      if (retreat) delete animal.crossing;
+      animal.behavior = retreat ? 'withdrawing' : animal.crossing ? 'crossing' : 'raiding';
       if (!retreat && stash?.amount && animal.pos === stash.pos) {
         const amount = Math.min(stash.amount, 4 + Math.max(0, threat.count - 2) * 2);
         stash.amount -= amount;
@@ -2241,18 +2352,22 @@
       const outside = threat.breach ? field(animal.pos) : null;
       const approach = outside ? neighbors(entrance).filter(cell => outside.has(cell)).sort((a, b) => outside.get(a) - outside.get(b)) : [];
       const destinations = retreat ? [animal.origin] : [...targets.slice(0, 2).map(c => c.pos), stash?.pos ?? camp, ...approach];
+      let next;
       for (const goal of destinations) {
         if (!hostileWalkable(s.tiles[goal])) continue;
         const steps = field(goal), current = steps.get(animal.pos) ?? Infinity;
-        const pos = neighbors(animal.pos).filter(near => !occupied.has(near) && hostileWalkable(s.tiles[near]) &&
-          (steps.get(near) ?? Infinity) < current).sort((a, b) => steps.get(a) - steps.get(b))[0];
-        if (pos === undefined) continue;
-        occupied.delete(animal.pos);
-        occupied.add(pos);
-        animal.facing = settlerFacing(animal, pos);
-        animal.pos = pos;
-        break;
+        const score = pos => steps.get(pos) + (!retreat && s.tiles[pos].type === 'barricade' && animal.crossing?.pos !== pos ? .5 : 0);
+        next = neighbors(animal.pos).filter(near => !occupied.has(near) && hostileWalkable(s.tiles[near]) &&
+          (steps.get(near) ?? Infinity) < current).sort((a, b) => score(a) - score(b))[0];
+        if (next !== undefined) break;
       }
+      if (next !== undefined && !retreat && !crossBarricade(s, animal, next)) continue;
+      delete animal.crossing;
+      if (next === undefined) continue;
+      occupied.delete(animal.pos);
+      occupied.add(next);
+      animal.facing = settlerFacing(animal, next);
+      animal.pos = next;
     }
   }
   function resolveThreat(s) {
@@ -3784,6 +3899,7 @@
     delete c.defense;
     delete c.gearOrder;
     delete c.casualty;
+    removeGuardPost(s, c.id);
     s.offers = s.offers.filter(offer => offer.id !== c.id);
     group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
     note(s, `${c.name} погибает.`, 'bad', 'people');
@@ -4447,7 +4563,14 @@
     if (job === 'rescue') { rescueWork(s, c, task); return; }
     if (job === 'shelter' && (!shelterHours(s) || !indoorTiles(s)[task.pos] || !passable(s.tiles[task.pos]))) { c.task = null; return; }
     if (job === 'convalesce' && (!passable(s.tiles[task.pos]) || task.covered && !indoorTiles(s)[task.pos])) { c.task = null; return; }
-    if (job === 'guard' && (c.hp < 27 || !workPriority(c, 'combat') || !guardGround(s.tiles[task.pos]))) { c.task = null; return; }
+    if (job === 'guard') {
+      if (c.hp < 27 || !workPriority(c, 'combat') || !guardGround(s.tiles[task.pos])) { c.task = null; return; }
+      if (task.path.length && !passable(s.tiles[task.path[0]])) {
+        const path = findPath(s, c.pos, task.pos);
+        if (!path) { c.task = null; return; }
+        task.path = path;
+      }
+    }
     if (job === 'eat') { eatWork(s, c, task); return; }
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
     if (job === 'lead') { leadLivestock(s, c, task, animal); return; }
@@ -5048,6 +5171,7 @@
     const mealtime = s.tick % 16 === 0 || (s.weather === 'cold' && s.tick % DAY === 40);
     const warmMeal = mealtime && !rationedMeal && indoorFurniture(s, 'table').length > 0;
     assignRescues(s, group);
+    dispatchGuardPlan(s);
     for (const c of group) c.from = c.pos;
     for (const [i, c] of group.entries()) {
       if (c.casualty) {
@@ -5165,7 +5289,9 @@
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
-    assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus, slingCells,
+    assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard: recallGuardLine, guardStatus, slingCells,
+    guardPlanPosts, guardPlanEntry, guardPostRestriction, setGuardPost, removeGuardPost, recallGuardPost,
+    setGuardPlanAuto, deployGuardPlan, plannedSlingCells,
     recoveryNeeded, isRecovering, canRecover, setRecovery, casualtyStatus, prioritizeRescue,
     stackAt, stackLimit, mealCount, carcasses, carcassCount, isBody, bodyKey, bodyOwner, bodyLocation, setBodyOrder, hasOpenGrave, cargoLabel };
 });

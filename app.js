@@ -75,7 +75,8 @@
     wall: 'Деревянная стена', stoneWall: 'Каменная стена', door: 'Деревянная дверь', bed: 'Кровать', table: 'Стол с лавкой',
     pond: 'Пруд', fishing: 'Рыбное место', boulder: 'Валун', ruins: 'Брошенная стоянка',
     clearedRuin: 'Разобранная стоянка', reeds: 'Камыши', wildHerbs: 'Дикие травы',
-    copperVein: 'Медная жила', ironVein: 'Железная жила', oldMill: 'Старая мельница', clearedMill: 'Разобранная мельница', spring: 'Тёплый родник' };
+    copperVein: 'Медная жила', ironVein: 'Железная жила', oldMill: 'Старая мельница', clearedMill: 'Разобранная мельница',
+    spring: 'Тёплый родник', barricade: 'Плетёный заслон' };
   const harvestButtons = {
     mine: ['Добыть камень', 'Валун даст 7 камня для кладки.'],
     mineRock: ['Добыть камень', 'Даёт 3 камня и освобождает клетку.'],
@@ -427,9 +428,10 @@
   let middlePan = null;
   let selecting = false, selectionBox = null;
   let moved = false, origin, mark = null, draft = [], validDraft = [], draftKey, placementRotation, zoneEdit = null, copying = false, moveTargeting = null;
+  let defensePerson = null;
   const wallPlacement = () => placing === 'fence' || C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
-    ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
+    ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile', 'barricade'].includes(placing);
   const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
   function resetPlacementDrag() {
     mark = null;
@@ -457,7 +459,7 @@
     if (start === null || end === null) return [];
     const x = start % C.W, y = Math.floor(start / C.W);
     let toX = end % C.W, toY = Math.floor(end / C.W);
-    if (wallPlacement() && !perimeter) {
+    if (placing === 'barricade' || wallPlacement() && !perimeter) {
       if (Math.abs(toX - x) >= Math.abs(toY - y)) toY = y;
       else toX = x;
     }
@@ -668,6 +670,22 @@
   }
   function actOnTile(pos, tapY) {
     if (state.result) return;
+    if (moveTargeting === 'inspectPosts') {
+      const post = C.guardPlanPosts(state).find(entry => entry.pos === pos);
+      if (!post) { message('Выберите отмеченный пост', true); return; }
+      stopPlacement();
+      openDefensePost(post.id);
+      return;
+    }
+    if (moveTargeting === 'post') {
+      if (!C.setGuardPost(state, defensePerson, pos)) {
+        message(C.guardPostRestriction(state, defensePerson, pos), true);
+        return;
+      }
+      stopPlacement();
+      save(); hud(); open('defense');
+      return;
+    }
     if (moveTargeting === 'guard') {
       const stationed = C.orderGuard(state, pos);
       if (stationed) {
@@ -677,6 +695,10 @@
       return;
     }
     if (moveTargeting) { moveSelected(pos); return; }
+    if (panel === 'defense' || panel === 'defensePost') {
+      const post = C.guardPlanPosts(state).find(entry => entry.pos === pos);
+      if (post) { openDefensePost(post.id); return; }
+    }
     if (selectedGroup.size) { selectedGroup.clear(); selected = null; hud(); }
     if (zoneEdit) {
       applyArea([pos]);
@@ -769,7 +791,7 @@
     placementHint();
   }
   const toolGroups = [
-    ['Конструкции', ['wall', 'door', 'floor', 'fence', 'fenceGate', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
+    ['Конструкции', ['wall', 'door', 'floor', 'fence', 'fenceGate', 'barricade', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
     ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp', 'grave']],
     ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'gearBench', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
@@ -1278,7 +1300,8 @@
     const triage = action('Раненые и больные', '', () => open('triage'));
     const triageSummary = el('small');
     triage.append(triageSummary);
-    put(guard, release, triage, action('Снаряжение', 'Щиты, пики и пращи для защитников', () => openGear()));
+    put(action('План обороны', 'Именные посты и подготовка к тревоге', openDefense), guard, release, triage,
+      action('Снаряжение', 'Щиты, пики и пращи для защитников', () => openGear()));
     const entrance = action('Показать вход под атакой', 'Удары по входу', () => {
       const breach = state.threats.active?.breach;
       if (!breach) return;
@@ -1320,6 +1343,126 @@
       const patients = casualties ? 'Нужен перенос · ' + casualties : '';
       triageSummary.hidden = !patients;
       if (triageSummary.textContent !== patients) triageSummary.textContent = patients;
+    };
+    updatePanel();
+  }
+  const guardPostLabels = {
+    unassigned: 'Пост не назначен', planned: 'Готов выйти на пост', moving: 'Идёт на пост', ready: 'На посту',
+    blocked: 'Клетка стала недоступна', unavailable: 'Сейчас не может выйти'
+  };
+  function openDefense() {
+    stopPlacement();
+    open('defense');
+  }
+  function openDefensePost(id) {
+    defensePerson = id;
+    const post = C.guardPlanPosts(state).find(entry => entry.id === id);
+    if (post) {
+      view.follow = null;
+      recenter(post.pos);
+      view.y -= view.height * .17;
+      clampView();
+    }
+    open('defensePost');
+  }
+  function paintDefense() {
+    title('План обороны');
+    const order = action('Занять назначенные посты', 'Во время тревоги', () => {
+      const count = C.deployGuardPlan(state);
+      save(); hud(); updatePanel();
+      dispatch.textContent = count ? 'Идут на позиции · ' + count : 'К назначенным постам сейчас никто не может выйти.';
+      dispatch.hidden = false;
+    }, 'primary');
+    const auto = action('Занимать посты автоматически', 'Один выход на каждую тревогу', () => {
+      if (C.setGuardPlanAuto(state, !state.guardPlan?.auto)) { save(); updatePanel(); }
+    });
+    const recall = action('Отозвать защитников', 'Запланированные позиции сохранятся', () => {
+      if (C.releaseGuard(state)) save();
+      dispatch.hidden = true;
+      updatePanel();
+    });
+    const dispatch = el('p');
+    dispatch.hidden = true;
+    dispatch.setAttribute('role', 'status');
+    put(order, auto, recall, dispatch);
+    const rows = C.living(state).map(c => ({ c,
+      button: action(c.name, guardPostLabels.unassigned, () => openDefensePost(c.id)) }));
+    put(...rows.map(({ button }) => button));
+    const inspect = action('Показать посты на карте', '', () => {
+      const [post] = C.guardPlanPosts(state);
+      if (!post) return;
+      stopPlacement();
+      view.follow = null;
+      recenter(post.pos, true);
+      moveTargeting = 'inspectPosts';
+      close();
+      message('Выберите отмеченный пост', true);
+    });
+    const tools = el('div', undefined, 'columns');
+    tools.append(inspect, action('Поставить плетёные заслоны', '', () => selectTool('barricade')));
+    put(tools);
+    updatePanel = () => {
+      const threat = C.threatStatus(state);
+      const anyPosts = C.guardPlanPosts(state).length > 0;
+      inspect.disabled = !anyPosts;
+      order.disabled = !threat || threat.phase === 'retreat' || !anyPosts;
+      const need = !anyPosts ? 'Сначала назначьте пост поселенцу' : !threat || threat.phase === 'retreat' ?
+        'Доступно во время тревоги' : 'Заменит текущие приказы обороны';
+      if (order.lastElementChild.textContent !== need) order.lastElementChild.textContent = need;
+      auto.setAttribute('aria-pressed', String(!!state.guardPlan?.auto));
+      auto.classList.toggle('chosen', !!state.guardPlan?.auto);
+      recall.hidden = !C.guardStatus(state);
+      for (const { c, button } of rows) {
+        const { pos, status } = C.guardPlanEntry(state, c);
+        const gear = C.equipment[c.gear]?.name;
+        const details = guardPostLabels[status] + (gear ? ' · ' + gear : '');
+        if (button.lastElementChild.textContent !== details) button.lastElementChild.textContent = details;
+        button.hidden = c.dead;
+        button.classList.toggle('chosen', pos !== undefined);
+      }
+    };
+    updatePanel();
+  }
+  function paintDefensePost() {
+    const c = state.colonists.find(person => person.id === defensePerson);
+    title(c.name + ' · Пост обороны');
+    const status = el('p');
+    const feedback = el('p');
+    feedback.hidden = true;
+    feedback.setAttribute('role', 'status');
+    const deploy = action('Отправить на пост', '', () => {
+      const count = C.deployGuardPlan(state, c.id);
+      save(); hud(); updatePanel();
+      feedback.hidden = !!count;
+      if (!count) feedback.textContent = 'Клетка занята или к ней нет прохода.';
+    }, 'primary');
+    const pick = action('Назначить клетку поста', '', () => {
+      const { pos } = C.guardPlanEntry(state, c);
+      stopPlacement();
+      view.follow = null;
+      recenter(pos ?? (C.away(state, c) ? C.campPosition(state) : c.pos), true);
+      moveTargeting = 'post';
+      close();
+      message('Выберите свободную клетку поста', true);
+    });
+    const remove = action('Убрать пост из плана', '', () => {
+      if (C.removeGuardPost(state, c.id)) { save(); updatePanel(); }
+    });
+    const recall = action('Отозвать с позиции', '', () => {
+      if (C.recallGuardPost(state, c.id)) { save(); updatePanel(); }
+    });
+    put(status, deploy, pick, remove, recall, feedback, action('Назад к плану обороны', '', openDefense));
+    updatePanel = () => {
+      const post = C.guardPlanEntry(state, c);
+      const text = c.dead ? 'Поселенец погиб' : guardPostLabels[post.status] +
+        (post.pos !== undefined && c.gear === 'sling' ? ' · точки на карте показывают линию броска' : '');
+      if (status.textContent !== text) status.textContent = text;
+      pick.disabled = c.dead;
+      const threat = C.threatStatus(state);
+      deploy.hidden = !threat || threat.phase === 'retreat' || post.pos === undefined || c.dead;
+      deploy.disabled = post.status !== 'planned';
+      remove.hidden = post.pos === undefined;
+      recall.hidden = c.task?.job !== 'guard';
     };
     updatePanel();
   }
@@ -1801,6 +1944,8 @@
       description('Другая вкладка сохранила экспедицию. Загрузите её последние данные, чтобы продолжить.');
       put(action('Загрузить сохранение', '', () => window.location.reload(), 'primary'));
     } else if (panel === 'threat') paintThreat();
+    else if (panel === 'defense') paintDefense();
+    else if (panel === 'defensePost') paintDefensePost();
     else if (panel === 'triage') paintTriage();
     else if (panel === 'menu') {
       title('Янтарная долина');
@@ -1810,6 +1955,7 @@
           put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => openNewExpedition()));
         }
         put(action('Назначить работы', 'Приоритеты поселенцев и уровень навыков', () => openWork()));
+        put(action('План обороны', 'Распределить поселенцев по клеткам', openDefense));
         put(action('Раненые и больные', 'Спасение и восстановление поселенцев', () => open('triage')));
         put(action('Домашние животные', 'Загоны и приручённые животные', () => open('livestock')));
         put(action('Завершить экспедицию', 'Текущий забег закончится. Угли за пройденные дни сохранятся.', () => open('abandon')));
@@ -1868,7 +2014,11 @@
       description(C.living(state).length + ' живых · ' + plural(C.shelters(state), ['место для сна', 'места для сна', 'мест для сна']));
       const roomBeds = C.indoorBeds(state).length;
       if (roomBeds) description('Кровати в закрытых комнатах · ' + roomBeds);
-      if (!state.result) put(action('Назначить работы', 'Кто строит, рубит, добывает и переносит', () => openWork(), 'primary'));
+      if (!state.result) {
+        const defense = action('План обороны', 'Позиции на случай налёта', openDefense);
+        defense.setAttribute('aria-keyshortcuts', 'F6');
+        put(action('Назначить работы', 'Кто строит, рубит, добывает и переносит', () => openWork(), 'primary'), defense);
+      }
       const list = el('div', undefined, 'crew-list');
       for (const c of state.colonists) {
         const button = action(c.name, role(c) + ' · ' + (c.dead ? '—' : Math.round(c.hp) + '% здоровья'),
@@ -2687,6 +2837,7 @@
     KeyR: toggleDraft, Comma: () => cycleSettler(-1), Period: () => cycleSettler(1),
     Home: centerCamp, PageUp: () => zoomCentered(1 / 1.25), PageDown: () => zoomCentered(1.25),
     F1: () => togglePanel('work'), F4: () => togglePanel('livestock'), F5: () => togglePanel('wildlife'),
+    F6: () => panel === 'defense' ? close() : openDefense(),
     F7: () => togglePanel('trails'), F8: overview, F9: () => togglePanel('journal'), F11: () => $('immersive').click()
   };
   document.addEventListener('keydown', event => {
@@ -2783,6 +2934,7 @@
       const priorOffer = state.offers[0], offerCount = state.offers.length;
       const nextIncident = state.incidents.next;
       const threatPhase = state.threats.active?.phase;
+      const planDispatched = state.threats.active?.planDispatched;
       const rescuePhases = state.colonists.map(rescuePhase);
       if (!C.advance(state, meta)) break;
       elapsed -= tickMs;
@@ -2799,6 +2951,7 @@
       }
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
           state.event || state.result || nextIncident !== state.incidents.next || threatPhase !== state.threats.active?.phase ||
+          planDispatched !== state.threats.active?.planDispatched ||
           state.colonists.some((c, i) => rescuePhase(c) !== rescuePhases[i]) ||
           state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
       if (state.event || state.result) nextInterrupt();
@@ -2816,9 +2969,11 @@
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       const animal = panel === 'animal' ? selectedAnimal : null;
+      const defense = moveTargeting === 'post' || panel === 'defensePost' ? { selected: defensePerson } :
+        panel === 'defense' || moveTargeting === 'inspectPosts' ? {} : null;
       A.render(canvas, state, view, now, blend, selected, animal === null ? target : null, placing, draft, validDraft, effects, reduceMotion.matches,
         settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit,
-          penPreview: sheet.open && panel === 'tile' ? penPreview : null, animal, cargo: selectedCargo?.item, body: selectedBody });
+          penPreview: sheet.open && panel === 'tile' ? penPreview : null, animal, cargo: selectedCargo?.item, body: selectedBody, defense });
       drawnAt = now;
     }
     requestAnimationFrame(frame);

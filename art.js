@@ -416,6 +416,12 @@
       ['#b49a66', 'M-6-4 5-5 6 4 2 6-6 4Z'],
       ['#e3cf9c', 'M-5-7 4-8 5-4-5-3Z']
     ],
+    barricade: [
+      ['#73583d', 'M-10 6-8-4-4-7-1-4 2-7 7-6 10-2 10 4 6 6-3 7Z'],
+      ['#a48759', 'M-9 2-8-3 8-5 9-2 4 0Z'],
+      ['#bb9a64', 'M-8 4-3 1 8-1 9 1 6 3-5 5Z'],
+      ['#d9ba83', 'M-8 6-7-5-5-7-4-4-5 6ZM4 5 5-5 7-7 8-4 7 5Z']
+    ],
     infirmary: [
       ['#c5bda7', 'M-10 7L-9-6 0-15 10-6 10 7Z'],
       ['#778677', 'M-11-5 0-15 11-5 6-5 0-9-6-5Z'],
@@ -867,6 +873,9 @@
       projectArt(g, x, y, type, rotation);
       g.restore();
       outline(1, 1, 21, 21);
+    } else if (type === 'barricade') {
+      projectArt(g, x, y, type);
+      outline(2, 2, 19, 19);
     } else if (type === 'bed') {
       outline(6, 3, 11, 17); outline(8, 5, 7, 4);
     } else if (Colony.floors.includes(type)) {
@@ -1595,9 +1604,47 @@
     rect(g, '#43695d', 2, -9, 2, 4);
     g.restore();
   }
+  function drawDefensePlan(g, s, selected, scale) {
+    const defender = s.colonists.find(c => c.id === selected && c.task?.job === 'guard');
+    if (defender?.task.path.length) {
+      g.save();
+      g.strokeStyle = '#e7ecd6bc';
+      g.lineWidth = 1.4;
+      g.setLineDash([3, 3]);
+      g.beginPath();
+      g.moveTo(defender.pos % W * T + 12, Math.floor(defender.pos / W) * T + 12);
+      for (const pos of defender.task.path) g.lineTo(pos % W * T + 12, Math.floor(pos / W) * T + 12);
+      g.stroke();
+      g.restore();
+    }
+    if (selected !== undefined) for (const pos of C.plannedSlingCells(s, selected)) {
+      inkOval(g, '#eed489ac', pos % W * T + 12, Math.floor(pos / W) * T + 12, 1.8, 1.8);
+    }
+    const markerScale = Math.max(1, .68 / scale);
+    for (const { id, pos } of C.guardPlanPosts(s)) {
+      const person = s.colonists.find(c => c.id === id);
+      if (!person || person.dead) continue;
+      const x = pos % W * T, y = Math.floor(pos / W) * T;
+      const focus = id === selected;
+      g.save();
+      g.strokeStyle = focus ? '#f9d991' : '#b5ddca';
+      g.lineWidth = focus ? 1.8 : 1.1;
+      g.setLineDash(focus ? [] : [3, 2]);
+      g.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      g.translate(x + 6, y + 6);
+      g.scale(markerScale, markerScale);
+      inkOval(g, '#203631', 0, 0, 6.4, 6.4);
+      g.fillStyle = focus ? '#f9d991' : '#e7f2df';
+      g.font = 'bold 8px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(person.name[0], 0, .4);
+      g.restore();
+    }
+  }
   function drawThreatMarker(g, x, y, animal, overview) {
     g.save();
-    g.strokeStyle = animal.behavior === 'waiting' ? '#ffd28e' : '#f79178';
+    g.strokeStyle = ['waiting', 'crossing'].includes(animal.behavior) ? '#ffd28e' : '#f79178';
     g.lineWidth = overview ? 3 : 1.35;
     g.beginPath(); g.ellipse(x, y + 3, overview ? 10 : 9, overview ? 7 : 4, 0, 0, Math.PI * 2); g.stroke();
     g.restore();
@@ -1608,6 +1655,12 @@
     const face = animal.facing ?? (animal.from === animal.pos || animal.pos % W >= animal.from % W ? 1 : -1);
     const fleeing = animal.behavior === 'fleeing' && animal.from !== animal.pos;
     if (animal.threat) drawThreatMarker(g, x, y, animal, false);
+    if (!reduced && animal.behavior === 'crossing' && animal.crossing) {
+      const angle = attackAngle(animal.pos, animal.crossing.pos, face);
+      const lean = 1.6 + .85 * Math.sin(timestamp / 65);
+      x += Math.cos(angle) * lean;
+      y += Math.sin(angle) * lean;
+    }
     if (kind === 'raider') {
       const windup = effects.find(event => event.kind === 'windup' && event.pos === animal.pos && event.actor === animal.id && timestamp - event.start < 280);
       const hit = effects.find(event => ((event.kind === 'counter' && event.also[0] === animal.pos) ||
@@ -1659,7 +1712,7 @@
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
     wood: '#bd9466', bowl: '#fff0bc', twoBowls: '#ffdc9d', ingredient: '#f5ca9d', aroma: '#efb18e',
-    harvest: '#cde48e', hammer: '#e8be89', stone: '#d9d1b7', heal: '#b4e9cd', delivery: '#b3e4bb',
+    harvest: '#cde48e', hammer: '#e8be89', barricade: '#f2ce8c', stone: '#d9d1b7', heal: '#b4e9cd', delivery: '#b3e4bb',
     windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
   const bundleShape = roundedPath(-5, -4, 10.5, 6, 1.7);
   const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
@@ -1988,7 +2041,7 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo, body } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo, body, defense } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
@@ -2103,6 +2156,7 @@
     }
     const guard = Colony.guardStatus(s);
     if (guard) drawGuardPosts(g, guard, lowDetail, view.scale);
+    if (defense) drawDefensePlan(g, s, defense.selected, view.scale);
     const breach = s.threats?.active?.breach;
     if (breach) {
       const x = breach.pos % W * T + 3, y = Math.floor(breach.pos / W) * T - 4;
