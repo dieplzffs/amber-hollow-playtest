@@ -203,11 +203,9 @@
     const halfHours = (state.tick % C.DAY + 12) % 48;
     $('day').textContent = 'День ' + day;
     const arrival = $('arrival');
-    arrival.hidden = state.scenario !== 'pioneers' || day > 2 || !!state.result;
-    if (!arrival.hidden) {
-      const { done } = C.landingPlan(state);
-      arrival.lastElementChild.textContent = 'Первый лагерь · ' + done + ' из 3';
-    }
+    const landing = state.scenario === 'pioneers' && day <= 4 && !state.result ? C.landingPlan(state) : null;
+    arrival.hidden = !landing || landing.done === 3;
+    if (!arrival.hidden) arrival.lastElementChild.textContent = 'Первый лагерь · ' + landing.done + ' из 3';
     $('hour').textContent = String(Math.floor(halfHours / 2)).padStart(2, '0') + ':' + (halfHours % 2 ? '30' : '00') + ' · ' + C.weather[state.weather];
     const weatherIcon = state.weather === 'clear' && (halfHours < 11 || halfHours >= 42) ? 'moon' : skyIcon[state.weather];
     if ($('mission').dataset.weather !== weatherIcon) {
@@ -1224,6 +1222,7 @@
       supplies.append(item);
     }
     put(supplies);
+    if (report.foodDays !== null) description('Запаса еды при текущем рационе · ' + reserveLabel(report.foodDays));
     section('Погода');
     const forecast = el('div', undefined, 'forecast');
     for (const date of report.outlook) {
@@ -1247,6 +1246,12 @@
       }));
     }
   }
+  function reserveLabel(days) {
+    if (days === null) return '—';
+    if (days === 0) return 'припасы закончились';
+    if (days < 1) return 'меньше суток';
+    return 'около ' + (Math.floor(days * 10) / 10).toLocaleString('ru-RU') + ' сут.';
+  }
   function paintArrival() {
     title('Первый лагерь');
     const progress = C.landingPlan(state), forecast = C.settlementReport(state);
@@ -1269,10 +1274,10 @@
     step('camp', 'Укрыть поселенцев', progress.readyBeds + ' из ' + progress.people + ' спальных мест под крышей.' +
       (sheltered ? '' : ' Обведите участок 5×4, поставьте дверь и разместите три спальных места по две клетки.'), sheltered,
       sheltered ? null : shelterTools);
-    const planted = progress.fields >= 2;
-    step('food', 'Посеять еду', progress.fields + ' из 2 участков засеяно' +
+    const planted = progress.fields >= progress.targetFields;
+    step('food', 'Посеять еду', progress.fields + ' из ' + progress.targetFields + ' клеток под посевы' +
       (forecast.fields > progress.fields ? ' · в очереди ' + (forecast.fields - progress.fields) : ''), planted,
-      planted || forecast.fields >= 2 ? null : action('Разметить посевы', 'Протяните по свободным клеткам', () => selectTool('field')));
+      planted || forecast.fields >= progress.targetFields ? null : action('Разметить посевы', 'Протяните по свободным клеткам', () => selectTool('field')));
     const storageReady = progress.storage >= 3;
     step('stockpile', 'Разметить склад', progress.storage + ' из 3 клеток для древесины, еды и лекарств.', storageReady,
       storageReady ? null : action('Складская зона', 'Поселенцы соберут туда припасы', () => selectTool('stockpile')));
@@ -1651,6 +1656,8 @@
       }));
     } else if (panel === 'materials') {
       title('Запасы материалов');
+      const foodSummary = el('p');
+      put(foodSummary);
       const supplyRow = (label, getQuantity, hideEmpty = false) => {
         const row = el('div', undefined, 'supply-row');
         const value = el('b');
@@ -1670,6 +1677,9 @@
         supplyRow('Готовые блюда', () => C.mealCount(state))
       ];
       updatePanel = () => {
+        const { foodDays, foodLoose } = C.foodOutlook(state);
+        const summary = 'Запас еды · ' + reserveLabel(foodDays) + (foodLoose ? ' · ждёт переноски ' + foodLoose : '');
+        if (foodSummary.textContent !== summary) foodSummary.textContent = summary;
         const meat = C.meatStock(state);
         const berries = C.berryStock(state);
         rows.forEach(refresh => refresh(meat, berries));
