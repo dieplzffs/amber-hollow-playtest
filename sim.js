@@ -129,6 +129,8 @@
     ['sweep', 'Круговой удар', 'Редкая', 'Каждый удар задевает второго волка рядом на 3 урона.', 'combat'],
     ['rally', 'Держать строй', 'Эпическая', 'Победа над волком восстанавливает 10 здоровья бойцу и его товарищам рядом.', 'combat'],
     ['riposte', 'Ответный выпад', 'Редкая', 'После укуса волка с шансом 30% боец отвечает ударом на 3 урона.', 'combat'],
+    ['breakStride', 'Сбить шаг', 'Редкая', 'Удар пикой или пращой с расстояния останавливает выжившую цель на два хода. Снова действует на ту же цель через восемь ходов.', 'combat'],
+    ['interpose', 'Прикрытие', 'Редкая', 'Боец на посту или в боевом режиме может прикрыть поселенца на соседней клетке готовым щитом.', 'combat', 'interpose'],
     ['hotKiln', 'Жар в горне', 'Обычная', 'Плавка с шансом 30% обходится без расхода древесины.', 'craft'],
     ['wideChisel', 'Широкое зубило', 'Редкая', 'Резка камня с шансом 35% даёт два дополнительных блока.', 'craft'],
     ['doubleCast', 'Двойная отливка', 'Эпическая', 'Плавка с шансом 30% даёт вдвое больше металла.', 'craft'],
@@ -161,6 +163,7 @@
     { id: 'medic', name: 'Травник', type: 'Профессия', cost: 4, text: 'Савва может заменить плотника в стартовом отряде.' },
     { id: 'orchard', name: 'Долина семян', type: 'Старт', cost: 4, text: 'Южная переправа, дополнительная грядка и больше еды.' },
     { id: 'linings', name: 'Тёплая подкладка', type: 'Способность', cost: 2, text: 'Новый редкий перк защищает от холода.' },
+    { id: 'interpose', name: 'Прикрытие', type: 'Способность', cost: 3, text: 'В боевой ветке появляется перк для защиты соседнего поселенца щитом.' },
     { id: 'scout', name: 'Следопыт', type: 'Профессия', cost: 4, text: 'Рада может заменить плотника и приносить больше пищи с троп.' },
     { id: 'severe', name: 'Студёный перевал', type: 'Испытание', cost: 5, text: 'Более длинные морозы и дополнительные угли за удачный забег.' }
   ];
@@ -192,7 +195,7 @@
     hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Под крышей ускоряет восстановление. Лекарства дают больше здоровья' },
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
     stonecutter: { name: 'Камнерезный стол', cost: 8, time: 8, text: 'Превращает 2 камня в 3 блока для стройки' },
-    gearBench: { name: 'Верстак снаряжения', cost: 7, time: 7, text: 'Ремесленник изготовит щиты и пики для выбранных поселенцев' },
+    gearBench: { name: 'Верстак снаряжения', cost: 7, time: 7, text: 'Ремесленник изготовит щиты, пики и пращи для выбранных поселенцев' },
     grave: { name: 'Могила', cost: 0, time: 4, text: 'Место для погребения одного поселенца' },
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
     tileFloor: { name: 'Плиточный пол', cost: 1, material: 'blocks', time: 2, text: 'Тёсаная плитка для комнат и проходов' }
@@ -286,8 +289,11 @@
     buckler: { name: 'Круглый щит', item: 'круглый щит', icon: 'shield', cost: { wood: 5, stone: 2 }, time: 7,
       detail: 'Половина урона от первого удара. Снова готов к защите через 4 игровых часа.' },
     pike: { name: 'Дозорная пика', item: 'дозорная пика', icon: 'pike', cost: { wood: 4, iron: 2 }, time: 9,
-      detail: 'Удар по прямой через одну свободную клетку. 4 урона издалека, 6 вплотную.' }
+      detail: 'Удар по прямой через одну свободную клетку. 4 урона издалека, 6 вплотную.' },
+    sling: { name: 'Дозорная праща', item: 'дозорная праща', icon: 'sling', cost: { wood: 6, stone: 4 }, time: 10,
+      detail: 'Боец на посту или в боевом режиме бросает на 2–5 клеток. 4 урона издалека, 3 вплотную. Стены и союзники перекрывают бросок.' }
   };
+  const slingRange = 5;
   const gearKey = kind => 'gear-' + kind;
   const equipmentItems = Object.fromEntries(Object.keys(equipment).map(kind => [gearKey(kind), kind]));
   const isEquipment = key => Object.hasOwn(equipmentItems, key);
@@ -1050,9 +1056,9 @@
     effects.delete(s);
     return pending;
   }
-  function animalHit(s, hunter, animal, label, defeated) {
+  function animalHit(s, hunter, animal, label, defeated, details) {
     const fallen = defeated && animal.kind !== 'raider' ? { kind: animal.kind, facing: animal.facing ?? 1 } : undefined;
-    effect(s, animal.pos, 'meleeHit', label, [hunter.pos], animal.id, { attacker: hunter.id, fallen });
+    effect(s, animal.pos, 'meleeHit', label, [hunter.pos], animal.id, { attacker: hunter.id, fallen, ...details });
   }
   const adjacentCells = Array.from({ length: W * H }, (_, pos) => {
     const x = pos % W, y = Math.floor(pos / W);
@@ -1063,7 +1069,7 @@
     'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
   const passable = tile => walkable.has(tile.type);
   const penBoundary = new Set([...walls, 'fence', 'water', 'pond', 'rock', 'boulder', 'copperVein', 'ironVein']);
-  const openEntrance = tile => entrances.includes(tile.type) && tile.doorHold && tile.doorOpen;
+  const openEntrance = tile => entrances.includes(tile.type) && tile.doorOpen && (tile.doorHold || tile.raidOpenUntil !== undefined);
   const doorSwing = .26;
   function setDoorHold(s, pos, hold) {
     const tile = s.tiles[pos];
@@ -1178,7 +1184,12 @@
     if (crops.includes(before)) clearCrop(tile);
     if (before === 'grass') delete tile.bareUntil;
     if (before === 'field') delete tile.fieldZoneId;
-    if (entrances.includes(before)) { delete tile.doorOpen; delete tile.doorHold; delete tile.doorChangedAt; }
+    if (entrances.includes(before)) {
+      delete tile.doorOpen;
+      delete tile.doorHold;
+      delete tile.doorChangedAt;
+      delete tile.raidOpenUntil;
+    }
     const live = runtime.get(s);
     live?.furniture.clear();
     if (live) live.sites = null;
@@ -1472,7 +1483,8 @@
     rooting: 'Роет землю в поисках корма', fleeing: 'Испугалось и убегает', guarding: 'Готовится отбиваться',
     stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово',
     led: 'Идёт на привязи', loose: 'Бродит без загона', waiting: 'Ещё не приблизилось к лагерю',
-    raiding: 'Продвигается к лагерю', charging: 'Бросается в атаку', withdrawing: 'Отходит от лагеря'
+    raiding: 'Продвигается к лагерю', charging: 'Бросается в атаку', withdrawing: 'Отходит от лагеря',
+    staggered: 'Сбит с шага', breaching: 'Выламывает вход'
   };
   const wildlifeHabitat = {
     rabbit: { range: 6, alert: 3, pace: 2, food: 'grazing' },
@@ -1717,6 +1729,7 @@
       return;
     }
     delete wolf.biteAt;
+    if (s.tick < (wolf.staggerUntil ?? 0)) { wolf.behavior = 'staggered'; return; }
     wolf.behavior = victim ? 'stalking' : 'roaming';
     if ((s.tick + wolf.id) % (victim ? 2 : 5)) return;
     const spots = [wolf.pos, ...neighbors(wolf.pos).filter(pos => {
@@ -1792,6 +1805,55 @@
     delete s.guardPoint;
     return released;
   }
+  function assignRangedGuardPosts(s, center, threat, stations, fighters, manualPosts) {
+    const x = center % W, y = Math.floor(center / W);
+    const routeToCamp = threatField(s, center, 30), approachRoute = [];
+    let step = threat;
+    while (routeToCamp.has(step) && routeToCamp.get(step) > 2) {
+      if (routeToCamp.get(step) <= 7) approachRoute.push(step);
+      const next = neighbors(step).find(cell => routeToCamp.get(cell) === routeToCamp.get(step) - 1);
+      if (next === undefined) break;
+      step = next;
+    }
+    const approachPoint = approachRoute.at(-1) ?? threat;
+    const dx = approachPoint % W - x, dy = Math.floor(approachPoint / W) - y;
+    if (!dx && !dy) return [];
+    const forwardX = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
+    const forwardY = forwardX ? 0 : Math.sign(dy);
+    const direction = pos => {
+      const col = pos % W - x, row = Math.floor(pos / W) - y;
+      return [col * forwardX + row * forwardY, col * forwardY - row * forwardX];
+    };
+    const approach = [];
+    for (let offset = -2; offset <= 2; offset++) {
+      const col = x + 4 * forwardX + offset * forwardY, row = y + 4 * forwardY - offset * forwardX;
+      if (col >= 0 && col < W && row >= 0 && row < H) approach.push(at(col, row));
+    }
+    // Place the close fighters first so each slinger can look for a lane around their posts.
+    const roles = { buckler: 0, pike: 1, sling: 3 };
+    const order = [...fighters].sort((a, b) => (roles[a.gear] ?? 2) - (roles[b.gear] ?? 2) ||
+      distance(a.pos, center) - distance(b.pos, center) || a.id - b.id);
+    const occupied = new Set(manualPosts), assignments = [];
+    for (const person of order) {
+      const score = cell => {
+        const [front, flank] = direction(cell);
+        if (person.gear !== 'sling') return -Math.abs(front - 1) * 4 - Math.abs(flank) - .12 * distance(person.pos, cell);
+        const canCover = target => distance(cell, target) >= 2 && distance(cell, target) <= slingRange &&
+          clearSlingLine(s, cell, target, occupied);
+        const lanes = approach.filter(canCover).length, incoming = approachRoute.filter(canCover).length;
+        return incoming * 4 + lanes * 2 + Math.abs(flank) * 2.7 - Math.max(0, front) * 5 - Math.abs(front) - .12 * distance(person.pos, cell);
+      };
+      const options = stations.filter(cell => !occupied.has(cell)).map(cell => [cell, score(cell)]).sort((a, b) => b[1] - a[1]);
+      for (const [cell] of options) {
+        const path = findPath(s, person.pos, cell);
+        if (!path) continue;
+        assignments.push({ person, cell, path });
+        occupied.add(cell);
+        break;
+      }
+    }
+    return assignments;
+  }
   function orderGuard(s, pos) {
     const tile = s.tiles[pos];
     const fighters = availableGuards(s);
@@ -1799,15 +1861,18 @@
     const manualPosts = new Set(campCrew(s).filter(c => c.drafted).map(c => c.task?.job === 'move' ? c.task.pos : c.pos));
     const stations = [...threatField(s, pos, 2).keys()].filter(cell => !manualPosts.has(cell) && guardGround(s.tiles[cell]));
     const routes = paths(s, pos, -1, undefined, navigationGrid(s, true));
-    const assignments = [];
-    for (const cell of stations) {
-      const nearest = fighters.filter(c => routes[c.pos] >= 0).sort((a, b) =>
-        distance(a.pos, cell) - distance(b.pos, cell) || routes.steps[a.pos] - routes.steps[b.pos] || a.id - b.id)[0];
+    const reachable = fighters.filter(c => routes[c.pos] >= 0);
+    const threat = threatStatus(s)?.pos;
+    const assignments = threat !== undefined && reachable.some(c => c.gear === 'sling') ?
+      assignRangedGuardPosts(s, pos, threat, stations, reachable, manualPosts) : [];
+    if (!assignments.length) for (const cell of stations) {
+      const nearest = reachable.sort((a, b) => distance(a.pos, cell) - distance(b.pos, cell) ||
+        routes.steps[a.pos] - routes.steps[b.pos] || a.id - b.id)[0];
       if (!nearest) break;
       const path = findPath(s, nearest.pos, cell);
       if (!path) continue;
       assignments.push({ person: nearest, cell, path });
-      fighters.splice(fighters.indexOf(nearest), 1);
+      reachable.splice(reachable.indexOf(nearest), 1);
     }
     if (!assignments.length) return 0;
     releaseGuard(s);
@@ -1844,37 +1909,87 @@
     }
   }
   function defendAgainstHostiles(s, c, hostiles) {
-    const near = hostiles.filter(animal => canStrikeHostile(s, c, animal)).sort((a, b) => distance(c.pos, a.pos) - distance(c.pos, b.pos));
+    const allies = c.gear === 'sling' && holdsPosition(c) && hostiles.length ? alliesInLine(s, c) : null;
+    const near = hostiles.filter(animal => canStrikeHostile(s, c, animal, allies)).sort((a, b) => distance(c.pos, a.pos) - distance(c.pos, b.pos));
     if (!near.length || c.task?.job === 'retreat') { delete c.defense; return false; }
     if (c.hp < 27 || c.energy < 14 || !workPriority(c, 'combat')) {
       endPatrol(s, c);
       return false;
     }
-    c.facing = settlerFacing(c, near[0].pos);
-    const defense = c.defense ??= { swingAt: s.tick + 1, blocked: false };
-    defense.target = near[0].id;
+    const close = distance(c.pos, near[0].pos) <= 1;
+    const ranged = c.gear === 'sling' && !close;
+    const first = (ranged && c.defense?.ranged ? near.find(animal => animal.id === c.defense.target) : undefined) ?? near[0];
+    c.facing = settlerFacing(c, first.pos);
+    let defense = c.defense;
+    if (!defense || !!defense.ranged !== ranged || (ranged && defense.target !== first.id)) {
+      const swingAt = ranged ? Math.max(s.tick + 2, c.slingReadyAt ?? 0) : s.tick + 1;
+      defense = c.defense = { swingAt, blocked: defense?.blocked ?? false, ranged };
+    }
+    defense.target = first.id;
     if (s.tick < defense.swingAt) {
-      if (s.tick === defense.swingAt - 1) effect(s, c.pos, 'windup', null, [near[0].pos], c.id);
+      if (s.tick === defense.swingAt - (ranged ? 2 : 1)) effect(s, c.pos, 'windup', null, [first.pos], c.id);
       return true;
     }
-    defense.swingAt += skillRhythm(s, c, 'combat') ? 1 : Math.max(1, 3 / skillPace(c, 'combat'));
+    const rhythm = skillRhythm(s, c, 'combat');
+    if (ranged) {
+      c.slingReadyAt = defense.swingAt = s.tick + Math.max(4, Math.ceil(5 / skillPace(c, 'combat')) - Number(rhythm));
+    } else defense.swingAt += rhythm ? 1 : Math.max(1, 3 / skillPace(c, 'combat'));
     c.energy = clamp(c.energy - 3 * skillEase(c, 'combat'));
-    const close = distance(c.pos, near[0].pos) <= 1;
-    const hits = close && has(c, 'sweep') ? near.filter(animal => distance(c.pos, animal.pos) <= 1).slice(0, 2) : near.slice(0, 1);
+    const hits = close && has(c, 'sweep') ? near.filter(animal => distance(c.pos, animal.pos) <= 1).slice(0, 2) : [first];
     for (const [index, animal] of hits.entries()) {
-      const damage = index ? 3 : close ? 6 : 4;
+      const damage = index ? 3 : close ? (c.gear === 'sling' ? 3 : 6) : 4;
       animal.hp = Math.max(0, animalHP(animal) - damage);
-      animalHit(s, c, animal, (index ? 'Круговой удар! ' : close ? '' : 'Выпад пикой · ') + '−' + damage, !animal.hp);
+      const staggers = !close && animal.hp > 0 && has(c, 'breakStride') && s.tick >= (animal.staggerReadyAt ?? 0);
+      if (staggers) {
+        animal.staggerUntil = s.tick + 3;
+        animal.staggerReadyAt = s.tick + 8;
+      }
+      const label = staggers ? 'Сбит шаг · ' : index ? 'Круговой удар! ' : ranged ? 'Праща · ' : close ? '' : 'Выпад пикой · ';
+      animalHit(s, c, animal, label + '−' + damage, !animal.hp, ranged || staggers ? { sling: ranged, staggers } : undefined);
       if (!animal.hp) defeatHostile(s, c, animal);
     }
     award(s, c, 'combat', 3);
     return true;
   }
   const hostileWalkable = tile => passable(tile) && (!entrances.includes(tile.type) || tile.doorOpen);
-  function canStrikeHostile(s, c, animal) {
+  const holdsPosition = c => c.drafted && c.task?.job !== 'move' || c.task?.job === 'guard' && c.task.pos === c.pos;
+  const alliesInLine = (s, c) => new Set(campCrew(s).filter(other => other !== c && other.hp > 0).map(other => other.pos));
+  function clearSlingLine(s, from, to, allies) {
+    let x = from % W, y = Math.floor(from / W);
+    const endX = to % W, endY = Math.floor(to / W);
+    const dx = Math.abs(endX - x), dy = Math.abs(endY - y), stepX = Math.sign(endX - x), stepY = Math.sign(endY - y);
+    const open = (pos, corner = false) => {
+      const tile = s.tiles[pos];
+      return (corner || !allies.has(pos)) && (hostileWalkable(tile) || ['fence', 'fenceGate', 'water', 'pond', 'fishing'].includes(tile.type));
+    };
+    if (!hostileWalkable(s.tiles[from])) return false;
+    let ix = 0, iy = 0;
+    while (ix < dx || iy < dy) {
+      const cross = (1 + 2 * ix) * dy - (1 + 2 * iy) * dx;
+      // Terrain closes diagonal corners. Allies block cells the shot enters.
+      if (!cross && (!open(at(x + stepX, y), true) || !open(at(x, y + stepY), true))) return false;
+      if (cross <= 0) { x += stepX; ix++; }
+      if (cross >= 0) { y += stepY; iy++; }
+      if (!open(at(x, y))) return false;
+    }
+    return true;
+  }
+  function slingCells(s, c) {
+    if (!c || c.gear !== 'sling' || !workPriority(c, 'combat')) return [];
+    const x = c.pos % W, y = Math.floor(c.pos / W), allies = alliesInLine(s, c), cells = [];
+    for (let row = Math.max(0, y - slingRange); row <= Math.min(H - 1, y + slingRange); row++) {
+      for (let col = Math.max(0, x - slingRange); col <= Math.min(W - 1, x + slingRange); col++) {
+        const gap = Math.abs(row - y) + Math.abs(col - x), pos = at(col, row);
+        if (gap >= 2 && gap <= slingRange && clearSlingLine(s, c.pos, pos, allies)) cells.push(pos);
+      }
+    }
+    return cells;
+  }
+  function canStrikeHostile(s, c, animal, allies) {
     if (animal.defeated) return false;
     const gap = distance(c.pos, animal.pos);
     if (gap <= 1) return !animal.threat || hostileWalkable(s.tiles[c.pos]);
+    if (allies) return gap <= slingRange && clearSlingLine(s, c.pos, animal.pos, allies);
     if (gap !== 2 || c.gear !== 'pike' || !hostileWalkable(s.tiles[c.pos]) || !hostileWalkable(s.tiles[animal.pos])) return false;
     const offset = Math.abs(c.pos - animal.pos);
     if (offset !== 2 && offset !== W * 2) return false;
@@ -1993,7 +2108,10 @@
     if (animal.biteAt !== undefined && animal.victim === victim.id && s.tick >= animal.biteAt) {
       const hit = species[animal.kind].damage;
       const guard = has(victim, 'braceShield') && victim.defense && !victim.defense.blocked;
-      const damage = guard ? 0 : shieldDamage(s, victim, hit);
+      const personal = guard ? 0 : shieldDamage(s, victim, hit);
+      const protector = personal === hit ? campCrew(s).find(c => c !== victim && c.hp >= 27 && c.gear === 'buckler' &&
+        has(c, 'interpose') && holdsPosition(c) && distance(c.pos, victim.pos) === 1 && s.tick >= (c.shieldReadyAt ?? 0)) : null;
+      const damage = protector ? shieldDamage(s, protector, hit) : personal;
       if (guard) victim.defense.blocked = true;
       else {
         victim.hp = Math.max(0, victim.hp - damage);
@@ -2003,7 +2121,8 @@
         }
       }
       const shield = !guard && damage < hit;
-      effect(s, victim.pos, 'counter', guard ? 'Блок!' : (shield ? 'Щит · ' : '') + '−' + damage, [animal.pos], victim.id, { shield });
+      effect(s, victim.pos, 'counter', guard ? 'Блок!' : (protector ? 'Прикрытие · ' : shield ? 'Щит · ' : '') + '−' + damage,
+        [animal.pos], victim.id, { shield, protector: protector?.pos });
       delete animal.biteAt;
       animal.readyAt = s.tick + (animal.threat ? 4 : 3);
       if (victim.hp > 0 && workPriority(victim, 'combat') && proc(s, victim, 'riposte', .30)) {
@@ -2022,6 +2141,38 @@
     if (c.gear !== 'buckler' || s.tick < (c.shieldReadyAt ?? 0)) return hit;
     c.shieldReadyAt = s.tick + 8;
     return Math.ceil(hit / 2);
+  }
+  function raidEntrance(s, leader, goals, field) {
+    const outside = field(leader.pos);
+    const inaccessible = goals.filter(pos => !outside.has(pos) && hostileWalkable(s.tiles[pos]));
+    if (!inaccessible.length) return null;
+    const closed = entrances.flatMap(type => [...tilePositions(s, type)]).filter(pos => !s.tiles[pos].doorOpen);
+    let nearest;
+    for (const pos of closed) {
+      const sides = neighbors(pos), distance = Math.min(...sides.map(cell => outside.get(cell) ?? Infinity));
+      if (distance > 18 || nearest && distance >= nearest.distance) continue;
+      if (inaccessible.some(goal => sides.some(cell => field(goal).has(cell)))) nearest = { pos, distance };
+    }
+    return nearest?.pos ?? null;
+  }
+  function forceEntrance(s, threat, raider) {
+    const breach = threat.breach;
+    if (s.tick < breach.nextAt) return false;
+    breach.progress++;
+    breach.nextAt = s.tick + 3;
+    const { pos, progress, required } = breach, tile = s.tiles[pos];
+    if (progress < required) {
+      effect(s, pos, 'hammer', 'Удар по входу · ' + progress + '/' + required, [raider.pos], raider.id, { breach: true });
+      return false;
+    }
+    tile.raidOpenUntil = s.tick + 9;
+    tile.doorOpen = true;
+    tile.doorChangedAt = s.tick;
+    invalidatePens(s);
+    delete threat.breach;
+    effect(s, pos, 'hammer', 'Вход взломан!', [raider.pos], raider.id, { breach: true });
+    note(s, 'Налётчики распахивают вход. Через несколько ходов он сможет закрыться.', 'bad');
+    return true;
   }
   function moveThreats(s, crew) {
     const clock = s.threats;
@@ -2046,9 +2197,17 @@
     const leader = intruders[0];
     const supplies = threat.kind === 'raid' && !retreat && leader ? s.stacks.filter(stack =>
       (stockKey(stack.key) === 'food' || stack.key === 'meal') && distance(stack.pos, camp) <= 12 &&
-      hostileWalkable(s.tiles[stack.pos]) && field(leader.pos).has(stack.pos)) : [];
-    const stash = supplies.sort((a, b) => distance(a.pos, leader.pos) - distance(b.pos, leader.pos))[0];
+      hostileWalkable(s.tiles[stack.pos])) : [];
+    supplies.sort((a, b) => distance(a.pos, leader.pos) - distance(b.pos, leader.pos));
+    const stash = supplies.find(stack => field(leader.pos).has(stack.pos));
     const nearbyCrew = crew.filter(c => c.hp > 0 && hostileWalkable(s.tiles[c.pos]));
+    const goals = [...new Set([camp, ...supplies.slice(0, 2).map(stack => stack.pos),
+      ...nearbyCrew.filter(c => distance(c.pos, camp) <= 9).slice(0, 4).map(c => c.pos)])];
+    const entrance = threat.kind === 'raid' && !retreat && leader && !stash ? raidEntrance(s, leader, goals, field) : null;
+    if (entrance === null) delete threat.breach;
+    else if (threat.breach?.pos !== entrance) {
+      threat.breach = { pos: entrance, progress: 0, required: s.tiles[entrance].type === 'fenceGate' ? 2 : 3, nextAt: s.tick };
+    }
     for (const animal of intruders) {
       const targets = nearbyCrew.filter(c => distance(c.pos, animal.pos) <= (stash ? 4 : 18) && c.hp > 0)
         .sort((a, b) => distance(a.pos, animal.pos) - distance(b.pos, animal.pos));
@@ -2058,6 +2217,12 @@
         continue;
       }
       delete animal.biteAt;
+      if (!retreat && s.tick < (animal.staggerUntil ?? 0)) { animal.behavior = 'staggered'; continue; }
+      if (threat.breach && distance(animal.pos, entrance) === 1) {
+        animal.behavior = 'breaching';
+        if (forceEntrance(s, threat, animal)) break;
+        continue;
+      }
       animal.behavior = retreat ? 'withdrawing' : 'raiding';
       if (!retreat && stash?.amount && animal.pos === stash.pos) {
         const amount = Math.min(stash.amount, 4 + Math.max(0, threat.count - 2) * 2);
@@ -2069,7 +2234,9 @@
         break;
       }
       if ((s.tick + animal.id) % 2 && threat.kind !== 'frenzy') continue;
-      const destinations = retreat ? [animal.origin] : [...targets.slice(0, 2).map(c => c.pos), stash?.pos ?? camp];
+      const outside = threat.breach ? field(animal.pos) : null;
+      const approach = outside ? neighbors(entrance).filter(cell => outside.has(cell)).sort((a, b) => outside.get(a) - outside.get(b)) : [];
+      const destinations = retreat ? [animal.origin] : [...targets.slice(0, 2).map(c => c.pos), stash?.pos ?? camp, ...approach];
       for (const goal of destinations) {
         if (!hostileWalkable(s.tiles[goal])) continue;
         const steps = field(goal), current = steps.get(animal.pos) ?? Infinity;
@@ -2097,6 +2264,7 @@
       if (s.tick >= threat.until) finishThreat(s, 'Кабан успокоился и больше не атакует.');
     } else if (s.tick >= threat.until || threat.stolen || threat.kind === 'raid' && actors.length * 2 <= threat.count) {
       threat.phase = 'retreat';
+      delete threat.breach;
       threat.until = s.tick + 36;
       for (const animal of actors) animal.behavior = 'withdrawing';
       releaseGuard(s);
@@ -2265,7 +2433,11 @@
     }
     for (const pos of doors) {
       const tile = s.tiles[pos];
-      const open = crossing.has(pos) || !!(tile.doorOpen && tile.doorHold);
+      if (s.tick >= (tile.raidOpenUntil ?? Infinity)) {
+        delete tile.raidOpenUntil;
+        invalidatePens(s);
+      }
+      const open = crossing.has(pos) || !!(tile.doorOpen && tile.doorHold) || tile.raidOpenUntil !== undefined;
       if (open === !!tile.doorOpen) continue;
       if (open) tile.doorOpen = true;
       else delete tile.doorOpen;
@@ -3159,12 +3331,14 @@
     addPile(s, c.pos, gearKey(c.gear), 1);
     delete c.gear;
     delete c.shieldReadyAt;
+    delete c.slingReadyAt;
   }
   function leaveBody(s, c) {
     c.body = { clothed: true };
     if (c.gear) c.body.gear = c.gear;
     delete c.gear;
     delete c.shieldReadyAt;
+    delete c.slingReadyAt;
     addPile(s, c.pos, bodyKey(c), 1);
   }
   function bodyLocation(s, key) {
@@ -4819,7 +4993,7 @@
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
-    assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus,
+    assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus, slingCells,
     recoveryNeeded, isRecovering, canRecover, setRecovery,
     stackAt, stackLimit, mealCount, carcasses, carcassCount, isBody, bodyKey, bodyOwner, bodyLocation, setBodyOrder, hasOpenGrave, cargoLabel };
 });

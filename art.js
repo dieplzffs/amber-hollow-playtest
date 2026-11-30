@@ -631,6 +631,7 @@
       if (type === 'gearBench') {
         gearMark(g, 'buckler', -21, -2, 1.1);
         gearMark(g, 'pike', 20, -1, 1.25);
+        gearMark(g, 'sling', 10, 3, .62, .12);
       }
     } else if (type === 'shelf') {
       drawProp(g, -23, -13, type, 0);
@@ -1366,6 +1367,8 @@
     wideChisel: [['hammer', -7, -6], ['beam', 7, 11]],
     doubleCast: [['beam', -8, 4], ['beam', 8, -4], ['star', 14, 10]],
     braceShield: [['beam', -5, 3], ['star', 8, -10]],
+    breakStride: [['wind', -7, 4], ['bolt', 8, -4]],
+    interpose: [['shield', 4, 1], ['star', -11, -9]],
     sweep: [['axe', 0, 1], ['wind', -11, 10]],
     rally: [['heart', 0, 1], ['star', 13, -9]],
     herbal: [['leaf', -8, -5], ['flask', 9, 5]],
@@ -1436,7 +1439,10 @@
       ['#ca9b59', [[-17,-2],[17,-2],[17,2],[-17,2]], [[-3,-3],[4,-3],[4,7],[-3,7]]]],
     cloak: [['#7c899c', [[-6,-13],[6,-13],[12,-6],[17,12],[10,16],[-10,16],[-17,12],[-12,-6]]],
       ['#e6dbc3', [[-6,-13],[6,-13],[9,-8],[0,-4],[-9,-8]]], ['#bec3bd', [[-2,-5],[2,-5],[2,-1],[-2,-1]]]],
-    star: [['#fae4a6', [[0,-8],[2,-2],[8,0],[2,2],[0,8],[-2,2],[-8,0],[-2,-2]]]]
+    star: [['#fae4a6', [[0,-8],[2,-2],[8,0],[2,2],[0,8],[-2,2],[-8,0],[-2,-2]]]],
+    shield: [['#d0a56f', [[-8,-13],[5,-14],[13,-6],[13,6],[4,14],[-8,12],[-14,4],[-14,-6]]],
+      ['#567e84', [[-6,-10],[4,-11],[10,-5],[10,5],[3,10],[-6,9],[-11,3],[-11,-4]]],
+      ['#c9d9ca', [[-2,-4],[4,-4],[6,0],[3,4],[-2,4],[-5,0]]]]
   };
   function perkIllustration(perk, rarity) {
     const canvas = document.createElement('canvas');
@@ -1602,7 +1608,8 @@
     if (animal.threat) drawThreatMarker(g, x, y, animal, false);
     if (kind === 'raider') {
       const windup = effects.find(event => event.kind === 'windup' && event.pos === animal.pos && event.actor === animal.id && timestamp - event.start < 280);
-      const hit = effects.find(event => event.kind === 'counter' && event.also[0] === animal.pos && timestamp - event.start < 240);
+      const hit = effects.find(event => ((event.kind === 'counter' && event.also[0] === animal.pos) ||
+        (event.breach && event.actor === animal.id)) && timestamp - event.start < 240);
       const angle = attackAngle(animal.pos, hit?.pos ?? windup?.also[0], face);
       const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
       drawSettler(g, animal, x + Math.cos(angle) * thrust * 4, y + Math.sin(angle) * thrust * 4,
@@ -1667,6 +1674,8 @@
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
     copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad', clothing: '#b8a080' };
   const pikeTip = new Path2D('M-2-2.4L4 0-2 2.4-1 0Z');
+  const slingCords = new Path2D('M-6 2Q-4-6 4-3M-6 2Q-2 4 3 0');
+  const slingPocket = new Path2D('M2-3Q5-5 7-2L6 .5Q3 1 2-3Z');
   function gearMark(g, kind, x, y, size = 1, angle = -.52) {
     g.save();
     g.translate(x, y);
@@ -1677,6 +1686,11 @@
       inkOval(g, '#c0d7cf', 0, -.4, 1.7, 1.55, true);
       inkOval(g, '#f2db9e', -3.5, -2.4, .5, .5);
       inkOval(g, '#f2db9e', 3.6, 2.35, .5, .5);
+    } else if (kind === 'sling') {
+      g.rotate(angle);
+      inkShape(g, slingCords, null, '#d7b181');
+      inkShape(g, slingPocket, '#79503c');
+      inkOval(g, '#c6cfc5', 4.7, -2.3, 1.3, 1.05, true);
     } else {
       g.rotate(angle);
       rect(g, inkEdge, -8, -1.3, 14, 2.6);
@@ -1766,6 +1780,11 @@
     return Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
   }
   function drawCombatWeapon(g, x, y, angle, windup, thrust, facing, gear) {
+    if (gear === 'sling') {
+      const swing = angle + facing * (windup * -1.7 + thrust * 1.15);
+      gearMark(g, 'sling', x + 5 * Math.cos(swing), y - 6 + 3 * Math.sin(swing), 1 + windup * .14, swing);
+      return;
+    }
     g.save();
     g.translate(x + Math.cos(angle) * 3, y - 6 + Math.sin(angle) * 2);
     g.rotate(angle - .55 * windup * facing);
@@ -1797,9 +1816,9 @@
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 11;
-    const color = event.shield ? '#b9dade' : sparks[kind];
+    const color = event.shield ? '#b9dade' : event.staggers ? '#f5ca8f' : sparks[kind];
     g.save();
-    const combat = ['windup', 'meleeHit', 'counter'].includes(kind);
+    const combat = event.breach || ['windup', 'meleeHit', 'counter'].includes(kind);
     if (combat && age < 280) {
       const t = age / 280;
       const origin = also[0];
@@ -1819,6 +1838,23 @@
       g.strokeStyle = color;
       g.lineWidth = 2.5;
       g.beginPath(); g.arc(x, y + 2, 11, angle - 2.15, angle - .95); g.stroke();
+      if (event.protector !== undefined) {
+        const px = event.protector % W * T + 12, py = Math.floor(event.protector / W) * T + 10;
+        g.lineWidth = 1.25;
+        g.beginPath(); g.moveTo(px, py); g.lineTo(x, y + 1); g.stroke();
+        gearMark(g, 'buckler', px, py, .8);
+      }
+    }
+    if (event.sling && age < 250 && !reduced) {
+      const from = also[0], ox = from % W * T + 12, oy = Math.floor(from / W) * T + 8;
+      const step = Math.min(1, age / 180), tail = Math.max(0, step - .23);
+      const height = t => Math.sin(Math.PI * t) * 11;
+      const px = mix(ox, x, step), py = mix(oy, y, step) - height(step);
+      g.strokeStyle = '#f2e2b6';
+      g.globalAlpha = 1 - age / 270;
+      g.lineWidth = 1.7;
+      g.beginPath(); g.moveTo(mix(ox, x, tail), mix(oy, y, tail) - height(tail)); g.lineTo(px, py); g.stroke();
+      inkOval(g, '#e0e2cd', px, py, 2.3, 1.8, true);
     }
     if (!reduced && ['hit', 'doubleHit', 'crit', 'fell'].includes(kind)) {
       for (const delay of kind === 'doubleHit' ? [0, 145] : [0]) {
@@ -1897,7 +1933,7 @@
       const anchor = Math.max(width / 2 + 2, Math.min(canvas.width - width / 2 - 2, x));
       g.globalAlpha = Math.min(1, (event.duration - age) / 280);
       rect(g, '#283128ee', anchor - width / 2, y - 8, width, 17);
-      g.fillStyle = event.shield ? '#b9dade' : sparks[event.kind];
+      g.fillStyle = event.shield ? '#b9dade' : event.staggers ? '#f5ca8f' : sparks[event.kind];
       g.fillText(event.label, anchor, y);
     }
     g.restore();
@@ -2063,7 +2099,20 @@
     }
     const guard = Colony.guardStatus(s);
     if (guard) drawGuardPosts(g, guard, lowDetail, view.scale);
+    const breach = s.threats?.active?.breach;
+    if (breach) {
+      const x = breach.pos % W * T + 3, y = Math.floor(breach.pos / W) * T - 4;
+      rect(g, '#311f1f', x, y, 18, 3);
+      rect(g, '#f2a17e', x + 1, y + 1, 16 * breach.progress / breach.required, 1);
+    }
     const animals = Colony.activeAnimals(s), crew = Colony.campCrew(s);
+    if (!lowDetail && !placing) {
+      const shooter = crew.find(c => c.id === selected && c.gear === 'sling' && (c.drafted || c.task?.job === 'guard'));
+      if (shooter) for (const pos of C.slingCells(s, shooter)) {
+        const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 12;
+        inkOval(g, '#ffe2a296', x, y, 1.9, 1.9);
+      }
+    }
     const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
       .map(person => [person.task.animal, person]));
     for (const pile of [...s.piles, ...s.stacks]) {
@@ -2111,7 +2160,7 @@
       const angle = attackAngle(c.pos, combatTarget, facing);
       const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
       const preparing = (activeHunt && (c.task.huntReady || c.task.swingAt !== undefined)) ||
-        (hostile && c.defense.swingAt <= s.tick + 1);
+        (hostile && c.defense.swingAt <= s.tick + (c.defense.ranged ? 2 : 1));
       const drawBack = !hit && !reduced && (windup || preparing) ? .5 + .5 * blend : 0;
       const lean = thrust * 5 - drawBack * 3;
       const stride = C.settlerStride(s, c, blend);
@@ -2129,6 +2178,7 @@
         if (armed) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing, c.gear);
         if (c.gear === 'buckler') gearMark(g, c.gear, x + facing * (armed ? 5 : 4), y - 3, armed ? .8 : .62);
         else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
+        else if (c.gear === 'sling' && !armed) gearMark(g, c.gear, x - facing * 4, y - 3, .64);
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
         if (c.carry) drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
       }
@@ -2178,6 +2228,7 @@
     hunt:'M4 20 20 4m-6 0h6v6M8 16l-4-1v5h5z',
     shield:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
     pike:'M4 20 15 9m-1 4 3-1 3-8-8 3-1 3 3 3Zm-6 3 1 1',
+    sling:'M4 20c1-9 6-14 12-13m-12 13c6-2 10-5 13-10m-1-3a3 3 0 1 1 3 3 3 3 0 0 1-3-3Z',
     goat:'M8 7 5 3v5l3 3v4l4 5 4-5v-4l3-3V3l-3 4zM10 13h.1m3.9 0h.1',
     stockpile:'M4 4h16v16H4zM4 10h16m-9 0v10m-1-12h4',
     mark:'M12 2c.7 4.3-4 5.8-3 10.2 1.4-.8 2.3-1.8 2.8-3.3 1.3 3 4.4 4 4.4 7.4A4.5 4.5 0 0 1 12 21c-3.7 0-6.5-2.7-6.5-6.2C5.5 9.2 10.6 8 12 2Z M3 21h18',

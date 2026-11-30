@@ -1215,7 +1215,7 @@
     title(threat.name);
     const status = el('p'), defense = el('p');
     put(status, defense);
-    description({ raid: 'Налётчики ищут доступные припасы. Столкнувшись с защитниками, они могут бросить добычу и уйти.',
+    description({ raid: 'Налётчики ищут припасы и могут на несколько ходов взломать вход в укрытие.',
       pack: 'Стая преследует поселенцев. Закрытые двери и калитки задержат зверей, пока те не уйдут.',
       frenzy: 'Кабан нападает на тех, кто окажется рядом. Через некоторое время он успокоится.' }[threat.kind]);
     const guard = action('Выставить защиту', '', () => {
@@ -1230,7 +1230,16 @@
       if (C.releaseGuard(state)) save();
       updatePanel();
     });
-    put(guard, release, action('Снаряжение', 'Щиты и пики для защитников', () => openGear()));
+    put(guard, release, action('Снаряжение', 'Щиты, пики и пращи для защитников', () => openGear()));
+    const entrance = action('Показать вход под атакой', 'Удары по входу', () => {
+      const breach = state.threats.active?.breach;
+      if (!breach) return;
+      view.follow = null;
+      recenter(breach.pos, true);
+      target = breach.pos;
+      open('tile');
+    });
+    put(entrance);
     put(action('Показать на карте', '', () => {
       const current = C.threatStatus(state);
       if (!current) return;
@@ -1245,9 +1254,16 @@
       if (status.textContent !== text) status.textContent = text;
       const line = C.guardStatus(state);
       const available = C.availableGuards(state).length;
-      const readiness = line ? `На позициях ${line.posts.filter(post => post.ready).length} из ${line.posts.length}` :
+      const slingers = line ? C.campCrew(state).filter(c => c.task?.job === 'guard' && c.gear === 'sling').length : 0;
+      const readiness = line ? `На позициях ${line.posts.filter(post => post.ready).length} из ${line.posts.length}` +
+        (slingers ? ' · Пращники ' + slingers : '') :
         'Готовы к обороне · ' + available;
       if (defense.textContent !== readiness) defense.textContent = readiness;
+      entrance.hidden = !current.breach;
+      if (current.breach) {
+        const impacts = 'Удары по входу · ' + current.breach.progress + ' из ' + current.breach.required;
+        if (entrance.lastElementChild.textContent !== impacts) entrance.lastElementChild.textContent = impacts;
+      }
       const label = line ? 'Перенести позиции' : 'Выставить защиту';
       if (guard.firstElementChild.textContent !== label) guard.firstElementChild.textContent = label;
       guard.disabled = !available;
@@ -2054,8 +2070,11 @@
           });
           put(hold);
           refreshStation = () => {
-            const text = tile.doorOpen ? (tile.doorHold ? 'Открыта · удерживается' : 'Открыта · закроется, когда проход освободится') :
-              (tile.doorHold ? 'Закрыта · останется открытой после прохода' : 'Закрыта · открывается при проходе');
+            const breach = state.threats.active?.breach;
+            const text = breach?.pos === target ? 'Под атакой · ' + breach.progress + ' из ' + breach.required + ' ударов' :
+              tile.raidOpenUntil > state.tick ? 'Взломана · ещё ' + tripHours(tile.raidOpenUntil - state.tick) :
+              tile.doorOpen ? (tile.doorHold ? 'Открыта · удерживается' : 'Открыта · закроется, когда проход освободится') :
+                (tile.doorHold ? 'Закрыта · останется открытой после прохода' : 'Закрыта · открывается при проходе');
             if (status.textContent !== text) status.textContent = text;
             hold.setAttribute('aria-pressed', String(!!tile.doorHold));
             hold.classList.toggle('chosen', !!tile.doorHold);
@@ -2343,7 +2362,8 @@
         }
         work.hidden = c.dead || !!state.result;
         gear.hidden = c.dead || !!state.result;
-        const kit = C.equipment[c.gear]?.name ?? 'Нет надетого снаряжения';
+        const kit = c.gear === 'sling' && (c.drafted || c.task?.job === 'guard') ?
+          C.equipment.sling.name + ' · точки на карте показывают свободную линию броска' : C.equipment[c.gear]?.name ?? 'Нет надетого снаряжения';
         if (gear.lastElementChild.textContent !== kit) gear.lastElementChild.textContent = kit;
         follow.hidden = c.dead || C.away(state, c);
         vitals.forEach(update => update());
@@ -2680,7 +2700,7 @@
     const x = (event.pos % C.W + .5) * A.T * view.scale + view.x;
     const y = (Math.floor(event.pos / C.W) + .5) * A.T * view.scale + view.y;
     const distance = Math.hypot((x - view.width / 2) / view.width, (y - view.height / 2) / view.height);
-    audio?.playEffect(event.kind, Math.max(0, 1 - distance * 1.65));
+    audio?.playEffect(event.sling ? 'sling' : event.kind, Math.max(0, 1 - distance * 1.65));
   }
   function frame(now) {
     const tickMs = C.tickDuration(state);
