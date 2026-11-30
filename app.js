@@ -363,9 +363,9 @@
   const pointers = new Map();
   let middlePan = null;
   let selecting = false, selectionBox = null;
-  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, copying = false, moveTargeting = false;
+  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = false;
   const wallPlacement = () => C.walls.includes(placing);
-  const batchPlacement = () => wallPlacement() || C.floors.includes(placing) ||
+  const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
   function resetPlacementDrag() {
@@ -377,6 +377,7 @@
     selecting = false; selectionBox = null;
     placing = null;
     placementRotation = undefined;
+    zoneEdit = null;
     copying = false;
     moveTargeting = false;
     target = null;
@@ -408,7 +409,8 @@
   }
   function updateDraft(start = null, end = null) {
     draft = placementDraft(start, end);
-    validDraft = draft.length ? C.placementCells(state, draft, placing, placementRotation) : [];
+    validDraft = zoneEdit ? C.zoneEditCells(state, draft, zoneEdit, placing === 'expandZone') :
+      draft.length ? C.placementCells(state, draft, placing, placementRotation) : [];
     draftTotal.hidden = !draft.length;
     if (!draft.length) return;
     const cost = (C.project(placing)?.cost ?? 0) * validDraft.length;
@@ -532,11 +534,7 @@
       if (person) { selectSettlers([person], true); return; }
     }
     if (start !== null && batchPlacement()) {
-      const count = C.queuePlacement(state, placementDraft(start, cell), placing, placementRotation);
-      if (count) save();
-      const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята' })[placing];
-      message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
-        (placing === 'cancel' ? 'На участке нет заданий' : 'Нет подходящих клеток'), true);
+      applyArea(placementDraft(start, cell));
       return;
     }
     if (!placing && !moveTargeting && !state.result) {
@@ -554,6 +552,20 @@
     if (cell !== null) actOnTile(cell);
     else if (placing) message('Выберите клетку внутри долины', true);
   });
+  function applyArea(cells) {
+    const count = zoneEdit ? C.editZone(state, cells, zoneEdit, placing === 'expandZone') :
+      C.queuePlacement(state, cells, placing, placementRotation);
+    if (count) save();
+    const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята',
+      expandZone: 'Зона расширена', trimZone: 'Разметка снята' })[placing];
+    if (zoneEdit && placing === 'trimZone' && !C.zoneCells(state, zoneEdit).length) {
+      stopPlacement();
+      message('Зона удалена');
+      return;
+    }
+    message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
+      (placing === 'cancel' ? 'На участке нет заданий' : 'Нет подходящих клеток'), true);
+  }
   for (const event of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(event, e => {
     if (pointers.delete(e.pointerId)) { selecting = false; selectionBox = null; mark = null; updateDraft(); }
   });
@@ -586,6 +598,10 @@
     if (state.result) return;
     if (moveTargeting) { moveSelected(pos); return; }
     if (selectedGroup.size) { selectedGroup.clear(); selected = null; hud(); }
+    if (zoneEdit) {
+      applyArea([pos]);
+      return;
+    }
     if (placing) {
       queueBuild(pos, placing);
       return;
@@ -599,7 +615,7 @@
     const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
     if (trail) inspectRoute(trail.id);
     else if (den) inspectDen(den);
-    else if (state.tiles[pos].stockpile || C.stackAt(state, pos) || state.piles.some(pile => pile.pos === pos)) open('tile');
+    else if (C.zoneAt(state, pos) || C.stackAt(state, pos) || state.piles.some(pile => pile.pos === pos)) open('tile');
     else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
     else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
     else if (C.removable(state.tiles[pos])) open('tile');
@@ -610,9 +626,10 @@
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
   const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
     mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
-    removeStockpile: 'Убрать склад' })[type] ?? C.project(type).name;
+    removeStockpile: 'Убрать склад', expandZone: 'Расширить зону', trimZone: 'Сократить зону' })[type] ?? C.project(type).name;
   function placementHint(status) {
-    const help = batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
+    const help = placing === 'expandZone' ? 'отметьте соседние клетки' : placing === 'trimZone' ? 'отметьте клетки внутри зоны' :
+      batchPlacement() ? 'касание или протяжка' : 'коснитесь подходящей клетки';
     const turn = placementRotation === undefined ? '' : ' · ' + placementRotation * 90 + '°';
     const size = placing === 'kitchen' ? ' · 2 клетки' : '';
     message(toolName(placing) + size + turn + ' · ' + (status ?? (copying ? 'копия · ' + help : help)), true);
@@ -628,12 +645,13 @@
     palette.hidden = !visible;
     game.classList.toggle('catalog-open', visible);
   }
-  function selectTool(id, contour = false, copy) {
+  function selectTool(id, contour = false, copy, area = null) {
     placing = id; perimeter = contour; target = null;
+    zoneEdit = area;
     moveTargeting = false;
     placementRotation = copy?.rotation;
     copying = !!copy;
-    buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(id));
+    buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(area?.type ?? id));
     resetPlacementDrag();
     setCatalog(false);
     close();
@@ -1196,6 +1214,30 @@
     refresh();
     return refresh;
   }
+  function zoneControls(zone) {
+    const tools = el('div', undefined, 'settings-options');
+    tools.append(action('Расширить зону', '', () => selectTool('expandZone', false, undefined, zone), '', !!state.result),
+      action('Сократить зону', zone.type === 'field' ? 'Убрать посевы с выбранных клеток' : '',
+        () => selectTool('trimZone', false, undefined, zone), '', !!state.result));
+    const remove = action('Удалить зону', '', () => {
+      remove.hidden = true;
+      confirm.hidden = false;
+    }, '', !!state.result);
+    const confirm = el('div');
+    confirm.hidden = true;
+    const choices = el('div', undefined, 'settings-options');
+    choices.append(action('Да, удалить', '', () => {
+      if (C.editZone(state, C.zoneCells(state, zone), zone, false)) save();
+      target = null;
+      close();
+      message('Зона удалена');
+    }), action('Отмена', '', () => {
+      remove.hidden = false;
+      confirm.hidden = true;
+    }));
+    confirm.append(el('p', zone.type === 'field' ? 'Все посевы этой зоны будут убраны.' : 'Припасы останутся на земле.'), choices);
+    put(tools, remove, confirm);
+  }
   function paintArchive() {
     title('Архив экспедиций');
     const history = meta.history ?? [];
@@ -1529,6 +1571,7 @@
       paintPatrol();
     } else if (panel === 'tile') {
       const tile = state.tiles[target];
+      const zone = C.zoneAt(state, target);
       const [, wing] = C.kitchenCells(state, target);
       const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation,
         tile.variant, state.tiles[wing]?.order, state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
@@ -1545,7 +1588,8 @@
           if (progress.textContent !== detail) progress.textContent = detail;
         } else refreshStation?.();
       };
-      title(tile.stockpile ? 'Складская зона' : tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
+      title(tile.stockpile ? 'Складская зона' : zone?.type === 'field' ? C.builds.field.name :
+        tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : C.berryBush(tile) ? 'Ягодный куст' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
       const copy = buildCopySpec(target);
       if (copy) {
@@ -1577,11 +1621,8 @@
       }
       if (tile.stockpile) {
         refreshStation = stockpileControls(target);
-        put(action('Снять разметку с клетки', '', () => {
-          if (C.queuePlacement(state, [target], 'removeStockpile')) save();
-          paintSheet();
-        }, '', !!state.result));
       }
+      if (zone) zoneControls(zone);
       if (tile.order) {
         const plan = C.blueprint(tile);
         const job = C.project(tile.order) ? 'build' : tile.order;
@@ -2179,7 +2220,7 @@
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
-        settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox });
+        settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit });
       drawnAt = now;
     }
     requestAnimationFrame(frame);

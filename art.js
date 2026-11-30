@@ -783,9 +783,8 @@
     g.strokeRect(Math.min(x, otherX) * T + .5, Math.min(y, otherY) * T + .5,
       (Math.abs(x - otherX) + 1) * T - 1, (Math.abs(y - otherY) + 1) * T - 1);
   }
-  function outlineStockpile(g, tiles, target, left, right, firstRow, lastRow) {
-    const id = tiles[target].stockpileId;
-    const inside = pos => tiles[pos]?.stockpile && tiles[pos].stockpileId === id;
+  function outlineZone(g, s, zone, left, right, firstRow, lastRow) {
+    const inside = pos => C.inZone(s, pos, zone);
     g.strokeStyle = '#e7bd88';
     g.beginPath();
     for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
@@ -1630,7 +1629,7 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
@@ -1670,10 +1669,9 @@
     const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
     const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
     const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
-    if (target !== null) {
-      if (!lowDetail && s.tiles[target]?.stockpile) outlineStockpile(g, s.tiles, target, left, right, firstRow, lastRow);
-      else outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
-    }
+    const zone = zoneEdit ?? (target !== null ? C.zoneAt(s, target) : null);
+    if (zone && !lowDetail) outlineZone(g, s, zone, left, right, firstRow, lastRow);
+    else if (target !== null) outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -1681,6 +1679,7 @@
       const validCells = new Set(validDraft);
       for (const pos of draft) {
         const valid = validCells.has(pos);
+        if (zoneEdit && (placing === 'trimZone' ? !valid : C.inZone(s, pos, zoneEdit))) continue;
         const x = pos % W * T, y = Math.floor(pos / W) * T;
         if (placing === 'kitchen') {
           const cells = C.kitchenFootprint(pos, rotation);
@@ -1694,8 +1693,9 @@
           outlineCells(g, cells, valid ? '#d9ffe3' : '#ffbcaa');
           continue;
         }
-        rect(g, valid ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
-        planMark(g, x, y, valid ? placing : 'cancel', valid ? '#d9ffe3' : '#ffbcaa',
+        const addition = valid && placing !== 'trimZone';
+        rect(g, addition ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
+        planMark(g, x, y, addition ? zoneEdit?.type ?? placing : 'cancel', addition ? '#d9ffe3' : '#ffbcaa',
           offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true), rotation);
       }
     }
