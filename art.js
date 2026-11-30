@@ -1110,6 +1110,12 @@
   const complexion = ['#f0c79c', '#d8a67c', '#b87f5c', '#985d47', '#805040', '#e6b590'];
   const hairDye = ['#412f2c', '#895539', '#c09457', '#615146', '#a6a39a', '#723c34'];
   const accents = ['#e7c374', '#aebbcf', '#bfc999', '#d8a4a1', '#e4c7a2', '#82b1a6'];
+  const closedEyes = new Path2D('M-2.2 .1Q-1.2 1-.2 .1M.8 .1Q1.8 1 2.8 .1');
+  const sleepGlyph = new Path2D('M0 0H4L0 4H4');
+  const sleepRoll = new Path2D('M-4.5 1Q-3-2.7 1-2Q4.7-1.6 4.8 2.4L5.7 6.4Q5.6 11 2 11.2L-1 10.2Q-5.4 9.2-5.5 5Z');
+  const shortCover = roundedPath(-5, -2, 10, 9, 2);
+  const longCover = new Path2D('M-5.8 3Q-5.7 .2-3 .5Q-.1 1.1 2.6 .4Q5.6-.1 5.9 3L6.2 25Q6 27.5 3.5 27.5L-3.8 27.3Q-6.1 27.1-6.2 24.8Z');
+  const sleepSeam = new Path2D('M-3.6 0Q-.4 .7 3.5-.2');
   function settlerLayer(g, points, fill, ink, outline = true) {
     g.beginPath();
     for (const [i, [x, y]] of points.entries()) {
@@ -1127,8 +1133,7 @@
   }
   function drawSettler(g, c, x, y, frame, ink, facing = 1, portrait = false) {
     const look = c.appearance;
-    const body = bodies[look.body], hair = hairstyles[look.hair];
-    const tint = hairDye[look.hairColor], accent = accents[look.accent];
+    const body = bodies[look.body];
     g.save();
     g.translate(x, y);
     if (!portrait) {
@@ -1140,13 +1145,18 @@
       rect(g, '#292520', 2 - step, 0, 2, 4 - step);
     }
     settlerLayer(g, body.coat, c.color, ink);
-    settlerLayer(g, body.trim, accent, ink, false);
+    settlerLayer(g, body.trim, accents[look.accent], ink, false);
     g.translate(0, -11 + body.lift);
+    drawSettlerHead(g, look, ink, portrait ? 0 : .8);
+    g.restore();
+  }
+  function drawSettlerHead(g, look, ink, gaze, sleeping = false) {
+    const hair = hairstyles[look.hair], tint = hairDye[look.hairColor];
     if (hair.back) settlerLayer(g, hair.back, tint, ink);
     settlerLayer(g, heads[look.head], complexion[look.skin], ink);
     settlerLayer(g, hair.front, tint, ink, !hair.cropped);
-    const gaze = portrait ? 0 : .8;
-    if (ink) {
+    if (sleeping) inkShape(g, closedEyes, null, '#352c27');
+    else if (ink) {
       inkOval(g, inkEdge, -1.2 + gaze, .2, .45, .85);
       inkOval(g, inkEdge, 2.1 + gaze, .2, .43, .85);
     } else {
@@ -1154,7 +1164,43 @@
       rect(g, '#352c27', 2 + gaze, 0, 1, 1);
     }
     rect(g, '#784637', gaze, 2, 1.4, .55);
+  }
+  function drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail) {
+    const tile = s.tiles[c.pos];
+    const bed = ['bed', 'sleepSpot', 'hospitalBed'].includes(tile.type);
+    const long = bed && C.buildingCells(s, c.pos).length > 1;
+    const phase = timestamp + c.id * 410;
+    const breath = reduced ? 0 : (1 - Math.cos(phase * Math.PI / 1350)) / 2;
+    const turn = bed ? tile.rotation ?? 0 : -1;
+    const cover = bed ? (long ? longCover : shortCover) : sleepRoll;
+    const color = tile.type === 'bed' ? '#6f96a8' : tile.type === 'hospitalBed' ? '#a8bca3' :
+      tile.type === 'sleepSpot' ? '#c7a66b' : c.color;
+    g.save();
+    g.translate(x, y - (bed && !long ? 1 : 3));
+    g.rotate(turn * Math.PI / 2);
+    if (!bed) inkOval(g, '#29272065', .75, 3, 6, 12);
+    g.save();
+    g.translate(0, long ? -3 : -5);
+    g.scale(.78, .8);
+    drawSettlerHead(g, c.appearance, ink, 0, true);
     g.restore();
+    g.scale(1 + .09 * breath, 1);
+    inkShape(g, cover, color);
+    g.translate(0, long ? 3.5 : 1.3);
+    inkShape(g, sleepSeam, null, accents[c.appearance.accent]);
+    g.restore();
+
+    if (lowDetail) return;
+    for (let i = 0; i < (reduced ? 1 : 2); i++) {
+      const age = reduced ? 0 : ((phase + i * 900) % 1800) / 1800;
+      g.save();
+      g.globalAlpha = reduced ? .9 : Math.sin(age * Math.PI);
+      g.translate(x + 7 + age * 5, y - 12 - age * 12);
+      inkShape(g, sleepGlyph, null, '#263028');
+      g.translate(0, -.55);
+      inkShape(g, sleepGlyph, null, ink ? '#f5dfbf' : '#ecf0db');
+      g.restore();
+    }
   }
   function portrait(c, graphics) {
     const canvas = document.createElement('canvas');
@@ -1840,10 +1886,15 @@
       if (c.id === selected || group?.has(c.id) || c.drafted) {
         g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
-      drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
-      if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
-      workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
-      if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
+      const sleeping = c.task?.job === 'rest' && c.task.pos === c.pos && !c.task.path.length &&
+        !c.drafted && !c.defense && (c.pos === c.from || stride > .9);
+      if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
+      else {
+        drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
+        if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
+        workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
+        if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
+      }
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
     if (s.weather === 'fog' || s.weather === 'cold') {
