@@ -2220,8 +2220,11 @@
       return type === 'stockpile' ? bareGround(tile) && !tile.order && !tile.stockpile && !linkedPart(tile) && pathsFromCamp[pos] >= 0 :
         !!tile.stockpile;
     });
-    if (type === 'clearArea') {
-      const plants = cells.filter(pos => plantJob(s.tiles[pos]) && !s.tiles[pos].order && !linkedPart(s.tiles[pos]));
+    if (type === 'clearArea' || type === 'chopArea') {
+      const plants = cells.filter(pos => {
+        const tile = s.tiles[pos], job = plantJob(tile);
+        return job && (type === 'clearArea' || job === 'wood') && !tile.order && !linkedPart(tile);
+      });
       const trees = new Set(plants.filter(pos => !passable(s.tiles[pos])));
       let opened;
       return plants.filter(pos => {
@@ -2348,7 +2351,7 @@
         removeStockpile(s, pos);
         count++;
       }
-      else if (type === 'clearArea') {
+      else if (type === 'clearArea' || type === 'chopArea') {
         if (!tile.order) { setTileOrder(s, pos, plantJob(tile)); count++; }
       }
       else if (type === 'mineArea') {

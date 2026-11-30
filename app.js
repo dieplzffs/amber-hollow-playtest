@@ -367,7 +367,7 @@
   let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = false;
   const wallPlacement = () => C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
-    ['dismantle', 'cancel', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
+    ['dismantle', 'cancel', 'chopArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
   function resetPlacementDrag() {
     mark = null;
@@ -558,7 +558,7 @@
     const count = zoneEdit ? C.editZone(state, cells, zoneEdit, placing === 'expandZone') :
       C.queuePlacement(state, cells, placing, placementRotation);
     if (count) save();
-    const label = ({ cancel: 'Отменено', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята',
+    const label = ({ cancel: 'Отменено', chopArea: 'Деревья отмечены', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята',
       expandZone: 'Зона расширена', trimZone: 'Разметка снята' })[placing];
     if (zoneEdit && placing === 'trimZone' && !C.zoneCells(state, zoneEdit).length) {
       stopPlacement();
@@ -566,7 +566,7 @@
       return;
     }
     message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
-      (placing === 'cancel' ? 'На участке нет заданий' : 'Нет подходящих клеток'), true);
+      (placing === 'cancel' ? 'На участке нет заданий' : placing === 'chopArea' ? 'Нет доступных деревьев' : 'Нет подходящих клеток'), true);
   }
   for (const event of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(event, e => {
     if (pointers.delete(e.pointerId)) { selecting = false; selectionBox = null; mark = null; updateDraft(); }
@@ -631,7 +631,7 @@
     return rotation % 2 ? height + ' × ' + width : width + ' × ' + height;
   }
   const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
-    mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
+    chopArea: 'Рубить деревья', mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад', expandZone: 'Расширить зону', trimZone: 'Сократить зону' })[type] ?? C.project(type).name;
   function placementHint(status) {
     const help = placing === 'expandZone' ? 'отметьте соседние клетки' : placing === 'trimZone' ? 'отметьте клетки внутри зоны' :
@@ -668,12 +668,12 @@
     ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
     ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
-    ['Приказы', ['dismantle', 'cancel', 'mineArea', 'clearArea']]
+    ['Приказы', ['dismantle', 'cancel', 'chopArea', 'mineArea', 'clearArea']]
   ];
   let buildCategory = 0;
-  const toolIcons = { dismantle: 'hammer', cancel: 'close', mineArea: 'stone', clearArea: 'wood',
+  const toolIcons = { dismantle: 'hammer', cancel: 'close', chopArea: 'axe', mineArea: 'stone', clearArea: 'wood',
     stockpile: 'stockpile', removeStockpile: 'close' };
-  const toolShortcuts = { cancel: 'C', dismantle: 'X', mineArea: 'G', clearArea: 'Y' };
+  const toolShortcuts = { cancel: 'C', dismantle: 'X', chopArea: 'H', mineArea: 'G', clearArea: 'Y' };
   function buildCopySpec(pos) {
     const tile = state.tiles[C.buildingAnchor(state, pos)];
     if (!tile) return null;
@@ -1504,7 +1504,7 @@
       description('Развивайте лагерь сколько угодно. Зима сменяется оттепелью. Угли за завершённую экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
       description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к месту высадки.');
-      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · G — добыча · Y — срезать растения.');
+      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · H — рубить деревья · G — добыча · Y — срезать растения.');
       description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
       description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
       description('Правый клик задаёт путь, Shift + правый клик добавляет точку. Esc отменяет инструмент или закрывает окно.');
@@ -1817,11 +1817,11 @@
       }
       if (!tile.order && C.plantJob(tile)) {
         const tree = tile.type === 'tree';
-        put(action(tree ? 'Пометить для рубки' : 'Срезать растение', 'Освободить клетку для стройки', () => {
-          const queued = C.queuePlacement(state, [target], 'clearArea');
+        put(action(tree ? 'Пометить для рубки' : 'Срезать растение', tree ? 'Заготовить древесину' : 'Освободить клетку для стройки', () => {
+          const queued = C.queuePlacement(state, [target], tree ? 'chopArea' : 'clearArea');
           close();
           if (queued) save();
-          message(queued ? 'Расчистка добавлена в очередь' : 'К клетке нужен проход от лагеря.');
+          message(queued ? (tree ? 'Дерево отмечено для рубки' : 'Расчистка добавлена в очередь') : 'К клетке нужен проход от лагеря.');
         }, tree ? 'primary' : '', !!state.result));
         if (tile.type !== 'grass') put(action('Выбрать постройку', 'Поселенцы расчистят место перед стройкой', () => open('build', target)));
       }
@@ -2124,7 +2124,8 @@
   }
   const shortcuts = {
     Space: toggleTime, Tab: showCatalog, KeyB: buildCopy, KeyQ: () => rotatePlacement(-1), KeyE: () => rotatePlacement(1),
-    KeyC: cancelOrder, KeyX: deconstructSelected, KeyG: () => selectTool('mineArea'), KeyY: () => selectTool('clearArea'),
+    KeyC: cancelOrder, KeyX: deconstructSelected, KeyH: () => selectTool('chopArea'),
+    KeyG: () => selectTool('mineArea'), KeyY: () => selectTool('clearArea'),
     KeyR: toggleDraft, Comma: () => cycleSettler(-1), Period: () => cycleSettler(1),
     Home: centerCamp, PageUp: () => zoomCentered(1 / 1.25), PageDown: () => zoomCentered(1.25),
     F1: () => togglePanel('work'), F4: () => togglePanel('livestock'), F5: () => togglePanel('wildlife'),

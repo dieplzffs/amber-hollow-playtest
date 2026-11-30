@@ -814,7 +814,7 @@
     } else if (type === 'stockpile') {
       outline(3, 5, 17, 13);
       g.fillRect(x + 7, y + 9, 10, 1); g.fillRect(x + 11, y + 13, 2, 4);
-    } else if (type === 'clearArea') {
+    } else if (type === 'clearArea' || type === 'chopArea') {
       g.beginPath(); g.moveTo(x + 7, y + 20); g.lineTo(x + 17, y + 6); g.stroke();
       rect(g, color, x + 11, y + 5, 8, 4);
     } else if (type === 'mineArea') {
@@ -1077,8 +1077,8 @@
         ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
         ctx.strokeRect(x + 2.5, y + 3.5, 19, 17);
         ctx.setLineDash([]);
-        if (tile.order === 'clearPlants') planMark(ctx, x, y, 'clearArea', '#f2c689');
-        else if (tile.order !== 'wood') {
+        if (tile.order === 'wood' || tile.order === 'clearPlants') planMark(ctx, x, y, 'chopArea', '#f2c689');
+        else {
           rect(ctx, '#c8a374', x + 6, y + 9, 12, 2);
           rect(ctx, '#917047', x + 8, y + 13, 11, 2);
         }
@@ -1906,6 +1906,7 @@
     quill:'M4 20c4-8 8-13 16-16 0 6-4 13-12 13m2-3h6m-3-3h5',
     chevron:'m9 5 7 7-7 7',camp:'M3 20 12 4l9 16H3Zm6 0 3-6 3 6m-3-6V4',
     hammer:'m5 19 8-9m0 0-4-4 3-3 8 7-3 3-4-3m-9 9 1 2 2-1',
+    axe:'m5 20 9-11m-6 9-2 3-2-1 8-11m-1-4 5 1 4-3c2 4 1 8-2 11l-3-4-4-1z',
     book:'M12 6C8 3 5 4 3 5v14c4-1 6-1 9 1 3-2 5-2 9-1V5c-3-1-6-1-9 1v14',
     close:'m6 6 12 12M18 6 6 18',
     stone:'m3 15 5-9 8-1 5 7-4 6H6Zm5-9 4 8 9-2m-9 2-6 4',
