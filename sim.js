@@ -205,6 +205,36 @@
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
   const modular = [...walls, 'fence', ...floors, ...furniture];
   const crops = ['plot', 'field'];
+  const cropWeather = { clear: 10, rain: 12, fog: 8, cold: 6 };
+  const growthRate = s => cropWeather[s.weather] ?? cropWeather.clear;
+  const cropSoil = tile => ['meadow', 'springbank'].includes(tile.biome) ? 'rich' :
+    ['slate', 'upland'].includes(tile.biome) ? 'poor' : 'normal';
+  const cropNeedsSowing = tile => tile.cropNeed === undefined && tile.ready === undefined;
+  function cropFraction(s, tile) {
+    if (tile.cropNeed !== undefined) return clamp(((s.cropClock ?? 0) - tile.cropStart) / tile.cropNeed, 0, 1);
+    if (tile.ready === undefined) return 0;
+    return clamp(1 - (tile.ready - s.tick) / (tile.type === 'field' ? 33 : 29), 0, 1);
+  }
+  const cropPhase = (tile, fraction) => cropNeedsSowing(tile) ? 'fallow' : fraction >= 1 ? 'ripe' :
+    fraction >= .6 ? 'green' : fraction >= .25 ? 'sprout' : 'seeded';
+  const cropStage = (s, tile) => cropPhase(tile, cropFraction(s, tile));
+  function cropStatus(s, tile) {
+    const fraction = cropFraction(s, tile), stage = cropPhase(tile, fraction);
+    const remaining = stage === 'fallow' ? null : tile.cropNeed === undefined ? Math.max(0, tile.ready - s.tick) :
+      Math.ceil(Math.max(0, tile.cropStart + tile.cropNeed - (s.cropClock ?? 0)) / growthRate(s));
+    return { stage, progress: Math.floor(fraction * 100), remaining, soil: cropSoil(tile) };
+  }
+  function plantCrop(s, tile, ticks) {
+    const soil = cropSoil(tile);
+    tile.cropStart = s.cropClock ?? 0;
+    tile.cropNeed = ticks * (soil === 'rich' ? 9 : soil === 'poor' ? 11 : 10);
+    delete tile.ready;
+  }
+  function clearCrop(tile) {
+    delete tile.cropStart;
+    delete tile.cropNeed;
+    delete tile.ready;
+  }
   const zoneIds = { stockpile: ['stockpileId', 'nextStockpileId'], field: ['fieldZoneId', 'nextFieldZoneId'] };
   const repairs = {
     repair: { name: 'Ремонт мостков', cost: 6, time: 8, from: 'wreck', to: 'bridge',
@@ -237,6 +267,7 @@
     if (job === 'lead' || job === 'milk') return 'tame';
     if (job === 'clearPlants') return 'wood';
     if (job === 'butcher') return 'cook';
+    if (job === 'sow') return 'farm';
     if (job === 'build' && project === 'field') return 'farm';
     if (Object.hasOwn(gathering, job)) return gathering[job].skill;
     if (job === 'smelt' || job === 'cutStone') return 'craft';
@@ -264,13 +295,13 @@
   const carcasses = Object.fromEntries(Object.entries(species).flatMap(([kind, { food }]) => [false, true].map(dressed =>
     [carcassKey(kind, dressed), { kind, food: food + (dressed ? 4 : 0), name: 'туша ' + carcassNames[kind] }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
-    copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств', meal: 'порций готовой еды',
+    copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', berries: 'ягод', meds: 'лекарств', meal: 'порций готовой еды',
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
     ...Object.fromEntries(Object.entries(meats).map(([key, item]) => [key, item.units])) };
   const isCarcass = key => Object.hasOwn(carcasses, key);
   const isMeat = key => Object.hasOwn(meats, key);
   // Track edible portions together for rationing while keeping their item types in storage.
-  const stockKey = key => key === 'meal' || isCarcass(key) ? null : isMeat(key) ? 'food' : key;
+  const stockKey = key => key === 'meal' || isCarcass(key) ? null : isMeat(key) || key === 'berries' ? 'food' : key;
   const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства', carcasses: 'Туши' };
   function stockpileAccepts(tile, key) {
     const filter = tile.stockpileFilter ?? 'all';
@@ -861,8 +892,8 @@
       const pos = place(anchor, 'grass', biome, { oppositeBank: id === 'landing' });
       return pos === undefined ? [] : [{ id, pos }];
     }), active: null, completed: [] };
-    if (s.scenario !== 'pioneers') Object.assign(s.tiles[camp + W + 2], { type: 'plot', ready: 16 });
-    if (s.scenario === 'orchard') Object.assign(s.tiles[camp + 2 * W + 2], { type: 'plot', ready: 24 });
+    if (s.scenario !== 'pioneers') starterCrop(s, camp + W + 2, 16);
+    if (s.scenario === 'orchard') starterCrop(s, camp + 2 * W + 2, 24);
     const forage = [camp - W - 2, camp + 2 * W - 2, camp + W + 3];
     for (const pos of forage) s.tiles[pos].variant = 5;
     const woodSide = campX > riverX ? 1 : -1;
@@ -891,7 +922,8 @@
     const mode = modes[wantedMode].unlock && !meta.unlocked.includes(modes[wantedMode].unlock) ? 'valley' : wantedMode;
     const scenario = options.scenario === 'pioneers' ? 'pioneers' :
       Object.hasOwn(layouts, options.scenario) && meta.unlocked.includes(options.scenario) ? options.scenario : 'standard';
-    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, stock: { wood: 18, food: 16, meds: 2 },
+    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, cropClock: 0,
+      stock: { wood: 18, food: 16, meds: 2 },
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', signal: null,
       pause: true, speed: 1, unlocked: [...meta.unlocked] };
@@ -926,6 +958,11 @@
     note(s, arrivals[scenario], 'story');
     return s;
   }
+  function starterCrop(s, pos, ticks) {
+    const tile = s.tiles[pos];
+    tile.type = 'plot';
+    plantCrop(s, tile, ticks);
+  }
   function generateLegacyWorld(s) {
     const { scenario } = s;
     const { river, crossing } = layouts[scenario === 'pioneers' ? 'standard' : scenario];
@@ -953,8 +990,8 @@
       const tile = s.tiles[home + y * W + x];
       if (['tree', 'rock'].includes(tile.type)) tile.type = 'grass';
     }
-    if (scenario !== 'pioneers') Object.assign(s.tiles[starterPlot], { type: 'plot', ready: 16 });
-    if (scenario === 'orchard') Object.assign(s.tiles[original(11, 8)], { type: 'plot', ready: 24 });
+    if (scenario !== 'pioneers') starterCrop(s, starterPlot, 16);
+    if (scenario === 'orchard') starterCrop(s, original(11, 8), 24);
   }
   function colonist(seed, id, pos) {
     const [name, job, trait, color, bio] = people[id];
@@ -1103,6 +1140,8 @@
     const tile = s.tiles[pos], before = tile.type;
     if (before === type) return;
     tile.type = type;
+    if (crops.includes(before)) clearCrop(tile);
+    if (before === 'grass') delete tile.bareUntil;
     if (before === 'field') delete tile.fieldZoneId;
     if (entrances.includes(before)) { delete tile.doorOpen; delete tile.doorHold; delete tile.doorChangedAt; }
     const live = runtime.get(s);
@@ -2239,6 +2278,7 @@
   }
   const bareGround = ({ type }) => type === 'grass' || type === 'stump' || type === 'path';
   const berryBush = tile => tile?.type === 'grass' && tile.variant === 5 && !tile.floor;
+  const berriesReady = (s, tile) => berryBush(tile) && s.weather !== 'cold' && s.tick >= (tile.bareUntil ?? 0);
   const plantBlocksBuilding = tile => tile?.type === 'tree' || tile?.type === 'wildHerbs' || tile?.type === 'reeds';
   const plantJob = tile => tile?.type === 'tree' ? 'wood' :
     plantBlocksBuilding(tile) || berryBush(tile) ? 'clearPlants' : null;
@@ -2338,6 +2378,10 @@
   function placementCells(s, cells, type, rotation) {
     if (type === 'cancel') return cells.filter(pos => s.tiles[buildingAnchor(s, pos)]?.order);
     const pathsFromCamp = paths(s, campPosition(s), -1, undefined, navigationGrid(s, !largeMap));
+    if (type === 'berryArea') return cells.filter(pos => {
+      const tile = s.tiles[pos];
+      return berriesReady(s, tile) && !tile.order && !linkedPart(tile) && pathsFromCamp[pos] >= 0;
+    });
     if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
       const tile = s.tiles[pos];
       if (!tile) return false;
@@ -2430,6 +2474,7 @@
     if (tile.order) return (entrances.includes(type) || queuedPlantClearance(tile) && Object.hasOwn(builds, type)) &&
       queuePlacement(s, [pos], type, rotation) > 0;
     if (type === 'clearPlants') return plantJob(tile) === type && queuePlacement(s, [pos], 'clearArea') > 0;
+    if (type === 'forage') return queuePlacement(s, [pos], 'berryArea') > 0;
     if (type === 'wood' && tile.type === 'tree') { setTileOrder(s, pos, type); return true; }
     if (Object.hasOwn(gathering, type)) {
       if (tile.type !== gathering[type].tile || s.tick < tile.ready || !route(paths(s, campPosition(s)), campPosition(s), pos, true)) return false;
@@ -2480,6 +2525,9 @@
       }
       else if (type === 'mineArea') {
         if (!tile.order) { setTileOrder(s, pos, miningJob(tile)); count++; }
+      }
+      else if (type === 'berryArea') {
+        if (!tile.order) { setTileOrder(s, pos, 'forage'); count++; }
       }
       else if (canPlace(s, pos, type, turn)) {
         if (tile.order && !queuedPlantClearance(tile)) {
@@ -2658,10 +2706,9 @@
         } else if (tile.order) setOrder(s, pos, null);
         if (tile.type === 'field') {
           changeTile(s, pos, tile.foundation ?? 'grass');
-          delete tile.ready;
           delete tile.foundation;
           delete tile.builtCost;
-          for (const c of s.colonists) if (c.task?.job === 'farm' && c.task.pos === pos) c.task = null;
+          for (const c of s.colonists) if (c.task?.pos === pos && ['farm', 'sow'].includes(c.task.job)) c.task = null;
         }
         delete tile.fieldZoneId;
       }
@@ -2741,6 +2788,7 @@
     for (const { key, amount } of s.stacks) if (isMeat(key)) totals[key] = (totals[key] ?? 0) + amount;
     return totals;
   }
+  const berryStock = s => s.stacks.reduce((total, stack) => total + (stack.key === 'berries' ? stack.amount : 0), 0);
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
     const policy = s.tiles[buildingAnchor(s, pos)]?.mealPolicy ?? 'daily';
     return (mealPolicies[policy]?.portions ?? 1) * people;
@@ -3118,7 +3166,9 @@
         job = 'cutStone'; priority = tile.cutNow ? 26 : 21;
       } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
-      } else if (crops.includes(tile.type) && s.tick >= tile.ready && s.stock.food < foodTarget) {
+      } else if (crops.includes(tile.type) && cropNeedsSowing(tile)) {
+        job = 'sow'; priority = s.stock.food < 12 ? 20 : 12;
+      } else if (crops.includes(tile.type) && cropFraction(s, tile) >= 1 && s.stock.food < foodTarget) {
         job = 'farm'; priority = s.stock.food < 12 ? 25 : 13;
       } else if (tile.type === 'herbs' && s.tick >= tile.ready && s.stock.meds < 6) {
         job = 'herbs'; priority = s.stock.meds < 2 ? 15 : 6;
@@ -3127,9 +3177,8 @@
         job = 'wood'; priority = tile.order ? 21 : s.stock.wood < 12 ? 16 : 8;
       } else if (tile.order === 'clearPlants') {
         job = 'clearPlants'; priority = 21;
-      } else if (tile.type === 'grass' && !tile.floor && tile.variant === 5 && s.weather !== 'cold' &&
-          (!tile.bareUntil || s.tick >= tile.bareUntil) && s.stock.food < 18 && distance(pos, camp) <= 12) {
-        job = 'forage'; priority = s.stock.food < 7 ? 18 : 7;
+      } else if (berriesReady(s, tile) && (tile.order === 'forage' || (!tile.order && s.stock.food < 18 && distance(pos, camp) <= 12))) {
+        job = 'forage'; priority = tile.order === 'forage' ? 27 : s.stock.food < 7 ? 18 : 7;
       } else continue;
       const branch = workType(job, tile.order);
       if (!workPriority(c, branch)) continue;
@@ -3143,7 +3192,7 @@
       const end = routeEnd(previous, pos, approaches);
       if (end === undefined) continue;
       if (branch === c.job || (job === 'forage' && c.job === 'farm')) priority += 6;
-      if (s.focus === job || (s.focus === 'farm' && job === 'forage')) priority += 10;
+      if (s.focus === job || (s.focus === 'farm' && ['forage', 'sow'].includes(job))) priority += 10;
       const task = { job, pos, end, work: job === 'build' ? tile.buildWork ?? 0 : 0, score: priority - previous.steps[end] * .9 };
       if (job === 'build') task.project = tile.order;
       if (job === 'smelt') task.metal = metal;
@@ -3362,8 +3411,7 @@
   }
   function harvestPlot(s, pos, amount) {
     s.stock.food += amount;
-    const tile = s.tiles[pos];
-    tile.ready = s.tick + (s.weather === 'cold' ? 46 : 29) + (tile.type === 'field' ? 4 : 0);
+    clearCrop(s.tiles[pos]);
   }
   function cropYield(s, tile, c) {
     const cold = s.weather === 'cold' && !has(c, 'frostHarvest');
@@ -3467,9 +3515,10 @@
         (job === 'cutStone' && (tile.type !== 'stonecutter' || tile.order || s.stock.stone < 2)) ||
         (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= kitchenMealTarget(s, pos))) ||
         (job === 'butcher' && (tile.type !== 'butcherTable' || tile.order || (task.source === undefined && !isCarcass(c.carry?.key)))) ||
-        (job === 'farm' && (!crops.includes(tile.type) || s.tick < tile.ready)) ||
+        ((job === 'farm' || job === 'sow') && (!crops.includes(tile.type) || tile.order ||
+          (job === 'farm' ? cropFraction(s, tile) < 1 : !cropNeedsSowing(tile)))) ||
         (job === 'herbs' && (tile.type !== 'herbs' || s.tick < tile.ready)) ||
-        (job === 'forage' && (s.weather === 'cold' || s.tick < tile.bareUntil))) { c.task = null; return; }
+        (job === 'forage' && (!berriesReady(s, tile) || (tile.order && tile.order !== 'forage')))) { c.task = null; return; }
     if (task.path.length) {
       if (passable(s.tiles[task.path[0]])) {
         c.pos = task.path.shift();
@@ -3525,7 +3574,7 @@
       (s.rations === 'light' ? 1.16 : 1) * skillEase(c, craft));
     const required = resource?.time ?? (job === 'milk' ? 3 : animal ? species[animal.kind].time : job === 'build' ? project(tile.order).time :
       job === 'wood' ? (s.mapVersion >= 2 ? 8 : 5) :
-      { clearPlants: 2, farm: 4, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3, butcher: 4 }[job]);
+      { clearPlants: 2, farm: 4, sow: 2, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3, butcher: 4 }[job]);
     if (job === 'wood') speed = axeStrike(s, c, task, speed, required);
     if (!task.work && craft === 'mine' && has(c, 'faultLine')) {
       speed += required / 3;
@@ -3546,7 +3595,7 @@
         effect(s, c.pos, 'windup', null, [animal.pos], c.id);
       }
     }
-    if (craft === 'farm' && job === 'build' && !task.work && has(c, 'seedbed')) {
+    if (craft === 'farm' && (job === 'build' || job === 'sow') && !task.work && has(c, 'seedbed')) {
       speed += required / 2;
       effect(s, pos, 'harvest', 'Рядок за рядком!');
     }
@@ -3610,7 +3659,7 @@
       finishPlantOrder(s, pos);
     } else if (job === 'clearPlants') {
       if (tile.type === 'wildHerbs' && !(s.tick < tile.ready)) addPile(s, pos, 'meds', 2);
-      if (berryBush(tile) && !(s.tick < tile.bareUntil)) addPile(s, pos, 'food', 3);
+      if (berriesReady(s, tile)) addPile(s, pos, 'berries', 3);
       if (tile.variant === 5) tile.variant = 0;
       delete tile.bareUntil; delete tile.ready;
       changeTile(s, pos, 'grass');
@@ -3663,6 +3712,9 @@
       }
       if (!resource.stock) setTileOrder(s, pos);
       if (resource.log) note(s, c.name + ' ' + resource.log, 'journey', 'trails');
+    } else if (job === 'sow') {
+      plantCrop(s, tile, tile.type === 'field' ? 30 : 26);
+      effect(s, pos, 'harvest', null);
     } else if (job === 'farm' || job === 'forage') {
       if (job === 'farm') {
         const doubled = proc(s, c, 'double', .35);
@@ -3670,14 +3722,17 @@
         harvestPlot(s, pos, cropYield(s, tile, c) * (doubled ? 2 : 1) + basket);
         effect(s, pos, 'harvest', doubled ? 'Двойной урожай!' : s.weather === 'cold' && has(c, 'frostHarvest') ? 'Тёплый ряд!' : null);
         const adjacent = neighbors(pos).find(near => crops.includes(s.tiles[near].type) && !s.tiles[near].order &&
-          s.tick >= s.tiles[near].ready && !s.colonists.some(person => person.task?.job === 'farm' && person.task.pos === near));
+          cropFraction(s, s.tiles[near]) >= 1 && !s.colonists.some(person => person.task?.job === 'farm' && person.task.pos === near));
         if (adjacent !== undefined && proc(s, c, 'rowHarvest', .30)) {
           harvestPlot(s, adjacent, cropYield(s, s.tiles[adjacent], c) + basket);
           effect(s, pos, 'harvest', 'Урожайная волна!', [adjacent]);
         }
       } else {
-        s.stock.food += 3 + (c.job === 'forage' ? 1 : 0) + (has(c, 'satchel') ? 2 : 0);
+        const amount = 3 + Number(c.job === 'forage') + (has(c, 'satchel') ? 2 : 0);
+        addPile(s, pos, 'berries', amount);
+        if (tile.order === 'forage') clearOrder(s, pos);
         tile.bareUntil = s.tick + 130;
+        effect(s, pos, 'harvest', '+' + amount + ' ягод');
       }
     } else if (job === 'herbs') {
       s.stock.meds++;
@@ -3758,7 +3813,7 @@
         }
       }
       if (modular.includes(order)) effect(s, pos, 'hammer', null);
-      if (crops.includes(tile.type)) tile.ready = s.tick + (tile.type === 'field' ? (has(c, 'seedbed') ? 17 : 23) : 18);
+      if (crops.includes(tile.type)) plantCrop(s, tile, tile.type === 'field' ? (has(c, 'seedbed') ? 17 : 23) : 18);
       if (tile.type === 'herbs') tile.ready = s.tick + 28;
       if (!modular.includes(order)) note(s, restoring ? restoring.restored :
         `Постройка «${project(order).name}» завершена.`, 'construction');
@@ -3780,7 +3835,7 @@
     }
     const xp = job === 'build' ? (modular.includes(task.project) || task.project === 'dismantle' ? 1 : 3) :
       job === 'heal' || job === 'tame' ? 3 : 2;
-    award(s, c, craft, xp);
+    if (job !== 'sow') award(s, c, craft, xp);
     if (c.task === task) c.task = null;
   }
   function rollIncident(s, traveling) {
@@ -3976,6 +4031,7 @@
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
       if (phase === WINTER_DAYS + 1) note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
     }
+    s.cropClock = (s.cropClock ?? 0) + growthRate(s);
     const group = campCrew(s);
     for (const pos of [...tilePositions(s, 'stump')]) {
       const tile = s.tiles[pos];
@@ -4086,7 +4142,7 @@
     modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
     footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
-    plantJob, berryBush,
+    plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
     recipes, smeltable, setSmelt, setCut, species, activeAnimals, domesticated, penInfo, animalName, animalRestriction, orderAnimal,

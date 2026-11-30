@@ -235,7 +235,7 @@
     }
     inkShape(g, shape, null, '#373730');
   }
-  function sprite(g, x, y, index, tile, tick, snow, ink) {
+  function sprite(g, x, y, index, tile, tick, snow, ink, crop = 'ripe') {
     const type = tile.type;
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
       drawProp(g, x, y, type, tick, tile.ready, tile.rotation);
@@ -253,27 +253,30 @@
       inkOval(g, '#3a2b23', -2, 4, 2, 3);
       inkShape(g, roundedPath(3, 0, 3.5, 3.5, .6), '#f2be79');
       if (type === 'damagedHut') inkShape(g, inkShapes.roofBreak, null, '#3c2923');
-    } else if (type === 'field') {
-      inkShape(g, inkShapes.field, '#8c644a');
+    } else if (C.crops.includes(type)) {
+      inkShape(g, inkShapes.field, type === 'plot' ? '#85674a' : '#8c644a');
       inkShape(g, inkShapes.furrows, null, '#4b3e34');
-      const ripe = tick >= tile.ready;
+      const ripe = crop === 'ripe';
       for (const dx of [-7, -2, 3, 7]) {
+        if (crop === 'fallow') break;
+        if (crop === 'seeded') {
+          inkOval(g, '#d5af72', dx, 2, 1.15, .66);
+          continue;
+        }
         g.save();
         g.translate(dx, (index + dx) % 3 - 1);
-        if (!ripe) g.scale(.75, .55);
-        inkShape(g, inkShapes.wheatStalk, null, ripe ? '#b5a061' : '#718256');
-        inkShape(g, inkShapes.wheatHead, ripe ? (snow ? '#d9cdad' : '#e3bf75') : '#9aa163', '#6f6145');
+        if (crop === 'sprout') { g.translate(0, 2); g.scale(.65, .53); }
+        else if (!ripe) g.scale(.83, .81);
+        inkShape(g, inkShapes.wheatStalk, null, ripe ? '#b5a061' : '#819d5d');
+        if (crop !== 'sprout') inkShape(g, inkShapes.wheatHead, ripe ? (snow ? '#d9cdad' : '#e3bf75') : '#a9bc73', '#6f6145');
         g.restore();
       }
-    } else if (type === 'plot' || type === 'herbs') {
-      if (type === 'plot') inkShape(g, roundedPath(-11, -6, 22, 14, 2.4), '#85674a');
-      else inkOval(g, '#5a4337', 0, 2, 11, 8, true);
+    } else if (type === 'herbs') {
+      inkOval(g, '#5a4337', 0, 2, 11, 8, true);
       for (const dx of [-6, 0, 6]) {
         inkOval(g, '#3a302a', dx, 4, 2.2, 1.1);
-        if (tick >= tile.ready || type === 'herbs') {
-          inkOval(g, snow ? '#b4ad83' : '#8f9b62', dx, 1, 2.7, 3.7, true);
-          inkOval(g, type === 'herbs' ? '#d4b7c3' : '#c2ab60', dx + 1, -2, 1.35, 1.55);
-        }
+        inkOval(g, snow ? '#b4ad83' : '#8f9b62', dx, 1, 2.7, 3.7, true);
+        inkOval(g, '#d4b7c3', dx + 1, -2, 1.35, 1.55);
       }
     } else {
       drawRock(g, type, tile.biome, snow, index);
@@ -855,6 +858,10 @@
     } else if (type === 'clearArea' || type === 'chopArea') {
       g.beginPath(); g.moveTo(x + 7, y + 20); g.lineTo(x + 17, y + 6); g.stroke();
       rect(g, color, x + 11, y + 5, 8, 4);
+    } else if (type === 'berryArea') {
+      inkOval(g, color, x + 9, y + 10, 2.5, 2.5, true);
+      inkOval(g, color, x + 15, y + 10, 2.5, 2.5, true);
+      inkOval(g, color, x + 12, y + 15, 2.7, 2.7, true);
     } else if (type === 'mineArea') {
       g.beginPath(); g.moveTo(x + 7, y + 18); g.lineTo(x + 15, y + 8);
       g.moveTo(x + 9, y + 7); g.lineTo(x + 15, y + 8); g.lineTo(x + 19, y + 13); g.stroke();
@@ -933,11 +940,12 @@
     overviewState = s; overviewTick = s.tick; overviewInk = ink;
   }
   const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a' };
-  function terrainKey(tile, tick) {
+  function terrainKey(tile, s) {
+    const status = C.crops.includes(tile.type) ? C.cropStage(s, tile) : s.tick >= tile.ready ? '+' : '';
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') +
-      (tick >= tile.ready ? '+' : '') + (tick < tile.bareUntil ? '-' : '');
+      status + (s.tick < tile.bareUntil ? '-' : '');
   }
   const chunkSize = 8, terrainChunks = new Map();
   let chunkState, chunkInk, chunkScale;
@@ -968,7 +976,7 @@
             for (let col = Math.max(0, x - 2); col < Math.min(W, x + chunk.width + 2); col++) {
               const pos = row * W + col;
               cells.push(pos);
-              signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s.tick) + '|';
+              signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s) + '|';
             }
           }
           Object.assign(chunk, { signature, cells, tick: s.tick, revision: terrainRevision });
@@ -1024,7 +1032,7 @@
     for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
       const index = y * W + x, tile = s.tiles[index];
       visible.push(index);
-      key += terrainKey(tile, s.tick) + '|';
+      key += terrainKey(tile, s) + '|';
     }
     // A wall outside the visible band can still enclose a room inside it.
     for (let index = 0; index < s.tiles.length; index++) {
@@ -1063,7 +1071,7 @@
       } else if (tile.type === 'path') {
         drawTrack(ctx, x, y, col, row, s.tiles, variation, shade, ink);
       } else if (!indoors[index]) {
-        if (C.berryBush(tile)) berries(ctx, x, y, !snow && !(s.tick < tile.bareUntil), ink);
+        if (C.berryBush(tile)) berries(ctx, x, y, C.berriesReady(s, tile), ink);
         else if (snow && ['grass', 'tree', 'rock', 'stump'].includes(tile.type)) groundSnow(ctx, x, y, variation);
         else if (tile.type === 'grass' && ['meadow', 'heath', 'upland'].includes(tile.biome)) {
           flowerPatch(ctx, x, y, variation, tile.biome, shade);
@@ -1084,7 +1092,7 @@
       if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || C.buildingAnchor(s, index - W) !== index - W ||
           behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
       if (C.footprintSizes[tile.type] && C.buildingCells(s, index).length > 1) drawSizedBuilding(ctx, x, y, tile.type, tile.rotation);
-      else sprite(ctx, x, y, index, tile, s.tick, snow, ink);
+      else sprite(ctx, x, y, index, tile, s.tick, snow, ink, C.crops.includes(tile.type) ? C.cropStage(s, tile) : undefined);
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
         const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
@@ -1118,6 +1126,7 @@
         ctx.strokeRect(x + 2.5, y + 3.5, 19, 17);
         ctx.setLineDash([]);
         if (tile.order === 'wood' || tile.order === 'clearPlants') planMark(ctx, x, y, 'chopArea', '#f2c689');
+        else if (tile.order === 'forage') planMark(ctx, x, y, 'berryArea', '#f2bfad');
         else {
           rect(ctx, '#c8a374', x + 6, y + 9, 12, 2);
           rect(ctx, '#917047', x + 8, y + 13, 11, 2);
@@ -1561,6 +1570,7 @@
   const metalBundle = new Path2D('M-7 2-5-1H0L-1-5H5L7-1H3L7 4H-6Z');
   const medicineMark = new Path2D('M0-3V2M-2-1H2');
   const mealBowl = new Path2D('M-7-1H7Q6 5 0 5T-7-1Z');
+  const berryBasket = new Path2D('M-6-1H6L4 5H-4Z');
   const meatCut = new Path2D('M-7 .5Q-7-4-2-5Q.5-5.8 2-3.8Q4-2 6-2Q8-1 6.6 1.5L3.7 4.1Q.8 5.4-3 4Q-6.5 3.3-7 .5Z');
   const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
@@ -1579,6 +1589,10 @@
       inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
       inkShape(g, meatCut, '#ad5e4b');
       inkShape(g, meatMarbling, null, '#eed1aa');
+    } else if (item.key === 'berries') {
+      for (const [dx, dy] of [[-4, -1], [-1, -3], [2, -3], [4, -1]]) inkOval(g, '#b85c68', dx, dy, 1.8, 1.6, true);
+      inkShape(g, berryBasket, '#b6905e');
+      rect(g, '#e0bc81', -4, 1, 8, .9);
     } else if (item.key === 'meal') {
       inkShape(g, mealBowl, '#ae6747');
       inkOval(g, '#f0cb80', 0, -1.5, 6.7, 2.7);
@@ -2012,6 +2026,7 @@
     settings:'M4 7h16M4 12h16M4 17h16M8 4v6m8-1v6m-6-1v6',
     wood:'M4 14l8-9c3-3 8 2 6 5l-8 9M4 14c-3 3 2 8 6 5 2-2-2-7-6-5Z M6 16l1 1m5-7 2 2m1-5 2 2',
     food:'M12 21V5m0 9c-5 0-7-3-7-6 4 0 7 2 7 6Zm0 3c5 0 7-3 7-6-4 0-7 2-7 6Zm0-7c4 0 6-3 6-6-4 0-6 2-6 6Z',
+    berries:'M11 8c0-3 2-5 6-5-1 3-3 5-6 5m-1 3a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm10 1a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-5 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     meds:'M5 7h14v13H5zM8 7V4h8v3m-4 3v7m-3-3.5h6',
     sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5v2m0 16v2m10-10h-2M4 12H2m17-7-2 2M7 17l-2 2m14 0-2-2M7 7 5 5',
     moon:'M19.8 16.4A8 8 0 0 1 8 4.6a8 8 0 1 0 11.8 11.8Z',

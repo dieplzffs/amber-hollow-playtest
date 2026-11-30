@@ -49,7 +49,7 @@
   const resources = { wood: ['Древесина', 5], stone: ['Камень', -1], food: ['Пища', 6], meds: ['Лекарства', 0] };
   const skyIcon = { clear: 'sun', rain: 'rain', cold: 'snow', fog: 'fog' };
   const taskLabels = { build: 'Строит', wood: 'Рубит дерево', clearPlants: 'Расчищает растения',
-    farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
+    farm: 'Собирает урожай', sow: 'Пересевает участок', forage: 'Собирает ягоды', clearSite: 'Выходит со стройки',
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон', milk: 'Доит козу',
@@ -369,7 +369,7 @@
   let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = false;
   const wallPlacement = () => placing === 'fence' || C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
-    ['dismantle', 'cancel', 'chopArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
+    ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
   const repeatPlacement = () => copying || batchPlacement() || C.furniture.includes(placing);
   function resetPlacementDrag() {
     mark = null;
@@ -560,7 +560,7 @@
     const count = zoneEdit ? C.editZone(state, cells, zoneEdit, placing === 'expandZone') :
       C.queuePlacement(state, cells, placing, placementRotation);
     if (count) save();
-    const label = ({ cancel: 'Отменено', chopArea: 'Деревья отмечены', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята',
+    const label = ({ cancel: 'Отменено', chopArea: 'Деревья отмечены', berryArea: 'Кусты отмечены', stockpile: 'Склад размечен', removeStockpile: 'Разметка снята',
       expandZone: 'Зона расширена', trimZone: 'Разметка снята' })[placing];
     if (zoneEdit && placing === 'trimZone' && !C.zoneCells(state, zoneEdit).length) {
       stopPlacement();
@@ -568,7 +568,8 @@
       return;
     }
     message(count ? (label ?? 'Добавлено в очередь') + ' · ' + count :
-      (placing === 'cancel' ? 'На участке нет заданий' : placing === 'chopArea' ? 'Нет доступных деревьев' : 'Нет подходящих клеток'), true);
+      (placing === 'cancel' ? 'На участке нет заданий' : placing === 'chopArea' ? 'Нет доступных деревьев' :
+        placing === 'berryArea' ? 'Нет доступных спелых ягод' : 'Нет подходящих клеток'), true);
   }
   for (const event of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(event, e => {
     if (pointers.delete(e.pointerId)) { selecting = false; selectionBox = null; mark = null; updateDraft(); }
@@ -633,7 +634,7 @@
     return rotation % 2 ? height + ' × ' + width : width + ' × ' + height;
   }
   const toolName = type => ({ cancel: 'Отмена чертежей и работ', dismantle: 'Разобрать',
-    chopArea: 'Рубить деревья', mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
+    chopArea: 'Рубить деревья', berryArea: 'Собирать ягоды', mineArea: 'Добыть руду и камень', clearArea: 'Срезать растения', stockpile: 'Складская зона',
     removeStockpile: 'Убрать склад', expandZone: 'Расширить зону', trimZone: 'Сократить зону' })[type] ?? C.project(type).name;
   function placementHint(status) {
     const help = placing === 'expandZone' ? 'отметьте соседние клетки' : placing === 'trimZone' ? 'отметьте клетки внутри зоны' :
@@ -670,12 +671,12 @@
     ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
     ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
-    ['Приказы', ['dismantle', 'cancel', 'chopArea', 'mineArea', 'clearArea']]
+    ['Приказы', ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea']]
   ];
   let buildCategory = 0;
-  const toolIcons = { dismantle: 'hammer', cancel: 'close', chopArea: 'axe', mineArea: 'stone', clearArea: 'wood',
+  const toolIcons = { dismantle: 'hammer', cancel: 'close', chopArea: 'axe', berryArea: 'berries', mineArea: 'stone', clearArea: 'wood',
     stockpile: 'stockpile', removeStockpile: 'close' };
-  const toolShortcuts = { cancel: 'C', dismantle: 'X', chopArea: 'H', mineArea: 'G', clearArea: 'Y' };
+  const toolShortcuts = { cancel: 'C', dismantle: 'X', chopArea: 'H', berryArea: 'J', mineArea: 'G', clearArea: 'Y' };
   function buildCopySpec(pos) {
     const tile = state.tiles[C.buildingAnchor(state, pos)];
     if (!tile) return null;
@@ -1524,7 +1525,7 @@
       description('Развивайте лагерь сколько угодно. Зима сменяется оттепелью. Угли за завершённую экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
       description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к месту высадки.');
-      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · H — рубить деревья · G — добыча · Y — срезать растения.');
+      description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · H — рубка · J — ягоды · G — добыча · Y — расчистка.');
       description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
       description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
       description('Правый клик задаёт путь, Shift + правый клик добавляет точку. Esc отменяет инструмент или закрывает окно.');
@@ -1579,21 +1580,23 @@
         const value = el('b');
         row.append(el('span', label), value);
         put(row);
-        return meat => {
-          const quantity = getQuantity(meat);
+        return (meat, berries) => {
+          const quantity = getQuantity(meat, berries);
           if (hideEmpty) row.hidden = !quantity;
           if (value.textContent !== String(quantity)) value.textContent = quantity;
         };
       };
       const rows = [
         ...Object.entries(C.materials).map(([key, [label]]) => supplyRow(label, () => state.stock[key])),
-        supplyRow('Прочая сырая еда', meat => state.stock.food - Object.values(meat).reduce((total, amount) => total + amount, 0)),
+        supplyRow('Прочая сырая еда', (meat, berries) => state.stock.food - berries - Object.values(meat).reduce((total, amount) => total + amount, 0)),
+        supplyRow('Ягоды', (_, berries) => berries, true),
         ...Object.entries(C.meats).map(([key, { name }]) => supplyRow(name, meat => meat[key] ?? 0, true)),
         supplyRow('Готовые блюда', () => C.mealCount(state))
       ];
       updatePanel = () => {
         const meat = C.meatStock(state);
-        rows.forEach(refresh => refresh(meat));
+        const berries = C.berryStock(state);
+        rows.forEach(refresh => refresh(meat, berries));
       };
       updatePanel();
       if (!state.result) {
@@ -1674,7 +1677,8 @@
       if (tile.order) {
         const job = C.project(tile.order) ? 'build' : tile.order;
         const clearing = tile.afterCut || state.tiles[clearingPart()]?.order;
-        const orderName = C.project(plan)?.name ?? C.gathering[tile.order]?.name ?? (job === 'clearPlants' ? 'Срезать растения' : 'Рубка');
+        const orderName = C.project(plan)?.name ?? C.gathering[tile.order]?.name ??
+          (job === 'clearPlants' ? 'Срезать растения' : job === 'forage' ? 'Сбор ягод' : 'Рубка');
         description('В очереди · ' + orderName);
         if (clearing) description('Сначала поселенцы расчистят место под постройку.');
         const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
@@ -1762,9 +1766,22 @@
         if (tile.biome === 'birch') description('Берёза отрастает после рубки быстрее хвойных деревьев.');
       } else if (['grass', 'stump', 'path'].includes(tile.type)) {
         put(action('Выбрать постройку', '', () => open('build', target)));
-      } else if (tile.type === 'plot' || tile.type === 'field') {
-        description(state.tick >= tile.ready ? 'Урожай готов к сбору.' :
-          'До урожая · ' + tripHours(tile.ready - state.tick) + '. Поселенцы соберут его сами.');
+      } else if (C.crops.includes(tile.type)) {
+        const status = el('p'), detail = el('p'), growth = meter(0, false);
+        put(status, growth, detail);
+        const stages = { fallow: 'Ждёт повторного посева', seeded: 'Посеяно', sprout: 'Появились всходы',
+          green: 'Набирает силу', ripe: 'Урожай готов к сбору' };
+        const soils = { normal: 'Обычная почва', rich: 'Плодородная почва', poor: 'Бедная почва' };
+        refreshStation = () => {
+          const crop = C.cropStatus(state, tile), growing = crop.remaining > 0;
+          const label = stages[crop.stage] + (growing ? ' · ' + crop.progress + '%' : '');
+          const summary = soils[crop.soil] + (growing ? ' · до сбора около ' + tripHours(crop.remaining) : '');
+          if (status.textContent !== label) status.textContent = label;
+          if (detail.textContent !== summary) detail.textContent = summary;
+          growth.hidden = !growing;
+          growth.firstElementChild.style.width = crop.progress + '%';
+        };
+        refreshStation();
       } else if (tile.type === 'herbs') {
         description(state.tick >= tile.ready ? 'Травы выросли. Из них приготовят лекарство.' : 'Травы ещё растут.');
       } else if (tile.type === 'pantry') {
@@ -1873,6 +1890,26 @@
           path: 'По тропе могут ходить поселенцы.', pond: 'Ищите рыбу у берега.', reeds: 'Камыши на мелководье.',
           clearedRuin: 'Поселенцы забрали припасы.' };
         description(details[tile.type]);
+      }
+      if (!tile.order && C.berryBush(tile)) {
+        const status = el('p');
+        const gather = action('Собрать ягоды', '', () => {
+          const queued = C.setOrder(state, target, 'forage');
+          close();
+          if (queued) save();
+          message(queued ? 'Куст отмечен для сбора' : 'Куст должен быть доступен, а ягоды — спелыми.');
+        }, 'primary');
+        const refresh = refreshStation;
+        refreshStation = () => {
+          refresh?.();
+          const ready = C.berriesReady(state, tile);
+          const label = ready ? 'Ягоды поспели.' : state.weather === 'cold' ? 'В мороз ягоды недоступны.' :
+            'Ягоды отрастут примерно через ' + tripHours(Math.max(0, tile.bareUntil - state.tick)) + '.';
+          if (status.textContent !== label) status.textContent = label;
+          gather.disabled = !ready || !!state.result;
+        };
+        put(status, gather);
+        refreshStation();
       }
       if (!tile.order && C.plantJob(tile)) {
         const tree = tile.type === 'tree';
@@ -2184,7 +2221,7 @@
   }
   const shortcuts = {
     Space: toggleTime, Tab: showCatalog, KeyB: buildCopy, KeyQ: () => rotatePlacement(-1), KeyE: () => rotatePlacement(1),
-    KeyC: cancelOrder, KeyX: deconstructSelected, KeyH: () => selectTool('chopArea'),
+    KeyC: cancelOrder, KeyX: deconstructSelected, KeyH: () => selectTool('chopArea'), KeyJ: () => selectTool('berryArea'),
     KeyG: () => selectTool('mineArea'), KeyY: () => selectTool('clearArea'),
     KeyR: toggleDraft, Comma: () => cycleSettler(-1), Period: () => cycleSettler(1),
     Home: centerCamp, PageUp: () => zoomCentered(1 / 1.25), PageDown: () => zoomCentered(1.25),
