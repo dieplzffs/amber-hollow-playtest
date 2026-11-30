@@ -1262,6 +1262,18 @@
     return canvas;
   }
   const perkScenes = {
+    logStacker: [['log', 5, 7], ['log', 2, -3], ['chest', -12, 11]],
+    frostHarvest: [['crop', 0, 9], ['sun', 6, -10], ['star', -13, -11]],
+    oreSifter: [['hammer', -8, -4], ['beam', 8, 11], ['star', 14, -7]],
+    joinery: [['beam', -7, 9], ['beam', 6, -3], ['hammer', 4, -10]],
+    backhaul: [['chest', -7, 9], ['wind', 11, 0], ['satchel', 7, -9]],
+    cleanCuts: [['axe', -5, -5], ['dish', 6, 10]],
+    firstAid: [['flask', -10, 4], ['heart', 8, -4], ['star', 17, 10]],
+    secondCast: [['leaf', 12, 5], ['wind', -10, 9], ['star', 3, -12]],
+    quietStalk: [['cloak', 2, 0], ['pine', -12, -5], ['leaf', 13, 10]],
+    herdMilk: [['flask', -9, 7], ['flask', 8, -2], ['sun', 8, -12]],
+    riposte: [['axe', 6, 1], ['bolt', -9, -3], ['star', 12, 10]],
+    stoneReuse: [['hammer', -6, -4], ['beam', 8, 8], ['star', -14, 12]],
     grain: [['log', 4, 4], ['star', -11, -10]],
     doubleStrike: [['axe', -11, -8], ['axe', 10, 8]],
     axeCrit: [['log', 9, 10], ['axe', -7, -7], ['star', 15, -12]],

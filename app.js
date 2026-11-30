@@ -52,7 +52,7 @@
     farm: 'Собирает урожай', forage: 'Ищет пищу', clearSite: 'Выходит со стройки',
     rest: 'Отдыхает', heal: 'Лечит', recover: 'Идёт на лечение', herbs: 'Собирает лечебные травы',
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
-    smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон',
+    smelt: 'Плавит руду', cutStone: 'Тешет камень', cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон', milk: 'Доит козу',
     haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
@@ -133,7 +133,7 @@
     const diamonds = el('span', marks, 'perk-diamonds');
     diamonds.setAttribute('aria-hidden', 'true');
     rarity.append(diamonds, el('span', perk.rarity));
-    if (rank > 1) rarity.append(el('span', 'Ранг ' + rank, 'perk-rank'));
+    if (perk.repeatable || rank > 1) rarity.append(el('span', 'Ранг ' + rank, 'perk-rank'));
     copy.append(rarity, el('strong', perk.name, 'perk-name'), el('span', perk.text, 'perk-description'));
     card.append(A.perkIllustration(perk, tier), copy);
     return card;
@@ -1051,7 +1051,9 @@
       } else if (phase === 'gone') {
         setText(status, animal.defeated ? 'Волк повержен. Тушу можно разделать.' : 'Охота завершена. Тушу можно разделать на мясо.');
       } else if (phase === 'pen') {
-        setText(status, state.tick >= animal.milkAt ? 'Молоко готово. Его соберут, когда понадобятся припасы.' :
+        const milker = C.campCrew(state).find(c => c.task?.job === 'milk' && c.task.animal === animal.id);
+        setText(status, milker ? milker.name + ' · ' + taskLabel(milker.task) : state.tick >= animal.milkAt ?
+          'Молоко готово. Его соберёт поселенец с работой «Уход за животными».' :
           'Следующее молоко через ' + tripHours(animal.milkAt - state.tick) + '.');
       } else if (phase === 'loose') {
         const worker = C.campCrew(state).find(c => c.task?.job === 'lead' && c.task.animal === animal.id);
