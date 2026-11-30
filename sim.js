@@ -730,6 +730,7 @@
         }
       }
     }
+    for (const animal of s.animals ?? []) if (animal.kind === 'raider') prepareRaider(s, animal);
     s.skillCurve = Math.max(previousSkillCurve, skillCurveVersion);
     const legacy = s.tiles.length === oldW * oldH;
     const priorValley = s.tiles.length === valleyW * valleyH;
@@ -2110,6 +2111,12 @@
   }
   const raidNames = ['Седой', 'Руна', 'Коршун', 'Искра', 'Костяк', 'Тень'];
   const raidCoats = ['#914d4b', '#634856', '#726047', '#81483f'];
+  function prepareRaider(s, raider, variant = raider.id) {
+    const index = variant % raidNames.length;
+    raider.name ??= raidNames[index];
+    raider.color ??= raidCoats[variant % raidCoats.length];
+    raider.appearance ??= settlerAppearance(s.seed ^ 0xa871e990, index);
+  }
   function threatField(s, start, reach, throughDoors = false) {
     const steps = new Map([[start, 0]]), queue = [start];
     for (let i = 0; i < queue.length; i++) {
@@ -2159,10 +2166,7 @@
       const variant = rollInt(clock, 0, raidNames.length - 1);
       for (const [index, pos] of entries.slice(0, size).entries()) {
         const animal = { id: firstId + index, kind: kind === 'raid' ? 'raider' : packKind, pos, from: pos, origin: pos };
-        if (kind === 'raid') Object.assign(animal, {
-          name: raidNames[(variant + index) % raidNames.length], color: raidCoats[(variant + index) % raidCoats.length],
-          appearance: settlerAppearance(s.seed ^ 0xa871e990, (variant + index) % raidNames.length)
-        });
+        if (kind === 'raid') prepareRaider(s, animal, variant + index);
         actors.push(animal);
         s.animals.push(animal);
       }
