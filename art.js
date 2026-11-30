@@ -1515,6 +1515,24 @@
       inkOval(g, inkEdge, 9.5, -8.6, .6, .65);
     }
   }
+  function drawGuardPosts(g, guard, lowDetail, scale) {
+    if (!lowDetail) for (const { pos, ready } of guard.posts) {
+      const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 16;
+      poly(g, '#263d35', x, y, [[-10,0],[0,-6],[10,0],[0,6]]);
+      poly(g, ready ? '#a9dccc' : '#688f86', x, y, [[-7,0],[0,-4],[7,0],[0,4]]);
+      poly(g, '#304c42', x, y, [[-4,0],[0,-2],[4,0],[0,2]]);
+    }
+    const x = guard.pos % W * T + 21, y = Math.floor(guard.pos / W) * T + 2;
+    g.save();
+    g.translate(x, y);
+    if (lowDetail) g.scale(.85 / scale, .85 / scale);
+    rect(g, '#263d35', -2, -12, 3, 15);
+    rect(g, '#c2e8d5', -1, -11, 1, 13);
+    poly(g, '#263d35', 0, -12, [[0,0],[11,0],[9,5],[11,10],[0,10]]);
+    poly(g, '#a9dccc', 1, -11, [[0,0],[8,0],[6,4],[8,8],[0,8]]);
+    rect(g, '#43695d', 2, -9, 2, 4);
+    g.restore();
+  }
   function drawThreatMarker(g, x, y, animal, overview) {
     g.save();
     g.strokeStyle = animal.behavior === 'waiting' ? '#ffd28e' : '#f79178';
@@ -1936,6 +1954,8 @@
       rect(g, '#342c21', x, y, 18, 3);
       rect(g, '#edb574', x + 1, y + 1, Math.ceil(tile.buildWork / duration * 16), 1);
     }
+    const guard = Colony.guardStatus(s);
+    if (guard) drawGuardPosts(g, guard, lowDetail, view.scale);
     const animals = Colony.activeAnimals(s), crew = Colony.campCrew(s);
     const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
       .map(person => [person.task.animal, person]));
@@ -1994,7 +2014,9 @@
       if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
       else {
         drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
-        if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
+        if (hit || windup || hunting || c.defense || c.drafted || c.task?.job === 'guard' || c.patrol !== undefined) {
+          drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
+        }
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
         if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
       }

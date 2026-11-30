@@ -706,6 +706,7 @@
       s.tiles = growValley(s.seed, core, false, priorValley ? valleyW : coreW, priorValley ? valleyH : coreH);
       const width = legacy ? oldW : priorValley ? valleyW : coreW;
       const convert = pos => legacy ? original(pos % width, Math.floor(pos / width)) : at(pos % width, Math.floor(pos / width));
+      if (s.guardPoint !== undefined) s.guardPoint = convert(s.guardPoint);
       for (const c of s.colonists) {
         const from = c.from ?? c.pos;
         c.pos = convert(c.pos);
@@ -1744,6 +1745,52 @@
     person.task = { job: 'move', pos, path: prior ? [...prior.path, ...path] : path };
     return true;
   }
+  function availableGuards(s) {
+    if (s.result || !s.threats?.active || s.threats.active.phase === 'retreat') return [];
+    return campCrew(s).filter(c => !c.drafted && c.patrol === undefined && !journeyOf(s, c) &&
+      c.hp >= 45 && c.energy >= 24 && workPriority(c, 'combat') &&
+      !['heal', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job));
+  }
+  function guardStatus(s) {
+    if (s.result || s.guardPoint === undefined) return null;
+    const posts = campCrew(s).filter(c => c.task?.job === 'guard').map(c => ({ pos: c.task.pos, ready: c.pos === c.task.pos }));
+    return posts.length ? { pos: s.guardPoint, posts } : null;
+  }
+  function releaseGuard(s) {
+    let released = 0;
+    for (const c of s.colonists) if (c.task?.job === 'guard') {
+      c.task = null;
+      released++;
+    }
+    delete s.guardPoint;
+    return released;
+  }
+  function orderGuard(s, pos) {
+    const tile = s.tiles[pos];
+    const fighters = availableGuards(s);
+    if (!fighters.length || !Number.isInteger(pos) || !tile || !guardGround(tile)) return 0;
+    const manualPosts = new Set(campCrew(s).filter(c => c.drafted).map(c => c.task?.job === 'move' ? c.task.pos : c.pos));
+    const stations = [...threatField(s, pos, 2).keys()].filter(cell => !manualPosts.has(cell) && guardGround(s.tiles[cell]));
+    const routes = paths(s, pos, -1, undefined, navigationGrid(s, true));
+    const assignments = [];
+    for (const cell of stations) {
+      const nearest = fighters.filter(c => routes[c.pos] >= 0).sort((a, b) =>
+        distance(a.pos, cell) - distance(b.pos, cell) || routes.steps[a.pos] - routes.steps[b.pos] || a.id - b.id)[0];
+      if (!nearest) break;
+      const path = findPath(s, nearest.pos, cell);
+      if (!path) continue;
+      assignments.push({ person: nearest, cell, path });
+      fighters.splice(fighters.indexOf(nearest), 1);
+    }
+    if (!assignments.length) return 0;
+    releaseGuard(s);
+    s.guardPoint = pos;
+    for (const { person, cell, path } of assignments) {
+      dropCarried(s, person);
+      person.task = { job: 'guard', pos: cell, path };
+    }
+    return assignments.length;
+  }
   function endPatrol(s, c) {
     delete c.patrol;
     const path = findPath(s, c.pos, campPosition(s));
@@ -1796,6 +1843,7 @@
     return true;
   }
   const hostileWalkable = tile => passable(tile) && (!entrances.includes(tile.type) || tile.doorOpen);
+  const guardGround = tile => !tile.order && (bareGround(tile) || tile.type === 'bridge');
   const activeHostile = animal => animal.threat ? !['waiting', 'withdrawing'].includes(animal.behavior) : animal.kind === 'wolf';
   const raidNames = ['Седой', 'Руна', 'Коршун', 'Искра', 'Костяк', 'Тень'];
   const raidCoats = ['#914d4b', '#634856', '#726047', '#81483f'];
@@ -1883,6 +1931,7 @@
     } else s.animals = s.animals.filter(animal => !animal.threat);
     clock.active = null;
     clock.next = s.tick + rollInt(clock, DAY * 2, DAY * 4);
+    releaseGuard(s);
     note(s, text, 'good');
   }
   function defeatHostile(s, c, animal) {
@@ -1997,6 +2046,7 @@
       threat.phase = 'retreat';
       threat.until = s.tick + 36;
       for (const animal of actors) animal.behavior = 'withdrawing';
+      releaseGuard(s);
       note(s, threat.name + '. Противники отступают.', 'story');
     }
   }
@@ -3562,7 +3612,7 @@
     return source === undefined ? null : { job: 'eat', pos: kitchen, source, path: route(previous, c.pos, pickup, false) };
   }
   function beginMeal(s, c) {
-    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job)) return false;
+    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite', 'lead', 'guard'].includes(c.task?.job)) return false;
     const task = mealTask(s, c);
     if (!task) return false;
     if (c.carry && c.carry.key !== 'meal') dropCarried(s, c);
@@ -3674,6 +3724,7 @@
     const task = c.task || (!c.drafted && (c.task = chooseTask(s, c)));
     if (!task) { c.energy = clamp(c.energy + 1.8); return; }
     const { job } = task;
+    if (job === 'guard' && (c.hp < 27 || !workPriority(c, 'combat') || !guardGround(s.tiles[task.pos]))) { c.task = null; return; }
     if (job === 'eat') { eatWork(s, c, task); return; }
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
     if (job === 'lead') { leadLivestock(s, c, task, animal); return; }
@@ -3732,6 +3783,7 @@
       c.task = null; return;
     }
     c.facing = settlerFacing(c);
+    if (job === 'guard') { c.energy = clamp(c.energy + 1.8); return; }
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     if (job === 'butcher' && task.source !== undefined) {
@@ -4296,6 +4348,7 @@
   }
   function finish(s, meta, won = false, abandoned = false) {
     if (s.result) return false;
+    releaseGuard(s);
     const ending = won ? 'rescue' : abandoned ? 'retreat' : 'lost';
     const survived = Math.floor(s.tick / DAY);
     const bonus = won || (!abandoned && survived >= 7) ? modeOf(s).bonus : 0;
@@ -4351,5 +4404,6 @@
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
-    assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount, carcasses, carcassCount };
+    assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus,
+    stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });

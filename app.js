@@ -59,6 +59,7 @@
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
   const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
     task?.job === 'butcher' ? (task.source !== undefined ? 'Идёт за тушей' : task.path.length ? 'Несёт тушу к столу' : 'Разделывает тушу') :
+    task?.job === 'guard' ? (task.path.length ? 'Идёт на позицию' : 'Держит позицию') :
     task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
   const tileLabels = { tree: 'Дерево', stump: 'Пень', path: 'Тропа', grass: 'Поляна', water: 'Река',
     bridge: 'Мостки', rock: 'Камень', hut: 'Хижина', plot: 'Грядка', infirmary: 'Лазарет',
@@ -381,7 +382,7 @@
   const pointers = new Map();
   let middlePan = null;
   let selecting = false, selectionBox = null;
-  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = false;
+  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = null;
   const wallPlacement = () => placing === 'fence' || C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
@@ -397,7 +398,7 @@
     placementRotation = undefined;
     zoneEdit = null;
     copying = false;
-    moveTargeting = false;
+    moveTargeting = null;
     target = null;
     resetPlacementDrag();
     message('');
@@ -569,7 +570,7 @@
       if (marker) { target = marker.pos; inspectRoute(marker.id); return; }
     }
     if (cell !== null) actOnTile(cell);
-    else if (placing) message('Выберите клетку внутри долины', true);
+    else if (placing || moveTargeting) message('Выберите клетку внутри долины', true);
   });
   function applyArea(cells) {
     const count = zoneEdit ? C.editZone(state, cells, zoneEdit, placing === 'expandZone') :
@@ -616,6 +617,14 @@
   }
   function actOnTile(pos) {
     if (state.result) return;
+    if (moveTargeting === 'guard') {
+      const stationed = C.orderGuard(state, pos);
+      if (stationed) {
+        stopPlacement(); save();
+        message('Защитники идут на позиции · ' + stationed);
+      } else message('Выберите свободную клетку с проходом для защитников', true);
+      return;
+    }
     if (moveTargeting) { moveSelected(pos); return; }
     if (selectedGroup.size) { selectedGroup.clear(); selected = null; hud(); }
     if (zoneEdit) {
@@ -673,7 +682,7 @@
   function selectTool(id, contour = false, copy, area = null) {
     placing = id; perimeter = contour; target = null;
     zoneEdit = area;
-    moveTargeting = false;
+    moveTargeting = null;
     placementRotation = copy?.rotation;
     copying = !!copy;
     buildCategory = toolGroups.findIndex(([, ids]) => ids.includes(area?.type ?? id));
@@ -980,24 +989,45 @@
     const threat = C.threatStatus(state);
     if (!threat) { title('Угроза миновала'); return; }
     title(threat.name);
-    const status = el('p');
-    put(status);
+    const status = el('p'), defense = el('p');
+    put(status, defense);
     description({ raid: 'Налётчики ищут доступные припасы. Столкнувшись с защитниками, они могут бросить добычу и уйти.',
       pack: 'Стая преследует поселенцев. Закрытые двери и калитки задержат зверей, пока те не уйдут.',
       frenzy: 'Кабан нападает на тех, кто окажется рядом. Через некоторое время он успокоится.' }[threat.kind]);
-    description('Поселенцы с работой «Бой» отбиваются сами. Боевой режим позволяет вручную поставить их на позиции.');
+    const guard = action('Выставить защиту', '', () => {
+      stopPlacement();
+      view.follow = null;
+      recenter(C.guardStatus(state)?.pos ?? C.campPosition(state), true);
+      moveTargeting = 'guard';
+      close();
+      message('Выберите точку обороны на карте', true);
+    }, 'primary');
+    const release = action('Отозвать защитников', '', () => {
+      if (C.releaseGuard(state)) save();
+      updatePanel();
+    });
+    put(guard, release);
     put(action('Показать на карте', '', () => {
       const current = C.threatStatus(state);
       if (!current) return;
       view.follow = null;
       recenter(current.pos, true);
       close();
-    }, 'primary'));
+    }));
     updatePanel = () => {
       const current = C.threatStatus(state);
       if (!current) { close(); return; }
       const text = threatPhase(current) + ' · Противников ' + current.remaining + ' из ' + current.count;
       if (status.textContent !== text) status.textContent = text;
+      const line = C.guardStatus(state);
+      const available = C.availableGuards(state).length;
+      const readiness = line ? `На позициях ${line.posts.filter(post => post.ready).length} из ${line.posts.length}` :
+        'Готовы к обороне · ' + available;
+      if (defense.textContent !== readiness) defense.textContent = readiness;
+      const label = line ? 'Перенести позиции' : 'Выставить защиту';
+      if (guard.firstElementChild.textContent !== label) guard.firstElementChild.textContent = label;
+      guard.disabled = !available;
+      release.hidden = !line;
     };
     updatePanel();
   }
@@ -1981,7 +2011,7 @@
         draftButton.setAttribute('aria-keyshortcuts', 'R');
         put(draftButton);
         if (c.drafted) put(action('Указать клетку для перемещения', '', () => {
-          moveTargeting = true;
+          moveTargeting = 'move';
           close(); message('Укажите клетку для перемещения', true);
         }));
       }
@@ -2233,7 +2263,7 @@
   function moveSelected(pos, append = false) {
     const moved = selectedSettlers().map(person => C.orderMove(state, person.id, pos, append));
     if (moved.some(Boolean)) {
-      moveTargeting = false;
+      moveTargeting = null;
       close(); save(); message(append ? 'Точка добавлена' : 'Приказ получен');
     } else message('Сюда пока нет прохода.', moveTargeting);
   }
@@ -2381,6 +2411,9 @@
         effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
       }
       hud();
+      if (moveTargeting === 'guard' && (!state.threats.active || state.threats.active.phase === 'retreat' || state.result)) {
+        stopPlacement();
+      }
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
           state.event || state.result || nextIncident !== state.incidents.next || threatPhase !== state.threats.active?.phase ||
           state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
