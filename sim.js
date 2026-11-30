@@ -242,22 +242,28 @@
   };
   const carcassKey = (kind, dressed) => 'carcass-' + kind + (dressed ? '-dressed' : '');
   const carcassNames = { rabbit: 'зайца', deer: 'оленя', goat: 'козы', boar: 'кабана', wolf: 'волка' };
+  const meatKey = kind => 'meat-' + kind;
+  const meats = Object.fromEntries(Object.entries(carcassNames).map(([kind, animal]) =>
+    [meatKey(kind), { name: 'Мясо ' + animal, units: 'мяса ' + animal }]));
   const carcasses = Object.fromEntries(Object.entries(species).flatMap(([kind, { food }]) => [false, true].map(dressed =>
     [carcassKey(kind, dressed), { kind, food: food + (dressed ? 4 : 0), name: 'туша ' + carcassNames[kind] }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств', meal: 'порций готовой еды',
-    ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])) };
+    ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
+    ...Object.fromEntries(Object.entries(meats).map(([key, item]) => [key, item.units])) };
   const isCarcass = key => Object.hasOwn(carcasses, key);
+  const isMeat = key => Object.hasOwn(meats, key);
+  // Track edible portions together for rationing while keeping their item types in storage.
+  const stockKey = key => key === 'meal' || isCarcass(key) ? null : isMeat(key) ? 'food' : key;
   const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства', carcasses: 'Туши' };
   function stockpileAccepts(tile, key) {
     const filter = tile.stockpileFilter ?? 'all';
     if (filter === 'all') return true;
-    if (key === 'food' || key === 'meal') return filter === 'food';
+    if (stockKey(key) === 'food' || key === 'meal') return filter === 'food';
     if (key === 'meds') return filter === 'meds';
     if (isCarcass(key)) return filter === 'carcasses';
     return filter === 'materials';
   }
-  const stockCounts = key => key !== 'meal' && !isCarcass(key);
   const stackLimit = key => isCarcass(key) ? 1 : key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
   const mealPolicies = {
     daily: { name: '1 на человека', portions: 1 },
@@ -2600,7 +2606,8 @@
     const item = pile ?? stackAt(s, pos);
     if (!item || item.key !== key || item.amount < 1) return false;
     if (--item.amount === 0) items.splice(items.indexOf(item), 1);
-    if (!pile && stockCounts(key)) s.stock[key]--;
+    const resource = stockKey(key);
+    if (!pile && resource) s.stock[resource]--;
     return true;
   }
   function carcassCount(s) {
@@ -2613,6 +2620,11 @@
   function mealCount(s) {
     const count = items => items.reduce((total, item) => total + (item?.key === 'meal' ? item.amount : 0), 0);
     return count(s.piles) + count(s.stacks) + count(living(s).map(person => person.carry));
+  }
+  function meatStock(s) {
+    const totals = {};
+    for (const { key, amount } of s.stacks) if (isMeat(key)) totals[key] = (totals[key] ?? 0) + amount;
+    return totals;
   }
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
     const policy = s.tiles[buildingAnchor(s, pos)]?.mealPolicy ?? 'daily';
@@ -2661,13 +2673,14 @@
     const stack = stackAt(s, pos);
     if (stack) stack.amount += amount;
     else s.stacks.push({ pos, key, amount });
-    if (stockCounts(key)) s.stock[key] += amount;
+    const resource = stockKey(key);
+    if (resource) s.stock[resource] += amount;
   }
   function spendStock(s, key, amount) {
     s.stock[key] -= amount;
     for (let i = 0; amount > 0 && i < s.stacks.length;) {
       const stack = s.stacks[i];
-      if (stack.key !== key) { i++; continue; }
+      if (stockKey(stack.key) !== key) { i++; continue; }
       const spent = Math.min(amount, stack.amount);
       stack.amount -= spent;
       amount -= spent;
@@ -2679,7 +2692,8 @@
     const stack = stackAt(s, pos);
     if (!stack) return;
     s.stacks.splice(s.stacks.indexOf(stack), 1);
-    if (stockCounts(stack.key)) s.stock[stack.key] -= stack.amount;
+    const resource = stockKey(stack.key);
+    if (resource) s.stock[resource] -= stack.amount;
     const target = passable(s.tiles[pos]) ? pos : neighbors(pos).find(near => passable(s.tiles[near])) ?? pos;
     addPile(s, target, stack.key, stack.amount);
   }
@@ -2768,13 +2782,14 @@
         }
       }
       const capacity = isCarcass(key) ? 1 : 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
+      const resource = stockKey(key);
       c.carry = { key, amount: 0 };
       const pickup = (source, stored = false) => {
         const available = source.amount - (key === 'meal' ? mealsReserved(s, source.pos) : 0);
         const amount = Math.min(capacity - c.carry.amount, Math.max(0, available));
         c.carry.amount += amount;
         source.amount -= amount;
-        if (stored && stockCounts(key)) s.stock[key] -= amount;
+        if (stored && resource) s.stock[resource] -= amount;
         const items = stored ? s.stacks : s.piles;
         if (!source.amount) items.splice(items.indexOf(source), 1);
       };
@@ -3089,7 +3104,10 @@
   function finishCooking(s, c, pos) {
     const saved = proc(s, c, 'panScrape', .20);
     const bowls = proc(s, c, 'doubleDish', .30) ? 2 : 1;
-    spendStock(s, 'food', Number(!saved));
+    if (!saved) {
+      const meat = s.stacks.find(stack => isMeat(stack.key));
+      if (!meat || !takeItem(s, meat.pos, meat.key)) spendStock(s, 'food', 1);
+    }
     addPile(s, c.pos, 'meal', bowls);
     effect(s, pos, bowls === 2 ? 'twoBowls' : 'bowl',
       bowls === 2 ? 'Две миски!' : saved ? 'Ингредиенты сбережены' : '+1 блюдо');
@@ -3401,10 +3419,11 @@
     } else if (job === 'cook') {
       finishCooking(s, c, pos);
     } else if (job === 'butcher') {
-      const { food } = carcasses[c.carry.key];
+      const { kind, food } = carcasses[c.carry.key];
+      const key = meatKey(kind);
       delete c.carry;
-      addPile(s, pos, 'food', food);
-      effect(s, pos, 'harvest', '+' + food + ' мяса');
+      addPile(s, pos, key, food);
+      effect(s, pos, 'harvest', '+' + food + ' ' + haulLabels[key]);
     } else if (resource) {
       if (resource.stock) {
         const bonus = proc(s, c, 'richSeam', .35) ? 3 : 0;
@@ -3853,7 +3872,7 @@
     recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
-    animalHP, animalBehavior, mealPolicies, kitchenMealTarget, setMealPolicy,
+    animalHP, animalBehavior, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });

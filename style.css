@@ -53,6 +53,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .resource.food i{color:#d8c881}.resource.meds i{color:#bad0a8}
 .resource.stone i{color:#b8bdb7}
 .resource.stone{height:42px;padding:0 2px;border-radius:5px}
+#food-supplies{height:42px;border-radius:5px}
 .resource[data-low=true] strong{color:#f0a68c}
 .supply-row{display:flex;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid #525441}
 .hud-bottom{

@@ -1509,6 +1509,8 @@
   const metalBundle = new Path2D('M-7 2-5-1H0L-1-5H5L7-1H3L7 4H-6Z');
   const medicineMark = new Path2D('M0-3V2M-2-1H2');
   const mealBowl = new Path2D('M-7-1H7Q6 5 0 5T-7-1Z');
+  const meatCut = new Path2D('M-7 .5Q-7-4-2-5Q.5-5.8 2-3.8Q4-2 6-2Q8-1 6.6 1.5L3.7 4.1Q.8 5.4-3 4Q-6.5 3.3-7 .5Z');
+  const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
     copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
   function drawCargo(g, item, x, y, count, ink) {
@@ -1521,6 +1523,10 @@
       g.save(); g.rotate(Math.PI - .13); g.scale(.62, .57);
       animalShape(g, carcass.kind, 0, ink);
       g.restore();
+    } else if (Object.hasOwn(C.meats, item.key)) {
+      inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
+      inkShape(g, meatCut, '#ad5e4b');
+      inkShape(g, meatMarbling, null, '#eed1aa');
     } else if (item.key === 'meal') {
       inkShape(g, mealBowl, '#ae6747');
       inkOval(g, '#f0cb80', 0, -1.5, 6.7, 2.7);

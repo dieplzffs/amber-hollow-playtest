@@ -187,7 +187,8 @@
       if (value.textContent !== String(amount) || value.parentElement.title !== title) {
         value.textContent = amount;
         value.parentElement.title = title;
-        value.parentElement.setAttribute('aria-label', value.parentElement.title + (item === 'stone' ? '. Открыть запасы материалов' : ''));
+        const action = item === 'stone' ? '. Открыть запасы материалов' : item === 'food' ? '. Открыть запасы пищи' : '';
+        value.parentElement.setAttribute('aria-label', title + action);
         value.parentElement.dataset.low = amount <= low;
       }
     }
@@ -1554,13 +1555,28 @@
       }));
     } else if (panel === 'materials') {
       title('Запасы материалов');
-      const inventory = [...Object.entries(C.materials).map(([key, [label]]) => [label, state.stock[key]]),
-        ['Сырая еда', state.stock.food], ['Готовые блюда', C.mealCount(state)]];
-      for (const [label, quantity] of inventory) {
+      const supplyRow = (label, getQuantity, hideEmpty = false) => {
         const row = el('div', undefined, 'supply-row');
-        row.append(el('span', label), el('b', quantity));
+        const value = el('b');
+        row.append(el('span', label), value);
         put(row);
-      }
+        return meat => {
+          const quantity = getQuantity(meat);
+          if (hideEmpty) row.hidden = !quantity;
+          if (value.textContent !== String(quantity)) value.textContent = quantity;
+        };
+      };
+      const rows = [
+        ...Object.entries(C.materials).map(([key, [label]]) => supplyRow(label, () => state.stock[key])),
+        supplyRow('Прочая сырая еда', meat => state.stock.food - Object.values(meat).reduce((total, amount) => total + amount, 0)),
+        ...Object.entries(C.meats).map(([key, { name }]) => supplyRow(name, meat => meat[key] ?? 0, true)),
+        supplyRow('Готовые блюда', () => C.mealCount(state))
+      ];
+      updatePanel = () => {
+        const meat = C.meatStock(state);
+        rows.forEach(refresh => refresh(meat));
+      };
+      updatePanel();
       if (!state.result) {
         const kitchen = state.tiles.findIndex(tile => tile.type === 'kitchen' || C.blueprint(tile) === 'kitchen');
         if (kitchen < 0) put(action('Поставить кухонный стол', '2 клетки · 6 древесины · автоматическая готовка', () => selectTool('kitchen')));
@@ -1748,7 +1764,7 @@
           }));
         }
       } else if (tile.type === 'butcherTable') {
-        description('Поселенцы с работой «Готовка» приносят туши сюда. Сырое мясо со стола переносят в запасы.');
+        description('Поселенцы с работой «Готовка» приносят туши сюда. Мясо разных животных хранится отдельно.');
         const status = el('p'), count = el('p');
         put(count, status);
         refreshStation = () => {
@@ -1762,9 +1778,9 @@
         refreshStation();
         missingWorker('cook');
       } else if (tile.type === 'kitchen') {
-        description('Повар готовит блюда из сырой еды и ставит их рядом со столом. Их можно отнести на склад. В обед поселенцы берут порцию и едят за кухонным столом.');
-        const supplies = el('p'), status = el('p');
-        put(supplies, status);
+        description('Повар готовит блюда из мяса и других сырых продуктов, складывает их рядом со столом. В обед поселенцы едят здесь.');
+        const supplies = el('p'), meatSummary = el('p'), status = el('p');
+        put(supplies, meatSummary, status);
         section('Запас готовых блюд');
         const policies = el('div', undefined, 'settings-options');
         for (const [id, policy] of Object.entries(C.mealPolicies)) {
@@ -1780,12 +1796,16 @@
           const meals = C.mealCount(state);
           const goal = C.kitchenMealTarget(state, target, crew.length);
           const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + meals + (goal ? ' / ' + goal : '');
+          const meat = C.meatStock(state);
+          const meatList = Object.entries(meat).map(([key, amount]) => C.meats[key].name + ' · ' + amount).join(', ');
           const next = diners.length ? 'За столом: ' + diners.map(person => person.name).join(', ') + '.' :
             !goal ? 'Готовка приостановлена.' :
             cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
             meals >= goal ? 'Запас готовых блюд собран.' :
             !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт свободного повара.';
           if (supplies.textContent !== counts) supplies.textContent = counts;
+          meatSummary.hidden = !meatList;
+          if (meatSummary.textContent !== meatList) meatSummary.textContent = meatList;
           if (status.textContent !== next) status.textContent = next;
         };
         refreshStation();
@@ -2048,6 +2068,7 @@
   $('mission').onclick = () => open('mission');
   $('arrival').onclick = () => open('arrival');
   $('materials').onclick = () => open('materials');
+  $('food-supplies').onclick = () => open('materials');
   $('notice').onclick = () => { journalFilter = 'all'; open('journal'); };
   $('close').onclick = close;
   sheet.addEventListener('cancel', e => { e.preventDefault(); if (!guarded()) close(); });
