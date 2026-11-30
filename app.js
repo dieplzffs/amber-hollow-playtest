@@ -116,6 +116,11 @@
     button.addEventListener('click', onClick);
     return button;
   }
+  function settingOption(label, selected, choose) {
+    const button = action(label, '', choose, selected ? 'chosen' : '', !!state.result);
+    button.setAttribute('aria-pressed', String(selected));
+    return button;
+  }
   const perkTiers = { 'Обычная': ['common', '◆'], 'Редкая': ['rare', '◆◆'], 'Эпическая': ['epic', '◆◆◆'] };
   function perkCard(perk, rank, choose) {
     const [tier, marks] = perkTiers[perk.rarity];
@@ -1161,6 +1166,36 @@
       put(action('Выбрать старт и карту', '', () => openNewExpedition()));
     }
   }
+  function stockpileControls(pos) {
+    const tile = state.tiles[pos];
+    const filter = tile.stockpileFilter ?? 'all', priority = !!tile.stockpilePriority;
+    const summary = el('p');
+    put(summary);
+    const change = (nextFilter, nextPriority) => {
+      if (!C.setStockpileRules(state, pos, nextFilter, nextPriority)) return;
+      const scroll = body.scrollTop;
+      save(); paintSheet(); body.scrollTop = scroll;
+    };
+    section('Хранить в этой зоне');
+    const filters = el('div', undefined, 'settings-options');
+    for (const [id, label] of Object.entries(C.stockpileFilters)) {
+      filters.append(settingOption(label, filter === id, () => change(id, priority)));
+    }
+    put(filters);
+    section('Приоритет склада');
+    const priorities = el('div', undefined, 'settings-options');
+    priorities.append(settingOption('Обычный', !priority, () => change(filter, false)),
+      settingOption('Сначала сюда', priority, () => change(filter, true)));
+    put(priorities);
+    const refresh = () => {
+      const cells = new Set(C.stockpileCells(state, pos));
+      const occupied = state.stacks.filter(stack => cells.has(stack.pos)).length;
+      const detail = 'Занято ' + occupied + ' из ' + cells.size + ' клеток.';
+      if (summary.textContent !== detail) summary.textContent = detail;
+    };
+    refresh();
+    return refresh;
+  }
   function paintArchive() {
     title('Архив экспедиций');
     const history = meta.history ?? [];
@@ -1541,8 +1576,8 @@
           put(action('Поставить разделочный стол', '5 древесины', () => selectTool('butcherTable'), '', !!state.result));
       }
       if (tile.stockpile) {
-        description('Одна ячейка вмещает один вид припасов. Лимит — 75 единиц, 25 лекарств, 10 блюд или одна туша.');
-        put(action('Снять складскую разметку', '', () => {
+        refreshStation = stockpileControls(target);
+        put(action('Снять разметку с клетки', '', () => {
           if (C.queuePlacement(state, [target], 'removeStockpile')) save();
           paintSheet();
         }, '', !!state.result));
@@ -1663,15 +1698,25 @@
         description('Повар готовит блюда из сырой еды и ставит их рядом со столом. Их можно отнести на склад. В обед поселенцы берут порцию и едят за кухонным столом.');
         const supplies = el('p'), status = el('p');
         put(supplies, status);
+        section('Запас готовых блюд');
+        const policies = el('div', undefined, 'settings-options');
+        for (const [id, policy] of Object.entries(C.mealPolicies)) {
+          policies.append(settingOption(policy.name, (tile.mealPolicy ?? 'daily') === id, () => {
+            if (C.setMealPolicy(state, target, id)) { save(); paintSheet(); }
+          }));
+        }
+        put(policies);
         refreshStation = () => {
           const crew = C.campCrew(state);
           const cook = crew.find(person => person.task?.job === 'cook' && person.task.pos === target);
           const diners = crew.filter(person => person.task?.job === 'eat' && person.task.pos === target && person.task.eating);
           const meals = C.mealCount(state);
-          const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + meals + ' / ' + crew.length;
+          const goal = C.kitchenMealTarget(state, target, crew.length);
+          const counts = 'Сырая еда: ' + state.stock.food + ' · Готовые блюда: ' + meals + (goal ? ' / ' + goal : '');
           const next = diners.length ? 'За столом: ' + diners.map(person => person.name).join(', ') + '.' :
+            !goal ? 'Готовка приостановлена.' :
             cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
-            meals >= crew.length ? 'Готовых блюд хватает на весь лагерь.' :
+            meals >= goal ? 'Запас готовых блюд собран.' :
             !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт свободного повара.';
           if (supplies.textContent !== counts) supplies.textContent = counts;
           if (status.textContent !== next) status.textContent = next;

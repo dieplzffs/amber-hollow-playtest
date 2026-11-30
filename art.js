@@ -783,6 +783,22 @@
     g.strokeRect(Math.min(x, otherX) * T + .5, Math.min(y, otherY) * T + .5,
       (Math.abs(x - otherX) + 1) * T - 1, (Math.abs(y - otherY) + 1) * T - 1);
   }
+  function outlineStockpile(g, tiles, target, left, right, firstRow, lastRow) {
+    const id = tiles[target].stockpileId;
+    const inside = pos => tiles[pos]?.stockpile && tiles[pos].stockpileId === id;
+    g.strokeStyle = '#e7bd88';
+    g.beginPath();
+    for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col;
+      if (!inside(pos)) continue;
+      const x = col * T, y = row * T;
+      if (!col || !inside(pos - 1)) { g.moveTo(x, y); g.lineTo(x, y + T); }
+      if (col === W - 1 || !inside(pos + 1)) { g.moveTo(x + T, y); g.lineTo(x + T, y + T); }
+      if (!inside(pos - W)) { g.moveTo(x, y); g.lineTo(x + T, y); }
+      if (!inside(pos + W)) { g.moveTo(x, y + T); g.lineTo(x + T, y + T); }
+    }
+    g.stroke();
+  }
   function wallNeighbor(pos, offset) {
     if ((offset === -1 && pos % W === 0) || (offset === 1 && pos % W === W - 1)) return undefined;
     return pos + offset;
@@ -822,9 +838,10 @@
     overviewContext.putImageData(image, 0, 0);
     overviewState = s; overviewTick = s.tick; overviewInk = ink;
   }
+  const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a' };
   function terrainKey(tile, tick) {
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
-      (tile.stockpile ? 'S' : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
+      (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') +
       (tick >= tile.ready ? '+' : '') + (tick < tile.bareUntil ? '-' : '');
   }
@@ -960,8 +977,9 @@
       }
       if (indoors[index] && !wallType(tile.type)) roomEdges(ctx, x, y, col, row, s.tiles);
       if (tile.stockpile) {
-        rect(ctx, '#8dd6bd38', x + 1, y + 1, 22, 22);
-        planMark(ctx, x, y, 'stockpile', '#b5e2ccad');
+        const tint = stockpileColors[tile.stockpileFilter] ?? stockpileColors.all;
+        rect(ctx, tint + '38', x + 1, y + 1, 22, 22);
+        planMark(ctx, x, y, 'stockpile', tint + 'ad');
       }
     }
     const wallsOnScreen = [], ordersOnScreen = [];
@@ -1648,7 +1666,14 @@
       rect(g, `rgba(24, 33, 60, ${.51 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);
     }
     beam(g, s, timestamp);
-    if (target !== null) outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
+    const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
+    const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
+    const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
+    const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
+    if (target !== null) {
+      if (!lowDetail && s.tiles[target]?.stockpile) outlineStockpile(g, s.tiles, target, left, right, firstRow, lastRow);
+      else outlineCells(g, C.kitchenCells(s, target), '#e7bd88');
+    }
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -1681,10 +1706,6 @@
       poly(g, '#243c35', x, y, [[0,-5],[5,0],[0,5],[-5,0]]);
       poly(g, ['pond', 'spring'].includes(site.id) ? '#a4c5b6' : '#e5c17c', x, y, [[0,-3],[3,0],[0,3],[-3,0]]);
     }
-    const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
-    const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
-    const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
-    const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
       const tile = s.tiles[pos];

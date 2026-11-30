@@ -244,8 +244,22 @@
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', meds: 'лекарств', meal: 'порций готовой еды',
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])) };
   const isCarcass = key => Object.hasOwn(carcasses, key);
+  const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства', carcasses: 'Туши' };
+  function stockpileAccepts(tile, key) {
+    const filter = tile.stockpileFilter ?? 'all';
+    if (filter === 'all') return true;
+    if (key === 'food' || key === 'meal') return filter === 'food';
+    if (key === 'meds') return filter === 'meds';
+    if (isCarcass(key)) return filter === 'carcasses';
+    return filter === 'materials';
+  }
   const stockCounts = key => key !== 'meal' && !isCarcass(key);
   const stackLimit = key => isCarcass(key) ? 1 : key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
+  const mealPolicies = {
+    daily: { name: '1 на человека', portions: 1 },
+    reserve: { name: '2 на человека', portions: 2 },
+    paused: { name: 'Готовка выключена', portions: 0 }
+  };
   const tameCost = 4, milkAmount = 5, milkInterval = 42;
   const mealMood = 4, mealHunger = 28;
   const landmarks = [
@@ -670,6 +684,7 @@
       for (const pile of oldPiles) addPile(s, pile.pos, pile.key, pile.amount, pile.urgent);
       s.storageVersion = 1;
     }
+    prepareStockpiles(s);
     if (s.meals > 0) addPile(s, campPosition(s), 'meal', s.meals);
     delete s.meals;
     if (!s.animals) {
@@ -1010,15 +1025,17 @@
   function navigationGrid(s, refresh = false) {
     let nav = navigation.get(s);
     if (!nav) {
-      nav = { open: Uint8Array.from(s.tiles, tile => Number(passable(tile))), clusters: new Map(), fields: new Map() };
+      nav = { open: Uint8Array.from(s.tiles, tile => Number(passable(tile))), clusters: new Map(), fields: new Map(), stockpiles: new Set() };
       if (largeMap) {
         nav.byType = new Map();
-        nav.orders = new Set(); nav.stockpiles = new Set();
-        for (let pos = 0; pos < s.tiles.length; pos++) {
-          const tile = s.tiles[pos];
+        nav.orders = new Set();
+      }
+      for (let pos = 0; pos < s.tiles.length; pos++) {
+        const tile = s.tiles[pos];
+        if (tile.stockpile) nav.stockpiles.add(pos);
+        if (largeMap) {
           addByType(nav, tile.type, pos);
           if (tile.order) nav.orders.add(pos);
-          if (tile.stockpile) nav.stockpiles.add(pos);
         }
       }
       navigation.set(s, nav);
@@ -2187,14 +2204,21 @@
   function queuePlacement(s, cells, type, rotation) {
     if (s.result) return 0;
     const turn = rotatableBuilds.includes(type) && Number.isInteger(rotation) ? (rotation % 4 + 4) % 4 : undefined;
+    const placements = placementCells(s, cells, type, turn);
+    let zone;
+    if (type === 'stockpile' && placements.length) {
+      prepareStockpiles(s);
+      zone = s.nextStockpileId++;
+    }
     let count = 0;
-    for (const cell of placementCells(s, cells, type, turn)) {
+    for (const cell of placements) {
       const pos = type === 'dismantle' ? kitchenAnchor(s, cell) : cell;
       const tile = s.tiles[pos];
       if (type === 'cancel') count += Number(setOrder(s, pos, null));
       else if (type === 'stockpile') {
         tile.stockpile = true;
-        navigation.get(s)?.stockpiles?.add(pos);
+        tile.stockpileId = zone;
+        navigation.get(s)?.stockpiles.add(pos);
         const pile = pileAt(s, pos);
         if (pile) {
           s.piles.splice(s.piles.indexOf(pile), 1);
@@ -2203,12 +2227,7 @@
         count++;
       }
       else if (type === 'removeStockpile') {
-        delete tile.stockpile;
-        navigation.get(s)?.stockpiles?.delete(pos);
-        emptyStorage(s, pos);
-        for (const person of s.colonists) {
-          if (person.task?.job === 'deliver' && person.task.pos === pos) person.task = null;
-        }
+        removeStockpile(s, pos);
         count++;
       }
       else if (type === 'clearArea') {
@@ -2320,8 +2339,60 @@
       clinic: place.clinic, hospital: place.bed, rendezvous: true, patientWalk: place.patientWalk };
   }
   const storageCell = tile => tile.stockpile && bareGround(tile) && (!tile.order || floors.includes(tile.order));
-  const stockpilePositions = s => largeMap ? navigationGrid(s).stockpiles :
-    s.tiles.flatMap((tile, pos) => tile.stockpile ? [pos] : []);
+  const stockpileRank = (tile, key) => storageCell(tile) && stockpileAccepts(tile, key) ? (tile.stockpilePriority ? 2 : 1) : 0;
+  const stockpilePositions = s => navigationGrid(s).stockpiles;
+  function prepareStockpiles(s) {
+    if (s.nextStockpileId !== undefined) return;
+    s.nextStockpileId = 1;
+    const unassigned = new Set();
+    s.tiles.forEach((tile, pos) => { if (tile.stockpile) unassigned.add(pos); });
+    // Contiguous markings in older saves become a single zone.
+    for (const start of unassigned) {
+      const zone = s.nextStockpileId++, cells = [start];
+      unassigned.delete(start);
+      for (let i = 0; i < cells.length; i++) {
+        const pos = cells[i];
+        s.tiles[pos].stockpileId = zone;
+        for (const near of neighbors(pos)) if (unassigned.delete(near)) cells.push(near);
+      }
+    }
+  }
+  function stockpileCells(s, pos) {
+    const tile = s.tiles[pos];
+    if (!tile?.stockpile) return [];
+    return [...stockpilePositions(s)].filter(cell => s.tiles[cell].stockpileId === tile.stockpileId);
+  }
+  function setStockpileRules(s, pos, filter, priority) {
+    if (s.result || !Object.hasOwn(stockpileFilters, filter) || typeof priority !== 'boolean') return false;
+    const cells = stockpileCells(s, pos);
+    if (!cells.length) return false;
+    for (const cell of cells) {
+      const tile = s.tiles[cell];
+      if (filter === 'all') delete tile.stockpileFilter;
+      else tile.stockpileFilter = filter;
+      if (priority) tile.stockpilePriority = true;
+      else delete tile.stockpilePriority;
+    }
+    const affected = new Set(cells);
+    for (const person of campCrew(s)) {
+      const task = person.task;
+      if (task?.job === 'deliver' && person.carry && affected.has(task.pos) &&
+          !stockpileAccepts(s.tiles[task.pos], person.carry.key)) person.task = null;
+    }
+    return true;
+  }
+  function removeStockpile(s, pos) {
+    const tile = s.tiles[pos];
+    delete tile.stockpile;
+    delete tile.stockpileId;
+    delete tile.stockpileFilter;
+    delete tile.stockpilePriority;
+    navigation.get(s)?.stockpiles.delete(pos);
+    emptyStorage(s, pos);
+    for (const person of s.colonists) {
+      if (person.task?.job === 'deliver' && person.task.pos === pos) person.task = null;
+    }
+  }
   function storageCount(s) {
     let count = 0;
     for (const pos of stockpilePositions(s)) if (storageCell(s.tiles[pos])) count++;
@@ -2357,6 +2428,17 @@
   function mealCount(s) {
     const count = items => items.reduce((total, item) => total + (item?.key === 'meal' ? item.amount : 0), 0);
     return count(s.piles) + count(s.stacks) + count(living(s).map(person => person.carry));
+  }
+  function kitchenMealTarget(s, pos, people = campCrew(s).length) {
+    const policy = s.tiles[kitchenAnchor(s, pos)]?.mealPolicy ?? 'daily';
+    return (mealPolicies[policy]?.portions ?? 1) * people;
+  }
+  function setMealPolicy(s, pos, policy) {
+    const tile = s.tiles[kitchenAnchor(s, pos)];
+    if (s.result || tile?.type !== 'kitchen' || !Object.hasOwn(mealPolicies, policy)) return false;
+    if (policy === 'daily') delete tile.mealPolicy;
+    else tile.mealPolicy = policy;
+    return true;
   }
   function mealsReserved(s, pos, diner) {
     return campCrew(s).filter(person => person !== diner && person.task?.job === 'eat' && person.task.source === pos).length;
@@ -2444,27 +2526,30 @@
       if (pending) pending.amount += task.amount ?? other.carry.amount;
       else reservations.set(task.pos, { key: other.carry.key, amount: task.amount ?? other.carry.amount });
     }
+    const rank = (pos, key) => !marked.length ? 1 : stockpileRank(s.tiles[pos], key);
     const available = (pos, key) => {
-      if (previous[pos] < 0 || occupied.has(pos)) return 0;
+      if (previous[pos] < 0 || occupied.has(pos) || !rank(pos, key)) return 0;
       const stack = fixed.get(pos), pending = reservations.get(pos);
       if (stack && stack.key !== key || pending && pending.key !== key) return 0;
       return stackLimit(key) - (stack?.amount ?? 0) - (pending?.amount ?? 0);
     };
-    return { cells, available, fixed, camp: !marked.length };
+    return { cells, available, rank, fixed, camp: !marked.length };
   }
   function storageDestination(s, c, previous, plan = storagePlan(s, c, previous)) {
     const { key, amount } = c.carry;
-    let best = null, bestScore = Infinity;
+    let best = null, bestScore = Infinity, bestRank = 0;
     for (const pos of plan.cells) {
       const free = plan.available(pos, key);
       if (free <= 0) continue;
-      const path = route(previous, c.pos, pos, false);
-      const score = path.length - (plan.fixed.has(pos) ? 8 : 0) - (plan.camp && pos === campPosition(s) ? 8 : 0);
-      if (score < bestScore) {
+      const rank = plan.rank(pos, key);
+      const score = previous.steps[pos] - (plan.fixed.has(pos) ? 8 : 0) - (plan.camp && pos === campPosition(s) ? 8 : 0);
+      if (rank > bestRank || (rank === bestRank && score < bestScore)) {
+        bestRank = rank;
         bestScore = score;
-        best = { job: 'deliver', pos, path, amount: Math.min(free, amount) };
+        best = { job: 'deliver', pos, amount: Math.min(free, amount) };
       }
     }
+    if (best) best.path = route(previous, c.pos, best.pos, false);
     return best;
   }
   function haulWork(s, c, task) {
@@ -2490,7 +2575,8 @@
       const reachable = paths(s, c.pos);
       if (task.relocate) {
         const plan = storagePlan(s, c, reachable);
-        if (s.tiles[pos].stockpile || plan.camp || !plan.cells.some(cell => plan.available(cell, key) > 0)) {
+        const current = stockpileRank(s.tiles[pos], key);
+        if (plan.camp || !plan.cells.some(cell => plan.rank(cell, key) > current && plan.available(cell, key) > 0)) {
           c.task = null;
           return;
         }
@@ -2633,29 +2719,36 @@
     live.sites ??= jobSites(s, camp, live.nav);
     const hauling = workPriority(c, 'haul');
     const loose = hauling ? s.piles : [];
-    const relocating = hauling && s.stacks.length && (largeMap ? live.nav.stockpiles.size : s.tiles.some(tile => tile.stockpile)) ?
-      s.stacks.filter(stack => !s.tiles[stack.pos].stockpile) : [];
+    const relocating = hauling && live.nav.stockpiles.size ? s.stacks : [];
     const piles = relocating.length ? [...loose, ...relocating] : loose;
     const queuedWood = loose.some(pile => pile.key === 'wood') ? live.sites.reduce((total, pos) => {
       const tile = s.tiles[pos], plan = blueprint(tile);
       return total + (plan && material(plan) === 'wood' && tile.delivered === undefined ? project(plan).cost : 0);
     }, 0) : 0;
     const spareWood = queuedWood > 0 && s.stock.wood >= queuedWood;
-    const suppliesReachable = piles.length ? paths(s, camp) : null;
+    let suppliesReachable;
     const storage = piles.length ? storagePlan(s, c, previous) : null;
-    const spaceFor = new Set();
+    const bestRank = new Map();
     for (const key of new Set(piles.map(pile => pile.key))) {
-      if (storage.cells.some(pos => storage.available(pos, key) > 0)) spaceFor.add(key);
+      let rank = 0;
+      for (const pos of storage.cells) {
+        const candidate = storage.rank(pos, key);
+        if (candidate > rank && storage.available(pos, key) > 0) rank = candidate;
+        if (rank === 2) break;
+      }
+      bestRank.set(key, rank);
     }
-    for (const pile of piles) {
-      if (!spaceFor.has(pile.key)) continue;
+    for (let i = 0; i < piles.length; i++) {
+      const pile = piles[i], relocate = i >= loose.length;
+      const current = relocate ? stockpileRank(s.tiles[pile.pos], pile.key) : 0;
+      if (bestRank.get(pile.key) <= current) continue;
       if (pile.key === 'meal' && pile.amount <= mealsReserved(s, pile.pos)) continue;
       if (isCarcass(pile.key) && carcassReserved(s, pile.pos, c)) continue;
       if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
       const adjacent = !passable(s.tiles[pile.pos]);
+      suppliesReachable ??= paths(s, camp);
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
       const end = routeEnd(previous, pile.pos, adjacent);
-      const relocate = relocating.includes(pile);
       if (end !== undefined) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, end, ...(relocate ? { relocate } : {}),
         score: (pile.urgent ? 47 : relocate ? 4 : pile.key === 'wood' && spareWood ? 8 : 34) - previous.steps[end] * .5 });
     }
@@ -2689,7 +2782,7 @@
         job = 'smelt'; priority = tile.smelt ? 27 : 21;
       } else if (tile.type === 'stonecutter' && !tile.order && s.stock.stone >= 2 && (tile.cutNow || blocksNeeded)) {
         job = 'cutStone'; priority = tile.cutNow ? 26 : 21;
-      } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < nearby.length) {
+      } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
       } else if (crops.includes(tile.type) && s.tick >= tile.ready && s.stock.food < foodTarget) {
         job = 'farm'; priority = s.stock.food < 12 ? 25 : 13;
@@ -2982,7 +3075,7 @@
         (resource && (tile.type !== resource.tile || tile.order !== job)) ||
         (job === 'smelt' && (tile.type !== 'smelter' || tile.order || !smeltable(s, task.metal))) ||
         (job === 'cutStone' && (tile.type !== 'stonecutter' || tile.order || s.stock.stone < 2)) ||
-        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= campCrew(s).length)) ||
+        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= kitchenMealTarget(s, pos))) ||
         (job === 'butcher' && (tile.type !== 'butcherTable' || tile.order || (task.source === undefined && !isCarcass(c.carry?.key)))) ||
         (job === 'farm' && (!crops.includes(tile.type) || s.tick < tile.ready)) ||
         (job === 'herbs' && (tile.type !== 'herbs' || s.tick < tile.ready)) ||
@@ -3218,6 +3311,7 @@
           }
           changeTile(s, pos, tile.foundation ?? 'grass');
           delete tile.foundation; delete tile.builtCost; delete tile.smelt; delete tile.cutNow; delete tile.rotation;
+          delete tile.mealPolicy;
         }
       } else {
         if (!restoring) {
@@ -3236,9 +3330,7 @@
           changeTile(s, wing, 'kitchenPart');
         }
         changeTile(s, pos, restoring?.to ?? order);
-        delete tile.stockpile;
-        navigation.get(s)?.stockpiles?.delete(pos);
-        emptyStorage(s, pos);
+        removeStockpile(s, pos);
       }
       clearOrder(s, pos);
       if (modular.includes(order)) effect(s, pos, 'hammer', null);
@@ -3566,7 +3658,8 @@
     plantJob, berryBush,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, floors, furniture, rotatableBuilds, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
-    tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, animalHP, animalBehavior,
+    tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
+    animalHP, animalBehavior, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });
