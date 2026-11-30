@@ -34,7 +34,7 @@
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const view = { x: 0, y: 0, width: 0, height: 0, ratio: 1, scale: 1, base: 0, min: 1, follow: null };
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
-  let mapSelection = null, selectedCargo = null;
+  let mapSelection = null, selectedCargo = null, selectedBody = null;
   const selectedGroup = new Set();
   const isSelected = id => selected === id || selectedGroup.has(id);
   let elapsed = 0, hasAdvanced = false, savedAt = state.tick, peopleKey = '', tipTimer;
@@ -57,7 +57,8 @@
     mine: 'Добывает камень', mineRock: 'Добывает камень', mineCopper: 'Добывает медную руду', mineIron: 'Добывает железную руду',
     smelt: 'Плавит руду', cutStone: 'Тешет камень', makeGear: 'Изготавливает снаряжение', equip: 'Идёт за снаряжением',
     cook: 'Готовит', hunt: 'На охоте', tame: 'Приручает козу', lead: 'Ведёт козу в загон', milk: 'Доит козу',
-    haul: 'Идёт за грузом', deliver: 'Несёт груз', retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
+    haul: 'Идёт за грузом', deliver: 'Несёт груз', stripBody: 'Идёт снять вещи с тела', collectBody: 'Идёт за телом', buryBody: 'Несёт тело к могиле',
+    retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
   const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
@@ -703,6 +704,7 @@
       else if (choice.kind === 'den') inspectDen(choice.id, choices.length === 1);
       else if (choice.kind === 'animal') inspectAnimal(choice.animal, choices.length === 1);
       else if (choice.kind === 'tile') open('tile');
+      else if (C.isBody(choice.id.key)) inspectBody(choice.id.key);
       else {
         target = null;
         selectedCargo = { item: choice.id, stored: choice.kind === 'stack' };
@@ -759,7 +761,7 @@
   }
   const toolGroups = [
     ['Конструкции', ['wall', 'door', 'floor', 'fence', 'fenceGate', 'stoneWall', 'stoneFloor', 'blockWall', 'tileFloor', 'ironWall']],
-    ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp']],
+    ['Мебель', ['sleepSpot', 'bed', 'table', 'shelf', 'hospitalBed', 'stove', 'lamp', 'grave']],
     ['Хозяйство', ['kitchen', 'butcherTable', 'stonecutter', 'smelter', 'gearBench', 'pen', 'beacon']],
     ['Зоны', ['stockpile', 'field', 'plot', 'herbs', 'removeStockpile']],
     ['Приказы', ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea']]
@@ -827,6 +829,7 @@
     if (saveConflict && name !== 'saveConflict') return;
     resetMapSelection();
     if (name !== 'cargo') selectedCargo = null;
+    if (name !== 'body') selectedBody = null;
     setCatalog(false);
     if (panel !== name) {
       if (name === 'result') audio?.cue(state.result.won ? 'win' : 'loss');
@@ -849,6 +852,7 @@
     if (saveConflict) return;
     resetMapSelection();
     selectedCargo = null;
+    selectedBody = null;
     panel = null;
     updateAnimalCard = null;
     updatePanel = null;
@@ -1119,6 +1123,60 @@
     if (center) recenter(animal.pos);
     open('animal');
   }
+  function inspectBody(key) {
+    selectedBody = key;
+    target = view.follow = null;
+    open('body');
+  }
+  function paintBody() {
+    const key = selectedBody, person = C.bodyOwner(state, key), body = person.body;
+    title(person.name + ' · тело');
+    const place = el('p'), clothes = el('p'), gear = el('p'), status = el('p');
+    put(place, clothes, gear, status);
+    function order(value) {
+      if (C.setBodyOrder(state, key, value)) { save(); updatePanel(); }
+    }
+    const strip = action('Раздеть', 'Поселенец снимет одежду и оставит вещи рядом с телом.', () => order('strip'));
+    const bury = action('Похоронить', 'Тело и оставшиеся на нём вещи перенесут в свободную могилу.', () => order('bury'));
+    const cancel = action('Отменить приказ', '', () => order(null));
+    const haul = action('Перенести на склад', 'Для переноса нужна складская зона с фильтром «Тела поселенцев».', () => {
+      const location = C.bodyLocation(state, key);
+      if (location && C.prioritizePile(state, location.pos, key)) { save(); updatePanel(); }
+    });
+    const plan = action('Разметить могилу', '1 клетка · без затрат', () => selectTool('grave'));
+    const grave = action('Показать могилу', '', () => {
+      target = body.grave;
+      recenter(target);
+      open('tile');
+    });
+    put(strip, bury, cancel, haul, plan, grave);
+    if (body.grave === undefined) missingWorker('haul');
+    updatePanel = () => {
+      const buried = body.grave !== undefined, location = C.bodyLocation(state, key);
+      const openGrave = !buried && C.hasOpenGrave(state);
+      const worker = C.campCrew(state).find(c => c.task?.key === key);
+      const descriptions = [buried ? 'Похоронен' : location?.carrier ? 'Переносит ' + location.carrier.name :
+        location?.stored ? 'На складе' : 'На земле', body.clothed ? 'В одежде' : 'Одежда снята',
+        body.gear ? 'Снаряжение · ' + C.equipment[body.gear].name : '',
+        body.order ? (body.order === 'strip' ? 'Раздеть' : 'Похоронить') + ' · ' + (worker?.name ??
+          (body.order === 'bury' && !openGrave ? 'Нужна свободная могила' : 'Ждёт исполнителя')) :
+          location?.item?.urgent ? 'Отмечено для переноса' : ''];
+      [place, clothes, gear, status].forEach((node, index) => {
+        const text = descriptions[index];
+        if (node.textContent !== text) node.textContent = text;
+        node.hidden = !text;
+      });
+      strip.hidden = buried || (!body.clothed && !body.gear) || !!state.result;
+      strip.disabled = body.order === 'strip';
+      bury.hidden = buried || !!state.result;
+      bury.disabled = body.order === 'bury';
+      cancel.hidden = !body.order || !!state.result;
+      haul.hidden = buried || !!body.order || !location?.item || location.stored || location.item.urgent || !!state.result;
+      plan.hidden = buried || openGrave || !!state.result;
+      grave.hidden = !buried;
+    };
+    updatePanel();
+  }
   function cargoButchering() {
     description('Из туши можно получить сырое мясо на разделочном столе.');
     if (!state.tiles.some(cell => cell.type === 'butcherTable' || C.blueprint(cell) === 'butcherTable'))
@@ -1128,7 +1186,7 @@
     const { item, stored } = selectedCargo;
     const key = item.key;
     const name = C.materials[key]?.[0] ?? C.equipment[C.equipmentItems[key]]?.name ?? C.meats[key]?.name ?? C.carcasses[key]?.name ??
-      ({ food: 'Сырая еда', berries: 'Ягоды', meal: 'Готовые блюда', meds: 'Лекарства' })[key] ?? C.haulLabels[key] ?? 'Припасы';
+      ({ food: 'Сырая еда', berries: 'Ягоды', meal: 'Готовые блюда', meds: 'Лекарства' })[key] ?? C.cargoLabel(state, key) ?? 'Припасы';
     title(name.charAt(0).toUpperCase() + name.slice(1));
     section(stored ? 'Хранится в ячейке' : 'Груз на земле');
     const amount = el('p');
@@ -1145,7 +1203,7 @@
     if (C.carcasses[key]) cargoButchering();
     updatePanel = () => {
       if (!(stored ? state.stacks : state.piles).includes(item)) { close(); return; }
-      const text = item.amount + (stored ? ' / ' + C.stackLimit(key) : '') + ' ' + C.haulLabels[key] + (item.urgent ? ' · срочно' : '');
+      const text = item.amount + (stored ? ' / ' + C.stackLimit(key) : '') + ' ' + C.cargoLabel(state, key) + (item.urgent ? ' · срочно' : '');
       if (amount.textContent !== text) amount.textContent = text;
       if (prioritize) prioritize.hidden = !!item.urgent || !!state.result;
     };
@@ -1867,6 +1925,8 @@
       paintWildlife(true);
     } else if (panel === 'animal') {
       paintAnimal();
+    } else if (panel === 'body') {
+      paintBody();
     } else if (panel === 'cargo') {
       paintCargo();
     } else if (panel === 'patrol') {
@@ -1879,7 +1939,7 @@
       const parts = C.buildingCells(state, target).slice(1);
       const plan = C.blueprint(tile);
       const clearingPart = () => parts.find(pos => state.tiles[pos].order);
-      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation,
+      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation, tile.buried,
         tile.variant, ...parts.map(pos => state.tiles[pos].order), state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
@@ -1921,7 +1981,7 @@
       const piles = state.piles.filter(pile => pile.pos === target);
       if (piles.length) {
         section('Груз на земле');
-        for (const pile of piles) description(pile.amount + ' ' + C.haulLabels[pile.key] + (pile.urgent ? ' · срочно' : ''));
+        for (const pile of piles) description(pile.amount + ' ' + C.cargoLabel(state, pile.key) + (pile.urgent ? ' · срочно' : ''));
         if (piles.some(pile => !pile.urgent)) put(action('Перенести в первую очередь', '', () => {
           if (C.prioritizePile(state, target)) save();
           paintSheet();
@@ -1931,7 +1991,7 @@
       const stored = C.stackAt(state, target);
       if (stored) {
         section('Хранится в ячейке');
-        description(stored.amount + ' / ' + C.stackLimit(stored.key) + ' ' + C.haulLabels[stored.key]);
+        description(stored.amount + ' / ' + C.stackLimit(stored.key) + ' ' + C.cargoLabel(state, stored.key));
       }
       if ([...piles, stored].some(item => Object.hasOwn(C.carcasses, item?.key))) cargoButchering();
       if (tile.stockpile) {
@@ -1968,6 +2028,9 @@
           put(action('Заменить чертёж калиткой', '2 древесины', () => queueBuild(target, 'fenceGate')));
         if (!plan && C.plantJob(tile) === tile.order) put(action('Выбрать постройку', 'После расчистки', () => open('build', target)));
         put(action('Снять задание', '', () => { C.setOrder(state, target, null); save(); close(); }));
+      } else if (tile.type === 'grave') {
+        const deceased = state.colonists.find(c => c.id === tile.buried);
+        description(deceased ? 'Здесь покоится ' + deceased.name + '.' : 'Свободное место для погребения. Приказ можно отдать в карточке тела.');
       } else if (tile.type !== 'pen' && (C.modular.includes(tile.type) || (tile.floor && ['grass', 'stump', 'path'].includes(tile.type)))) {
         if (tile.type === 'bed' || tile.type === 'sleepSpot') {
           description(C.indoorFurniture(state, tile.type).includes(target) ? 'Спальное место под крышей.' :
@@ -2202,6 +2265,17 @@
       const portrait = el('div', undefined, 'person-heading');
       portrait.append(portraitFor(c), el('p', c.bio));
       put(portrait);
+      if (c.dead && c.body) put(action(c.body.grave === undefined ? 'Показать тело' : 'Показать могилу', '', () => {
+        const location = C.bodyLocation(state, C.bodyKey(c));
+        if (c.body.grave !== undefined) {
+          target = c.body.grave;
+          recenter(target, true);
+          open('tile');
+        } else if (location) {
+          recenter(location.pos, true);
+          inspectBody(C.bodyKey(c));
+        }
+      }));
       if (!state.result && !c.dead && !C.journeyOf(state, c)) {
         const draftButton = action(c.drafted ? 'Снять боевой режим' : 'Боевой режим', '', toggleDraft);
         draftButton.setAttribute('aria-keyshortcuts', 'R');
@@ -2264,7 +2338,7 @@
         }
         cargo.hidden = !c.carry;
         if (c.carry) {
-          const load = 'Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.';
+          const load = 'Несёт ' + c.carry.amount + ' ' + C.cargoLabel(state, c.carry.key) + '.';
           if (cargo.textContent !== load) cargo.textContent = load;
         }
         work.hidden = c.dead || !!state.result;
@@ -2506,6 +2580,8 @@
       if (sheet.open) paintSheet();
     } else if (panel === 'animal' && C.orderAnimal(state, selectedAnimal, null)) {
       save(); updateAnimalCard?.();
+    } else if (panel === 'body' && C.setBodyOrder(state, selectedBody, null)) {
+      save(); updatePanel?.();
     } else selectTool('cancel');
   }
   function togglePanel(name) { if (panel === name) close(); else open(name); }
@@ -2653,7 +2729,7 @@
       const animal = panel === 'animal' ? selectedAnimal : null;
       A.render(canvas, state, view, now, blend, selected, animal === null ? target : null, placing, draft, validDraft, effects, reduceMotion.matches,
         settings.graphics, { rotation: placementRotation, group: selectedGroup, selectionBox, zoneEdit,
-          penPreview: sheet.open && panel === 'tile' ? penPreview : null, animal, cargo: selectedCargo?.item });
+          penPreview: sheet.open && panel === 'tile' ? penPreview : null, animal, cargo: selectedCargo?.item, body: selectedBody });
       drawnAt = now;
     }
     requestAnimationFrame(frame);

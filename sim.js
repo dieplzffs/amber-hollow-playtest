@@ -193,6 +193,7 @@
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
     stonecutter: { name: 'Камнерезный стол', cost: 8, time: 8, text: 'Превращает 2 камня в 3 блока для стройки' },
     gearBench: { name: 'Верстак снаряжения', cost: 7, time: 7, text: 'Ремесленник изготовит щиты и пики для выбранных поселенцев' },
+    grave: { name: 'Могила', cost: 0, time: 4, text: 'Место для погребения одного поселенца' },
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
     tileFloor: { name: 'Плиточный пол', cost: 1, material: 'blocks', time: 2, text: 'Тёсаная плитка для комнат и проходов' }
   };
@@ -200,7 +201,7 @@
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const entrances = ['door', 'fenceGate'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
-  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp'];
+  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp', 'grave'];
   const footprintSizes = { sleepSpot: [1, 2], bed: [1, 2], hospitalBed: [1, 2], table: [1, 2],
     shelf: [2, 1], kitchen: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1], gearBench: [3, 1] };
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
@@ -273,7 +274,7 @@
     if (Object.hasOwn(gathering, job)) return gathering[job].skill;
     if (job === 'smelt' || job === 'cutStone' || job === 'makeGear') return 'craft';
     if (job === 'herbs') return 'heal';
-    if (job === 'deliver') return 'haul';
+    if (job === 'deliver' || bodyJobs.includes(job)) return 'haul';
     return Object.hasOwn(workTypes, job) ? job : null;
   }
   const oreJobs = Object.keys(gathering).filter(job => gathering[job].stock);
@@ -290,6 +291,10 @@
   const gearKey = kind => 'gear-' + kind;
   const equipmentItems = Object.fromEntries(Object.keys(equipment).map(kind => [gearKey(kind), kind]));
   const isEquipment = key => Object.hasOwn(equipmentItems, key);
+  const bodyJobs = ['stripBody', 'collectBody', 'buryBody'];
+  const bodyKey = person => 'body-' + person.id;
+  const isBody = key => typeof key === 'string' && key.startsWith('body-');
+  const bodyOwner = (s, key) => isBody(key) ? s.colonists.find(c => c.dead && c.body && bodyKey(c) === key) : undefined;
   const species = {
     rabbit: { name: 'Заяц', food: 5, interval: 3, time: 4 },
     deer: { name: 'Олень', food: 13, interval: 4, time: 6 },
@@ -307,24 +312,29 @@
     [carcassKey(kind, dressed), { kind, food: species[kind].food + (dressed ? 4 : 0), name: 'туша ' + animal }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', berries: 'ягод', meds: 'лекарств', meal: 'порций готовой еды',
+    clothing: 'комплект одежды',
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
     ...Object.fromEntries(Object.entries(meats).map(([key, item]) => [key, item.units])),
     ...Object.fromEntries(Object.entries(equipmentItems).map(([key, kind]) => [key, equipment[kind].item])) };
   const isCarcass = key => Object.hasOwn(carcasses, key);
   const isMeat = key => Object.hasOwn(meats, key);
+  const cargoLabel = (s, key) => isBody(key) ? 'тело · ' + (bodyOwner(s, key)?.name ?? 'поселенец') : haulLabels[key];
   // Track edible portions together for rationing while keeping their item types in storage.
-  const stockKey = key => key === 'meal' || isCarcass(key) || isEquipment(key) ? null : isMeat(key) || key === 'berries' ? 'food' : key;
-  const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства', carcasses: 'Туши', gear: 'Снаряжение' };
+  const stockKey = key => key === 'meal' || key === 'clothing' || isCarcass(key) || isEquipment(key) || isBody(key) ? null :
+    isMeat(key) || key === 'berries' ? 'food' : key;
+  const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства',
+    carcasses: 'Туши', gear: 'Снаряжение', bodies: 'Тела поселенцев' };
   function stockpileAccepts(tile, key) {
     const filter = tile.stockpileFilter ?? 'all';
+    if (isBody(key) || filter === 'bodies') return isBody(key) && filter === 'bodies';
     if (filter === 'all') return true;
     if (stockKey(key) === 'food' || key === 'meal') return filter === 'food';
     if (key === 'meds') return filter === 'meds';
     if (isCarcass(key)) return filter === 'carcasses';
-    if (isEquipment(key)) return filter === 'gear';
+    if (isEquipment(key) || key === 'clothing') return filter === 'gear';
     return filter === 'materials';
   }
-  const stackLimit = key => isCarcass(key) || isEquipment(key) ? 1 : key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
+  const stackLimit = key => isCarcass(key) || isEquipment(key) || isBody(key) || key === 'clothing' ? 1 : key === 'meal' ? 10 : key === 'meds' ? 25 : 75;
   const mealPolicies = {
     daily: { name: '1 на человека', portions: 1 },
     reserve: { name: '2 на человека', portions: 2 },
@@ -724,6 +734,7 @@
         const from = c.from ?? c.pos;
         c.pos = convert(c.pos);
         c.from = convert(from);
+        if (c.body?.grave !== undefined) c.body.grave = convert(c.body.grave);
         if (c.patrol !== undefined) c.patrol = convert(c.patrol);
         if (c.task) {
           c.task.pos = convert(c.task.pos);
@@ -766,6 +777,7 @@
       for (const pile of oldPiles) addPile(s, pile.pos, pile.key, pile.amount, pile.urgent);
       s.storageVersion = 1;
     }
+    for (const c of s.colonists) if (c.dead && c.hp <= 0 && !c.body && s.tiles[c.pos]) leaveBody(s, c);
     prepareZoneIds(s, 'stockpile');
     prepareZoneIds(s, 'field');
     if (s.meals > 0) addPile(s, campPosition(s), 'meal', s.meals);
@@ -2789,7 +2801,7 @@
       });
     }
     if (tile.order && !queuedPlantClearance(tile)) return replacesBarrier(type, blueprint(tile));
-    if (type === 'dismantle') return !!removable(tile) && !(tile.type === 'beacon' && signalPending(s));
+    if (type === 'dismantle') return !!removable(tile) && tile.buried === undefined && !(tile.type === 'beacon' && signalPending(s));
     if (Object.hasOwn(repairs, type)) return tile.type === repairs[type].from;
     if (Object.hasOwn(builds, type) && (plantBlocksBuilding(tile) || queuedPlantClearance(tile))) return true;
     if (type === 'field') return !tile.floor && ['grass', 'stump'].includes(tile.type);
@@ -3122,10 +3134,10 @@
       if (pos !== undefined && s.stock[key] > 0) s.stacks.push({ pos, key, amount: s.stock[key] });
     }
   }
-  const pileAt = (s, pos) => s.piles.find(pile => pile.pos === pos);
+  const pileAt = (s, pos, key) => s.piles.find(pile => pile.pos === pos && (key === undefined ? !isBody(pile.key) : pile.key === key));
   const stackAt = (s, pos) => s.stacks.find(stack => stack.pos === pos);
   function takeItem(s, pos, key) {
-    const pile = pileAt(s, pos), items = pile ? s.piles : s.stacks;
+    const pile = pileAt(s, pos, key), items = pile ? s.piles : s.stacks;
     const item = pile ?? stackAt(s, pos);
     if (!item || item.key !== key || item.amount < 1) return false;
     if (--item.amount === 0) items.splice(items.indexOf(item), 1);
@@ -3147,6 +3159,72 @@
     addPile(s, c.pos, gearKey(c.gear), 1);
     delete c.gear;
     delete c.shieldReadyAt;
+  }
+  function leaveBody(s, c) {
+    c.body = { clothed: true };
+    if (c.gear) c.body.gear = c.gear;
+    delete c.gear;
+    delete c.shieldReadyAt;
+    addPile(s, c.pos, bodyKey(c), 1);
+  }
+  function bodyLocation(s, key) {
+    const item = s.piles.find(pile => pile.key === key);
+    if (item) return { item, pos: item.pos };
+    const stored = s.stacks.find(stack => stack.key === key);
+    if (stored) return { item: stored, pos: stored.pos, stored: true };
+    const carrier = campCrew(s).find(person => person.carry?.key === key);
+    return carrier ? { carrier, pos: carrier.pos } : null;
+  }
+  function setBodyOrder(s, key, order) {
+    const body = bodyOwner(s, key)?.body;
+    if (s.result || !body || body.grave !== undefined || ![null, 'strip', 'bury'].includes(order) ||
+        (body.order ?? null) === order || order === 'strip' && !body.clothed && !body.gear) return false;
+    if (order === null) delete body.order;
+    else body.order = order;
+    for (const c of campCrew(s)) {
+      if (c.carry?.key === key) { dropCarried(s, c); c.task = null; }
+      else if (c.task?.key === key && (c.task.job === 'haul' || bodyJobs.includes(c.task.job))) c.task = null;
+    }
+    return true;
+  }
+  const emptyGrave = tile => tile.type === 'grave' && tile.buried === undefined && !tile.order;
+  const hasOpenGrave = s => [...tilePositions(s, 'grave')].some(pos => emptyGrave(s.tiles[pos]));
+  function burialDestination(s, c, previous, key) {
+    const reserved = new Set(campCrew(s).filter(worker => worker !== c && worker.task?.job === 'buryBody')
+      .map(worker => worker.task.pos));
+    let pos;
+    for (const cell of tilePositions(s, 'grave')) {
+      if (emptyGrave(s.tiles[cell]) && !reserved.has(cell) && previous[cell] >= 0 &&
+          (pos === undefined || previous.steps[cell] < previous.steps[pos])) pos = cell;
+    }
+    return pos === undefined ? null : { job: 'buryBody', pos, key, path: route(previous, c.pos, pos, false) };
+  }
+  function bodyAt(s, pos, key) {
+    return !!pileAt(s, pos, key) || stackAt(s, pos)?.key === key;
+  }
+  function finishBodyWork(s, c, task, person) {
+    const { job, pos, key } = task, body = person.body;
+    c.task = null;
+    if (job === 'stripBody') {
+      if (body.clothed) addPile(s, pos, 'clothing', 1);
+      if (body.gear) addPile(s, pos, gearKey(body.gear), 1);
+      body.clothed = false;
+      delete body.gear;
+      note(s, c.name + ' снимает вещи с тела. Погибший поселенец · ' + person.name + '.', 'people');
+    } else if (job === 'collectBody') {
+      const destination = burialDestination(s, c, paths(s, c.pos), key);
+      if (!destination || !takeItem(s, pos, key)) return;
+      c.carry = { key, amount: 1 };
+      c.task = destination;
+      return;
+    } else {
+      s.tiles[pos].buried = person.id;
+      body.grave = pos;
+      delete c.carry;
+      note(s, c.name + ' завершает погребение. Погибший поселенец · ' + person.name + '.', 'story');
+    }
+    delete body.order;
+    award(s, c, 'haul', 2);
   }
   function unequip(s, id) {
     const c = campCrew(s).find(person => person.id === id);
@@ -3219,6 +3297,12 @@
     return campCrew(s).filter(person => person !== diner && person.task?.job === 'eat' && person.task.source === pos).length;
   }
   function addPile(s, pos, key, amount, urgent) {
+    if (isBody(key)) {
+      const body = { pos, key, amount: 1 };
+      if (urgent) body.urgent = true;
+      s.piles.push(body);
+      return;
+    }
     const place = cell => {
       const pile = pileAt(s, cell);
       if (!stackAt(s, cell) && (!pile || pile.key === key)) {
@@ -3308,7 +3392,7 @@
       if (pending) pending.amount += task.amount ?? other.carry.amount;
       else reservations.set(task.pos, { key: other.carry.key, amount: task.amount ?? other.carry.amount });
     }
-    const rank = (pos, key) => !marked.length ? 1 : overflow.has(pos) && stockKey(key) === 'food' ? .5 : stockpileRank(s.tiles[pos], key);
+    const rank = (pos, key) => !marked.length ? Number(!isBody(key)) : overflow.has(pos) && stockKey(key) === 'food' ? .5 : stockpileRank(s.tiles[pos], key);
     const available = (pos, key) => {
       if (previous[pos] < 0 || occupied.has(pos) || !rank(pos, key)) return 0;
       const stack = fixed.get(pos), pending = reservations.get(pos);
@@ -3337,7 +3421,7 @@
   function backhaulCargo(s, c, pos) {
     if (!workPriority(c, 'haul') || !has(c, 'backhaul')) return false;
     const crew = campCrew(s).filter(other => other !== c && other.task?.job === 'haul');
-    const candidates = s.piles.filter(item => distance(pos, item.pos) === 1 && item.key !== 'meal' && !isCarcass(item.key) &&
+    const candidates = s.piles.filter(item => distance(pos, item.pos) === 1 && item.key !== 'meal' && !isCarcass(item.key) && !isBody(item.key) &&
       !crew.some(other => other.task.pos === item.pos));
     if (!candidates.length) return false;
     const plan = storagePlan(s, c, paths(s, c.pos));
@@ -3358,7 +3442,7 @@
         if (amount > 0) {
           storeCargo(s, pos, key, amount);
           c.carry.amount -= amount;
-          effect(s, pos, 'delivery', '+' + amount + ' ' + haulLabels[key]);
+          effect(s, pos, 'delivery', '+' + amount + ' ' + cargoLabel(s, key));
           if (!c.carry.amount) delete c.carry;
           award(s, c, 'haul', 2);
           if (!c.carry && backhaulCargo(s, c, pos)) return;
@@ -3367,8 +3451,8 @@
       c.task = null;
       return;
     }
-    const source = task.relocate ? stackAt(s, pos) : pileAt(s, pos);
-    if (source?.key === key && (!isCarcass(key) || !carcassReserved(s, pos, c))) {
+    const source = task.relocate ? stackAt(s, pos) : pileAt(s, pos, key);
+    if (source?.key === key && !bodyOwner(s, key)?.body.order && (!isCarcass(key) || !carcassReserved(s, pos, c))) {
       const reachable = paths(s, c.pos);
       if (task.relocate) {
         const plan = storagePlan(s, c, reachable);
@@ -3378,7 +3462,7 @@
           return;
         }
       }
-      const capacity = isCarcass(key) ? 1 : 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
+      const capacity = isCarcass(key) || isBody(key) ? 1 : 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
       const resource = stockKey(key);
       c.carry = { key, amount: 0 };
       const pickup = (source, stored = false) => {
@@ -3546,6 +3630,12 @@
   function chooseTask(s, c) {
     const previous = paths(s, c.pos);
     if (c.carry) {
+      if (bodyOwner(s, c.carry.key)?.body.order === 'bury') {
+        const burial = burialDestination(s, c, previous, c.carry.key);
+        if (burial) return burial;
+        dropCarried(s, c);
+        return null;
+      }
       if (isCarcass(c.carry.key)) {
         const butcher = butcherTask(s, c, previous);
         if (butcher) return { job: butcher.job, pos: butcher.pos, path: route(previous, c.pos, butcher.end, false), work: 0 };
@@ -3586,6 +3676,16 @@
     live.sites ??= jobSites(s, camp, live.nav);
     const needsShelter = s.scenario === 'pioneers' && day(s) <= 4 && (live.earlyBeds ??= shelters(s)) < nearby.length;
     const hauling = workPriority(c, 'haul');
+    if (hauling) for (const person of s.colonists) {
+      const order = person.body?.order, key = bodyKey(person);
+      if (!order || others.some(worker => worker.task.key === key)) continue;
+      const item = bodyLocation(s, key)?.item;
+      if (!item) continue;
+      const end = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
+      if (end === undefined || order === 'bury' && !burialDestination(s, c, previous, item.key)) continue;
+      candidates.push({ job: order === 'strip' ? 'stripBody' : 'collectBody', pos: item.pos, end, key: item.key,
+        score: 43 - previous.steps[end] });
+    }
     const gear = Object.hasOwn(equipment, c.gearOrder) ? gearKey(c.gearOrder) : null;
     if (gear) {
       const reserved = new Set(others.filter(person => person.task.job === 'equip').map(person => person.task.pos));
@@ -3623,6 +3723,7 @@
       const pile = piles[i], relocate = i >= loose.length;
       const current = relocate ? storage.rank(pile.pos, pile.key) : 0;
       if (bestRank.get(pile.key) <= current) continue;
+      if (bodyOwner(s, pile.key)?.body.order) continue;
       if (pile.key === 'meal' && pile.amount <= mealsReserved(s, pile.pos)) continue;
       if (isCarcass(pile.key) && carcassReserved(s, pile.pos, c)) continue;
       if (isEquipment(pile.key) && (gear === pile.key || others.some(person => person.task.job === 'equip' && person.task.pos === pile.pos))) continue;
@@ -3711,7 +3812,7 @@
       if (job === 'makeGear') task.gear = gearKind;
       candidates.push(task);
     }
-    const priority = task => task.job === 'equip' ? 1 : workPriority(c, workType(task.job, task.project));
+    const priority = task => task.job === 'equip' || bodyJobs.includes(task.job) ? 1 : workPriority(c, workType(task.job, task.project));
     candidates.sort((a, b) => priority(a) - priority(b) || b.score - a.score);
     let task = null;
     for (const candidate of candidates) {
@@ -4022,6 +4123,12 @@
       if (!healer || healer.task?.patient !== c.id) { c.task = null; return; }
     }
     const resource = gathering[job];
+    const deceased = bodyJobs.includes(job) ? bodyOwner(s, task.key) : null;
+    if (bodyJobs.includes(job) && (!deceased || deceased.body.order !== (job === 'stripBody' ? 'strip' : 'bury') ||
+        (job === 'buryBody' ? c.carry?.key !== task.key || !emptyGrave(tile) : !bodyAt(s, pos, task.key)))) {
+      c.task = null;
+      return;
+    }
     if ((job === 'wood' && tile.type !== 'tree') ||
         (job === 'clearPlants' && (tile.order !== job || plantJob(tile) !== job)) ||
         (job === 'build' && (!project(tile.order) || (Object.hasOwn(footprintSizes, tile.order) && !footprintReady(s, pos)) ||
@@ -4061,6 +4168,7 @@
     if (job === 'guard') { c.energy = clamp(c.energy + 1.8); return; }
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
+    if (deceased) { finishBodyWork(s, c, task, deceased); return; }
     if (job === 'equip') {
       if (takeItem(s, pos, task.key)) {
         dropEquipment(s, c);
@@ -4619,7 +4727,7 @@
         exposure - (c.hunger >= 48 ? 1.85 : 0));
       if (c.hp <= 0) {
         dropCarried(s, c);
-        dropEquipment(s, c);
+        leaveBody(s, c);
         c.dead = true; c.task = null;
         delete c.patrol;
         delete c.defense;
@@ -4713,5 +4821,5 @@
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus,
     recoveryNeeded, isRecovering, canRecover, setRecovery,
-    stackAt, stackLimit, mealCount, carcasses, carcassCount };
+    stackAt, stackLimit, mealCount, carcasses, carcassCount, isBody, bodyKey, bodyOwner, bodyLocation, setBodyOrder, hasOpenGrave, cargoLabel };
 });

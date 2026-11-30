@@ -239,6 +239,10 @@
     const type = tile.type;
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
       drawProp(g, x, y, type, tick, tile.ready, tile.rotation);
+      if (type === 'grave' && tile.buried !== undefined) {
+        inkOval(g, '#9a936c', x + 12, y + 15, 2.2, 1.7, true);
+        inkOval(g, '#d9c388', x + 11.5, y + 14.8, .9, .75);
+      }
       return;
     }
     g.save();
@@ -458,6 +462,12 @@
       ['#574b42', 'M-2-3H3V-8L6-10 9-9 7-5H5V0H-2Z'],
       ['#b1b9ad', 'M5-10H9L8-7 4-6 3-8Z'],
       [null, 'M-8-3H-4M-8 0H-2']
+    ],
+    grave: [
+      ['#695846', 'M-9 2Q-8-3-1-4Q6-4 9 0L8 6Q2 9-7 6Z'],
+      ['#947c5a', 'M-7 3Q-5-1 0-1Q4-1 7 2L5 5Q-2 7-7 3Z'],
+      ['#888981', 'M-3 1V-6Q-3-9 0-9Q3-9 3-6V1Z'],
+      [null, 'M0-7V-2M-1.5-5H1.5M-7 3L-4 4M5 3L7 2']
     ],
     butcherTable: [
       ['#694a3b', 'M-10-4H10V8H7V3H-7V8H-10Z'],
@@ -965,12 +975,13 @@
     overviewContext.putImageData(image, 0, 0);
     overviewState = s; overviewTick = s.tick; overviewInk = ink; overviewSnow = snow;
   }
-  const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a', gear: '#e3bd79' };
+  const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a',
+    gear: '#e3bd79', bodies: '#cab7aa' };
   function terrainKey(tile, s) {
     const status = C.crops.includes(tile.type) ? C.cropStage(s, tile) : s.tick >= tile.ready ? '+' : '';
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
-      (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') +
+      (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') + (tile.buried ?? '-') +
       status + (s.tick < tile.bareUntil ? '-' : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
@@ -1654,7 +1665,7 @@
   const meatCut = new Path2D('M-7 .5Q-7-4-2-5Q.5-5.8 2-3.8Q4-2 6-2Q8-1 6.6 1.5L3.7 4.1Q.8 5.4-3 4Q-6.5 3.3-7 .5Z');
   const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
-    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad' };
+    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad', clothing: '#b8a080' };
   const pikeTip = new Path2D('M-2-2.4L4 0-2 2.4-1 0Z');
   function gearMark(g, kind, x, y, size = 1, angle = -.52) {
     g.save();
@@ -1675,13 +1686,32 @@
     }
     g.restore();
   }
-  function drawCargo(g, item, x, y, count, ink) {
+  const fallenCoat = new Path2D('M-8-2Q-1-5 4-3L7-1 5 3Q2 5-6 3L-9 1Z');
+  function drawSettlerBody(g, person, ink) {
+    const { appearance, body } = person;
+    inkOval(g, '#25282175', -.5, 3, 10, 3.2);
+    g.save();
+    g.scale(person.facing === -1 ? -1 : 1, 1);
+    g.rotate(-.13);
+    inkShape(g, fallenCoat, body.clothed ? person.color : '#c6b9a2');
+    inkShape(g, sleepSeam, null, body.clothed ? accents[appearance.accent] : '#8d8476');
+    if (body.gear) gearMark(g, body.gear, -2, 0, .47, .18);
+    g.translate(6.4, -.4);
+    g.rotate(Math.PI / 2);
+    g.scale(.7, .7);
+    drawSettlerHead(g, appearance, ink, 0, true);
+    g.restore();
+  }
+  function drawCargo(g, s, item, x, y, count, ink) {
     g.save();
     g.translate(x, y);
     const color = cargoColors[item.key];
     const carcass = C.carcasses[item.key];
     const gear = C.equipmentItems[item.key];
-    if (gear) {
+    const person = C.bodyOwner(s, item.key);
+    if (person) {
+      drawSettlerBody(g, person, ink);
+    } else if (gear) {
       inkOval(g, '#25282166', 0, 2.8, 7.5, 2);
       gearMark(g, gear, 0, 0);
     } else if (carcass) {
@@ -1715,7 +1745,7 @@
       inkShape(g, item.key === 'meds' ? medicineMark : bundleTie, null, '#675348');
     }
     if (item.urgent) inkOval(g, '#f7d58e', 5, -6, 1.2, 1.3, true);
-    if (count) {
+    if (count && !person) {
       g.font = 'bold 7px system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.lineWidth = 1.65; g.strokeStyle = '#252521'; g.fillStyle = '#fff1d4';
       const label = String(item.amount);
@@ -1918,7 +1948,7 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo, body } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     const ink = graphics === 'ink';
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
@@ -2040,8 +2070,8 @@
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
         const x = col * T + 12, y = row * T + 13;
-        if (pile === cargo) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
-        drawCargo(g, pile, x, y, view.scale >= .9, ink);
+        if (pile === cargo || pile.key === body) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
+        drawCargo(g, s, pile, x, y, view.scale >= .9, ink);
       }
     }
     for (const animal of animals) {
@@ -2100,7 +2130,7 @@
         if (c.gear === 'buckler') gearMark(g, c.gear, x + facing * (armed ? 5 : 4), y - 3, armed ? .8 : .62);
         else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
-        if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);
+        if (c.carry) drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
       }
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
