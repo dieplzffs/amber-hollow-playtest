@@ -879,11 +879,17 @@
     }
   }
   function outlineCells(g, cells, color) {
-    const [first, last = first] = cells;
-    const x = first % W, y = Math.floor(first / W), otherX = last % W, otherY = Math.floor(last / W);
+    if (!cells.length) return;
+    let left = W, right = 0, top = H, bottom = 0;
+    for (const pos of cells) {
+      const col = pos % W, row = Math.floor(pos / W);
+      left = Math.min(left, col);
+      right = Math.max(right, col);
+      top = Math.min(top, row);
+      bottom = Math.max(bottom, row);
+    }
     g.strokeStyle = color;
-    g.strokeRect(Math.min(x, otherX) * T + .5, Math.min(y, otherY) * T + .5,
-      (Math.abs(x - otherX) + 1) * T - 1, (Math.abs(y - otherY) + 1) * T - 1);
+    g.strokeRect(left * T + .5, top * T + .5, (right - left + 1) * T - 1, (bottom - top + 1) * T - 1);
   }
   function outlineArea(g, inside, left, right, firstRow, lastRow) {
     g.strokeStyle = '#e7bd88';
