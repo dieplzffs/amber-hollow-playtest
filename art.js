@@ -642,8 +642,9 @@
     ironWall: ['#75888f', '#b5c4c3', '#4c626c'],
     door: ['#98714f', '#c6a17a', '#694836']
   };
-  const doorPanel = roundedPath(-6.5, -4.8, 13, 9.6, 1.1);
-  const doorBoards = new Path2D('M-4-3V3M0-3V3M4-3V3');
+  const doorFrame = roundedPath(-7.3, -5.1, 14.6, 10.2, 1.1);
+  const doorLeaf = roundedPath(-6.6, -4.4, 6.6, 8.8, .6);
+  const doorBoards = new Path2D('M-4.8-3V3M-2.9-3V3');
   const doorVertical = mask => Number(!!(mask & wallUp)) + Number(!!(mask & wallDown)) >
     Number(!!(mask & wallLeft)) + Number(!!(mask & wallRight));
   function drawWallRim(g, x, y, mask) {
@@ -653,7 +654,21 @@
     g.fill(wallShapes[mask].rim);
     g.restore();
   }
-  function drawWallFace(g, type, x, y, mask, snow, rotation) {
+  function drawDoorLeaves(g, open) {
+    g.save();
+    g.clip(doorFrame);
+    for (const side of [1, -1]) {
+      g.save();
+      g.scale(side, 1);
+      g.translate(-5.4 * open, 0);
+      inkShape(g, doorLeaf, '#c19465');
+      inkShape(g, doorBoards, null, wallFinish.door[2]);
+      inkOval(g, '#ead39a', -1.4, .1, .64, .88, true);
+      g.restore();
+    }
+    g.restore();
+  }
+  function drawWallFace(g, type, x, y, mask, snow, rotation, leaves = true) {
     const [face, light, dark] = wallFinish[type];
     g.save();
     g.translate(x + T / 2, y + T / 2);
@@ -661,9 +676,8 @@
     g.fill(wallShapes[mask].face);
     if (type === 'door') {
       g.rotate((rotation ?? Number(doorVertical(mask))) * Math.PI / 2);
-      inkShape(g, doorPanel, '#c19465');
-      inkShape(g, doorBoards, null, dark);
-      inkOval(g, '#ead39a', 5.3, .3, 1.05, .95, true);
+      inkShape(g, doorFrame, '#514438');
+      if (leaves) drawDoorLeaves(g, 0);
     } else {
       const horizontal = !mask || (mask & (wallLeft | wallRight)) !== 0;
       const vertical = mask & (wallUp | wallDown);
@@ -1042,7 +1056,7 @@
     }
     // Lay down the complete rim before any wall faces so no rim covers a joint.
     for (const { x, y, mask } of wallsOnScreen) drawWallRim(ctx, x, y, mask);
-    for (const wall of wallsOnScreen) drawWallFace(ctx, wall.type, wall.x, wall.y, wall.mask, wall.snow, wall.rotation);
+    for (const wall of wallsOnScreen) drawWallFace(ctx, wall.type, wall.x, wall.y, wall.mask, wall.snow, wall.rotation, false);
     for (const index of ordersOnScreen) {
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
@@ -1702,16 +1716,26 @@
     } else if (large) drawTerrainChunks(g, s, ink, viewport, view);
     else g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
       ground.width / rasterScale, ground.height / rasterScale);
+    const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
+    const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
+    const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
+    const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
+    for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col;
+      const tile = s.tiles[pos];
+      if (tile.type !== 'door') continue;
+      g.save();
+      g.translate((col + .5) * T, (row + .5) * T);
+      g.rotate((tile.rotation ?? doorRotation(s.tiles, pos, false)) * Math.PI / 2);
+      drawDoorLeaves(g, C.doorAmount(s, pos, blend, reduced));
+      g.restore();
+    }
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
     if (s.tick > 4 && daylight < 1) {
       rect(g, `rgba(24, 33, 60, ${.51 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);
     }
     beam(g, s, timestamp);
-    const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
-    const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
-    const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
-    const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
     const zone = zoneEdit ?? (target !== null ? C.zoneAt(s, target) : null);
     if (zone && !lowDetail) outlineZone(g, s, zone, left, right, firstRow, lastRow);
     else if (target !== null) outlineCells(g, C.buildingCells(s, target), '#e7bd88');
@@ -1810,12 +1834,13 @@
         (wolf && c.defense.swingAt <= s.tick + 1);
       const drawBack = !hit && !reduced && (windup || preparing) ? .5 + .5 * blend : 0;
       const lean = thrust * 5 - drawBack * 3;
-      const x = Math.round(((c.from % W) * (1 - blend) + (c.pos % W) * blend) * T + 12 + rx + Math.cos(angle) * lean);
-      const y = Math.round((Math.floor(c.from / W) * (1 - blend) + Math.floor(c.pos / W) * blend) * T + 15 + ry + Math.sin(angle) * lean);
+      const stride = C.settlerStride(s, c, blend);
+      const x = Math.round(((c.from % W) * (1 - stride) + (c.pos % W) * stride) * T + 12 + rx + Math.cos(angle) * lean);
+      const y = Math.round((Math.floor(c.from / W) * (1 - stride) + Math.floor(c.pos / W) * stride) * T + 15 + ry + Math.sin(angle) * lean);
       if (c.id === selected || group?.has(c.id) || c.drafted) {
         g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
-      drawSettler(g, c, x, y, c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
+      drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
       if (hit || windup || hunting || c.defense || c.drafted || c.patrol !== undefined) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing);
       workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
       if (c.carry) drawCargo(g, c.carry, x + facing * 4, y - 2, false, ink);

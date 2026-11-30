@@ -303,8 +303,9 @@
       view.follow = null;
       return;
     }
-    const x = (person.from % C.W) * (1 - blend) + (person.pos % C.W) * blend;
-    const y = Math.floor(person.from / C.W) * (1 - blend) + Math.floor(person.pos / C.W) * blend;
+    const stride = C.settlerStride(state, person, blend);
+    const x = (person.from % C.W) * (1 - stride) + (person.pos % C.W) * stride;
+    const y = Math.floor(person.from / C.W) * (1 - stride) + Math.floor(person.pos / C.W) * stride;
     view.x += (view.width / 2 - (x + .5) * A.T * view.scale - view.x) * .26;
     view.y += (view.height / 2 - (y + .5) * A.T * view.scale - view.y) * .26;
     clampView();
@@ -1676,7 +1677,22 @@
           'Поселенцы приходят сюда на лечение. Лекарство восстанавливает на 12 здоровья больше.' :
           'Больничная кровать работает в закрытой комнате с доступным входом.');
         else if (tile.type === 'lamp') description('Светильник освещает ближайшие клетки после заката.');
-        else if (tile.type === 'door') description('Поселенцы проходят через дверь. Закрытая дверь сохраняет тепло.');
+        else if (tile.type === 'door') {
+          const status = el('p');
+          put(status);
+          const hold = action('Держать открытой', 'Закрытая дверь сохраняет тепло и сдерживает диких зверей.', () => {
+            if (C.setDoorHold(state, target, !tile.doorHold)) { save(); refreshStation(); }
+          });
+          put(hold);
+          refreshStation = () => {
+            const text = tile.doorOpen ? (tile.doorHold ? 'Открыта · удерживается' : 'Открыта · закроется, когда проход освободится') :
+              (tile.doorHold ? 'Закрыта · останется открытой после прохода' : 'Закрыта · открывается при проходе');
+            if (status.textContent !== text) status.textContent = text;
+            hold.setAttribute('aria-pressed', String(!!tile.doorHold));
+            hold.classList.toggle('chosen', !!tile.doorHold);
+          };
+          refreshStation();
+        }
         else if (C.walls.includes(tile.type)) {
           description('Стена соединяется с соседними секциями и закрывает помещение.');
           put(action('Поставить дверь в стене', '3 древесины', () => queueBuild(target, 'door')));
@@ -2209,9 +2225,10 @@
       elapsed -= tickMs;
       hasAdvanced = true;
       for (const event of C.takeEffects(state)) {
+        playWorldSound(event);
+        if (event.kind === 'doorOpen' || event.kind === 'doorClose') continue;
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
         effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
-        playWorldSound(event);
       }
       hud();
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||

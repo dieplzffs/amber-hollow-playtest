@@ -162,7 +162,7 @@
     wall: { name: 'Деревянная стена', cost: 2, time: 3, text: 'Соединяется с соседними стенами' },
     stoneWall: { name: 'Каменная стена', cost: 3, material: 'stone', time: 5, text: 'Кладка из добытого камня. Подходит для закрытых помещений' },
     ironWall: { name: 'Железная стена', cost: 2, material: 'iron', time: 5, text: 'Каркас из выплавленного железа' },
-    door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Пропускает поселенцев и закрывает помещение' },
+    door: { name: 'Деревянная дверь', cost: 3, time: 4, text: 'Открывается для поселенцев и удерживает тепло, когда закрыта' },
     floor: { name: 'Дощатый пол', cost: 1, time: 2, text: 'Настил под мебелью и в проходах' },
     stoneFloor: { name: 'Каменный пол', cost: 1, material: 'stone', time: 3, text: 'Плиты под мебелью и в проходах' },
     sleepSpot: { name: 'Спальное место', cost: 0, time: 1, text: 'Место для сна на земле. Под крышей защищает от непогоды' },
@@ -965,6 +965,25 @@
   const walkable = new Set([...furniture, 'furniturePart', 'grass', 'bridge', 'path', 'plot', 'field', 'herbs', 'stump',
     'reeds', 'wildHerbs', 'clearedRuin', 'spring', 'oldMill', 'clearedMill']);
   const passable = tile => walkable.has(tile.type);
+  const doorSwing = .26;
+  function setDoorHold(s, pos, hold) {
+    const tile = s.tiles[pos];
+    if (s.result || tile?.type !== 'door' || tile.order === 'dismantle') return false;
+    if (hold) tile.doorHold = true;
+    else delete tile.doorHold;
+    return true;
+  }
+  function doorAmount(s, pos, blend, reduced = false) {
+    const tile = s.tiles[pos];
+    if (tile.doorChangedAt !== s.tick || reduced) return Number(!!tile.doorOpen);
+    const progress = Math.min(1, blend / doorSwing);
+    return tile.doorOpen ? progress : 1 - progress;
+  }
+  function settlerStride(s, person, blend) {
+    const tile = s.tiles[person.pos];
+    return person.from !== person.pos && tile.type === 'door' && tile.doorOpen && tile.doorChangedAt === s.tick ?
+      Math.max(0, (blend - doorSwing) / (1 - doorSwing)) : blend;
+  }
   function campGround(s) {
     const camp = campPosition(s);
     return [camp, ...neighbors(camp)].find(pos => passable(s.tiles[pos])) ?? campCrew(s)[0]?.pos ?? camp;
@@ -1057,6 +1076,7 @@
     if (before === type) return;
     tile.type = type;
     if (before === 'field') delete tile.fieldZoneId;
+    if (before === 'door') { delete tile.doorOpen; delete tile.doorHold; delete tile.doorChangedAt; }
     const live = runtime.get(s);
     live?.furniture.clear();
     if (live) live.sites = null;
@@ -1478,8 +1498,9 @@
       if ((s.tick + animal.id) % period) continue;
       const spots = [animal.pos, ...neighbors(animal.pos).filter(pos => {
         const tile = s.tiles[pos];
-        return distance(animal.origin, pos) <= range + (fleeing ? 3 : 0) && !tile.floor && !tile.order && !tile.stockpile &&
-          (bareGround(tile) || tile.type === 'reeds' || tile.type === 'wildHerbs') && !occupied.has(pos) && !peopleAt.has(pos);
+        const accessible = tile.type === 'door' ? tile.doorOpen : !tile.floor && !tile.order && !tile.stockpile &&
+          (bareGround(tile) || tile.type === 'reeds' || tile.type === 'wildHerbs');
+        return distance(animal.origin, pos) <= range + (fleeing ? 3 : 0) && accessible && !occupied.has(pos) && !peopleAt.has(pos);
       })];
       const score = pos => {
         const drift = valleySample(s.seed ^ animal.id, pos % W + s.tick * 3, Math.floor(pos / W));
@@ -1530,8 +1551,11 @@
     delete wolf.biteAt;
     wolf.behavior = victim ? 'stalking' : 'roaming';
     if ((s.tick + wolf.id) % (victim ? 2 : 5)) return;
-    const spots = [wolf.pos, ...neighbors(wolf.pos).filter(pos => distance(pos, wolf.origin) <= 9 &&
-      walkable.has(s.tiles[pos].type) && !occupied.has(pos) && !peopleAt.has(pos))];
+    const spots = [wolf.pos, ...neighbors(wolf.pos).filter(pos => {
+      const tile = s.tiles[pos];
+      return distance(pos, wolf.origin) <= 9 && (tile.type === 'door' ? tile.doorOpen : passable(tile)) &&
+        !occupied.has(pos) && !peopleAt.has(pos);
+    })];
     const focus = victim?.pos ?? wolf.origin;
     const score = pos => -distance(pos, focus) * (victim ? 5 : .55) +
       valleySample(s.seed ^ wolf.id, pos % W + s.tick, Math.floor(pos / W)) * 3;
@@ -1775,6 +1799,28 @@
   }
   const buildings = (s, type) => largeMap ? navigationGrid(s).byType.get(type)?.size ?? 0 : s.tiles.filter(t => t.type === type).length;
   const sealsRoom = tile => walls.includes(tile.type) || tile.type === 'door';
+  function updateDoors(s, crew) {
+    const doors = tilePositions(s, 'door');
+    if (!(doors.size ?? doors.length)) return;
+    const crossing = new Set();
+    for (const person of crew) if (!person.dead) {
+      crossing.add(person.pos);
+      crossing.add(person.from);
+    }
+    for (const animal of activeAnimals(s)) {
+      if (s.tiles[animal.pos]?.doorOpen) crossing.add(animal.pos);
+      if (s.tiles[animal.from]?.doorOpen) crossing.add(animal.from);
+    }
+    for (const pos of doors) {
+      const tile = s.tiles[pos];
+      const open = crossing.has(pos) || !!(tile.doorOpen && tile.doorHold);
+      if (open === !!tile.doorOpen) continue;
+      if (open) tile.doorOpen = true;
+      else delete tile.doorOpen;
+      tile.doorChangedAt = s.tick;
+      effect(s, pos, open ? 'doorOpen' : 'doorClose', null);
+    }
+  }
   function indoorTiles(s) {
     const live = runtime.get(s);
     if (live?.indoors) return live.indoors;
@@ -1828,6 +1874,20 @@
       }
     }
     return indoorSleeping(s).filter(pos => warm.has(pos));
+  }
+  function doorDrafts(s) {
+    const open = new Set([...tilePositions(s, 'door')].filter(pos => s.tiles[pos].doorOpen));
+    if (!open.size) return null;
+    const indoors = indoorTiles(s);
+    const pending = [...open].filter(pos => neighbors(pos).some(cell => !indoors[cell] && !sealsRoom(s.tiles[cell])));
+    const draft = new Set(pending);
+    for (let i = 0; i < pending.length; i++) for (const pos of neighbors(pending[i])) {
+      if ((indoors[pos] || open.has(pos)) && !draft.has(pos)) {
+        draft.add(pos);
+        pending.push(pos);
+      }
+    }
+    return draft;
   }
   const legacyBeds = s => buildings(s, 'hut') * 2 + buildings(s, 'damagedHut');
   const shelters = s => legacyBeds(s) + indoorSleeping(s).length;
@@ -3207,6 +3267,7 @@
           c.energy = clamp(c.energy - .5 * skillEase(c, 'haul'));
           task.stride = (task.stride ?? 0) + skillPace(c, 'haul') - 1;
           if (task.path.length && passable(s.tiles[task.path[0]]) &&
+              ![c.from, c.pos, task.path[0]].some(pos => s.tiles[pos].type === 'door') &&
               (task.stride >= 1 || skillRhythm(s, c, 'haul'))) {
             if (task.stride >= 1) task.stride--;
             c.pos = task.path.shift();
@@ -3683,6 +3744,8 @@
     const rationedMeal = s.rations === 'light' && s.tick % DAY === 16;
     const mealtime = s.tick % 16 === 0 || (s.weather === 'cold' && s.tick % DAY === 40);
     const warmMeal = mealtime && !rationedMeal && indoorFurniture(s, 'table').length > 0;
+    const cold = s.weather === 'cold' && (s.tick % DAY >= 37 || s.tick % DAY < 3);
+    const drafts = cold ? doorDrafts(s) : null;
     for (const [i, c] of group.entries()) {
       c.from = c.pos;
       if (rationedMeal) {
@@ -3690,14 +3753,15 @@
         c.mood = clamp(c.mood - 8);
       } else if (mealtime && c.task?.job !== 'eat' && !beginMeal(s, c) && !eatRaw(s, c, warmMeal)) skipped.push(c.name);
       const exposed = i >= beds && s.tick % DAY >= 37;
-      const cold = s.weather === 'cold' && (s.tick % DAY >= 37 || s.tick % DAY < 3);
       const { friend, tension, company } = nearbyBonds(s, c, group.filter(other => !other.dead));
       const companyMood = (c.trait === 'social' && company ? .17 : 0) + (friend ? .16 : 0) - (tension ? .2 : 0);
       c.mood = clamp(c.mood + .17 + companyMood + rank(c, 'resolve') * .06 - c.hunger / 125 - (c.sick ? .24 : 0) -
         (exposed ? .55 : 0) - (s.weather === 'rain' && c.trait !== 'calm' ? .13 : 0));
       if (c.sick) c.sick--;
       const warm = c.task?.job === 'rest' && c.pos === assignedBeds[i - hutBeds] && warmBeds.includes(c.pos);
-      const exposure = cold ? profile.chill * (i >= beds ? 2.2 : warm ? 0 : .37) * (has(c, 'linings') ? .6 : 1) : 0;
+      const draft = drafts?.has(c.pos);
+      const exposure = cold ? profile.chill * (i >= beds ? 2.2 : (warm ? 0 : .37) + (draft ? .37 : 0)) *
+        (has(c, 'linings') ? .6 : 1) : 0;
       c.hp = clamp(c.hp + (c.sick ? (c.trait === 'careful' ? -.29 : -.52) - (c.ailment === 'frost' ? .24 : 0) : .29) -
         exposure - (c.hunger >= 48 ? 1.85 : 0));
       if (c.hp <= 0) {
@@ -3712,6 +3776,7 @@
       else if (!defendAgainstWolves(s, c, wolves)) work(s, c, friend);
       if (c.pos !== c.from) c.facing = settlerFacing(c);
     }
+    updateDoors(s, group);
     if (skipped.length) note(s, 'Без трапезы остались: ' + skipped.join(', ') + '.', 'bad');
     if (s.tick % DAY === 35) updateBonds(s, campCrew(s));
     const traveling = !!s.trails?.active;
@@ -3775,7 +3840,8 @@
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
     plantJob, berryBush,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
-    walls, floors, furniture, rotatableBuilds, heatedBeds, recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
+    walls, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
+    recipes, smeltable, setSmelt, setCut, species, activeAnimals, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, mealPolicies, kitchenMealTarget, setMealPolicy,
