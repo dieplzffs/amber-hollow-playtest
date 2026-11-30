@@ -914,19 +914,21 @@
   let landscapeState, landscapeTick, landscapeInk, groundBounds, rasterScale;
   const overview = document.createElement('canvas');
   const overviewContext = overview.getContext('2d');
-  let overviewState, overviewTick, overviewInk;
+  let overviewState, overviewTick, overviewInk, overviewSnow;
   let terrainRevision = 0;
   function invalidateTerrain() { landscapeState = overviewState = null; terrainRevision++; }
   function overviewTerrain(s, ink) {
-    if (overviewState === s && overviewTick === s.tick && overviewInk === ink) return;
+    const snow = s.weather === 'cold';
+    if (overviewState === s && overviewTick === s.tick && overviewInk === ink && overviewSnow === snow) return;
     if (overview.width !== W || overview.height !== H) { overview.width = W; overview.height = H; }
     const image = overviewContext.createImageData(W, H), palette = ink ? inkPalettes : valleyPalettes;
     const symbols = { tree: ink ? '#405042' : '#43593c', ironVein: '#7d8c9a', copperVein: '#ac7757', rock: '#8a8980',
       boulder: '#76786f', path: '#ab885d', bridge: '#c5a77a', wreck: '#765642', field: '#947647' };
+    const frost = snow ? palette.frost[1] : null;
     const colors = new Map();
     for (let pos = 0; pos < s.tiles.length; pos++) {
       const tile = s.tiles[pos];
-      const land = wet(tile.type) ? palette.water[0] : (palette[tile.biome] ?? palette.grass)[0];
+      const land = wet(tile.type) ? palette.water[0] : frost ?? (palette[tile.biome] ?? palette.grass)[0];
       const built = wallType(tile.type) || Object.hasOwn(C.builds, tile.type);
       const color = tile.order ? '#c0cdb0' : tile.floor ? '#b0936f' : symbols[tile.type] ?? (built ? '#b88963' : land);
       if (!colors.has(color)) colors.set(color, parseInt(color.slice(1), 16));
@@ -937,7 +939,7 @@
       image.data[offset + 3] = 255;
     }
     overviewContext.putImageData(image, 0, 0);
-    overviewState = s; overviewTick = s.tick; overviewInk = ink;
+    overviewState = s; overviewTick = s.tick; overviewInk = ink; overviewSnow = snow;
   }
   const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a' };
   function terrainKey(tile, s) {
@@ -995,11 +997,12 @@
       ctx.setTransform(scale, 0, 0, scale, -chunk.x * T * scale, -chunk.y * T * scale);
       paintLandscape(ctx, s, chunk.cells, ink, snow, rooms);
       chunk.painted = chunk.signature;
+      chunk.snow = snow;
     }
-    if (visible.some(chunk => !chunk.surface)) overviewTerrain(s, ink);
+    if (visible.some(chunk => !chunk.surface || chunk.snow !== snow)) overviewTerrain(s, ink);
     for (const chunk of visible) {
       const { x, y, width, height, surface } = chunk;
-      if (surface) g.drawImage(surface, x * T, y * T, width * T, height * T);
+      if (surface && chunk.snow === snow) g.drawImage(surface, x * T, y * T, width * T, height * T);
       else {
         g.imageSmoothingEnabled = false;
         g.drawImage(overview, x, y, width, height, x * T, y * T, width * T, height * T);
@@ -2009,7 +2012,7 @@
       if (c.id === selected || group?.has(c.id) || c.drafted) {
         g.strokeStyle = c.drafted ? '#a9dccc' : '#f7c481'; g.beginPath(); g.ellipse(x, y + 3, 8, 4, 0, 0, Math.PI * 2); g.stroke();
       }
-      const sleeping = c.task?.job === 'rest' && c.task.pos === c.pos && !c.task.path.length &&
+      const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
         !c.drafted && !c.defense && (c.pos === c.from || stride > .9);
       if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
       else {

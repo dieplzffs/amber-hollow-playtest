@@ -60,7 +60,10 @@
   const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
     task?.job === 'butcher' ? (task.source !== undefined ? 'Идёт за тушей' : task.path.length ? 'Несёт тушу к столу' : 'Разделывает тушу') :
     task?.job === 'guard' ? (task.path.length ? 'Идёт на позицию' : 'Держит позицию') :
+    task?.job === 'shelter' ? (task.path.length ? 'Идёт под крышу' : 'Пережидает мороз') :
+    task?.job === 'convalesce' ? (task.path.length ? 'Идёт отдыхать' : 'Восстанавливается') :
     task?.project === 'field' ? 'Засевает поле' : taskLabels[task?.job] || 'Свободен';
+  const shelterLabels = { outside: 'На воздухе', covered: 'Под крышей', draft: 'Сквозняк', heated: 'Обогревается', heatedDraft: 'Обогревается, но есть сквозняк' };
   const tileLabels = { tree: 'Дерево', stump: 'Пень', path: 'Тропа', grass: 'Поляна', water: 'Река',
     bridge: 'Мостки', rock: 'Камень', hut: 'Хижина', plot: 'Грядка', infirmary: 'Лазарет',
     pantry: 'Амбар', herbs: 'Аптекарская грядка', beacon: 'Сигнальная башня', wreck: 'Размытые мостки', damagedHut: 'Хижина с повреждённой крышей',
@@ -150,6 +153,18 @@
   }
   const condition = c => c.dead ? 'Погиб' : c.sick ? C.ailments[c.ailment ?? 'fever'] : '';
   const role = c => condition(c) || (C.journeyOf(state, c) ? 'В походе' : C.jobs[c.job]);
+  const settlerNeeds = {
+    critical: ['meds', 'Тяжёлое состояние'], sick: ['meds', 'Нужна помощь'], hunger: ['food', 'Сильный голод'],
+    recovery: ['moon', 'Восстанавливается'], shelter: ['snow', 'Идёт в укрытие']
+  };
+  function settlerNeed(c) {
+    if (c.dead || C.away(state, c)) return '';
+    if (c.hp < 36) return 'critical';
+    if (c.sick) return 'sick';
+    if (c.hunger >= 48) return 'hunger';
+    if (C.isRecovering(c)) return 'recovery';
+    return c.task?.job === 'shelter' && c.task.path.length ? 'shelter' : '';
+  }
   function journalBadge() {
     $('journal-badge').hidden = unread === 0;
     $('journal-badge').textContent = unread > 9 ? '9+' : unread;
@@ -244,14 +259,20 @@
       if ($('threat-phase').textContent !== phase) $('threat-phase').textContent = phase;
     }
     updateJournal();
-    const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), isSelected(c.id)])]);
+    const needs = state.colonists.map(settlerNeed);
+    const signature = JSON.stringify([settings.graphics, state.colonists.map((c, i) =>
+      [c.id, role(c), Math.floor(c.hp), isSelected(c.id), needs[i]])]);
     if (peopleKey === signature) return;
     if ($('people').dataset.graphics !== settings.graphics || $('people').childElementCount !== state.colonists.length ||
         state.colonists.some((c, i) => $('people').children[i].dataset.person !== String(c.id))) {
       $('people').dataset.graphics = settings.graphics;
       $('people').replaceChildren(...state.colonists.map(c => {
         const button = el('button', undefined, 'person');
-        button.append(portraitFor(c), meter(c.hp, c.hp < 55 || c.sick));
+        const badge = el('span', undefined, 'settler-need');
+        badge.setAttribute('aria-hidden', 'true');
+        badge.hidden = true;
+        badge.append(el('i'));
+        button.append(portraitFor(c), badge, meter(c.hp, c.hp < 55 || c.sick));
         button.dataset.person = c.id;
         button.addEventListener('click', () => focusPerson(c.id, true));
         return button;
@@ -260,8 +281,20 @@
     state.colonists.forEach((c, i) => {
       const button = $('people').children[i];
       const label = c.name + ' · ' + role(c);
-      button.title = label;
-      button.setAttribute('aria-label', label + ' · Здоровье ' + Math.floor(c.hp) + '%');
+      const need = needs[i];
+      const badge = button.children[1];
+      const description = need ? ' · ' + settlerNeeds[need][1] : '';
+      button.title = label + description;
+      button.setAttribute('aria-label', label + ' · Здоровье ' + Math.floor(c.hp) + '%' + description);
+      if (badge.dataset.need !== need) {
+        badge.dataset.need = need;
+        badge.hidden = !need;
+        if (need) {
+          const icon = settlerNeeds[need][0];
+          badge.firstElementChild.dataset.icon = icon;
+          A.icon(badge.firstElementChild, icon);
+        }
+      }
       button.classList.toggle('dead', c.dead);
       button.setAttribute('aria-pressed', isSelected(c.id));
       button.lastElementChild.classList.toggle('warning', c.hp < 55 || c.sick > 0);
@@ -380,7 +413,7 @@
   const pointers = new Map();
   let middlePan = null;
   let selecting = false, selectionBox = null;
-  let moved = false, origin, mark = null, draft = [], validDraft = [], placementRotation, zoneEdit = null, copying = false, moveTargeting = null;
+  let moved = false, origin, mark = null, draft = [], validDraft = [], draftKey, placementRotation, zoneEdit = null, copying = false, moveTargeting = null;
   const wallPlacement = () => placing === 'fence' || C.walls.includes(placing);
   const batchPlacement = () => !!zoneEdit || wallPlacement() || C.floors.includes(placing) ||
     ['dismantle', 'cancel', 'chopArea', 'berryArea', 'mineArea', 'clearArea', 'field', 'stockpile', 'removeStockpile'].includes(placing);
@@ -425,17 +458,24 @@
     return cells;
   }
   function updateDraft(start = null, end = null) {
+    const supply = state.stock[C.material(placing)] ?? 0;
+    const key = `${start}|${end}|${placing}|${placementRotation}|${perimeter}|${zoneEdit?.id}|${state.tick}|${supply}`;
+    if (draftKey === key) return;
+    draftKey = key;
     draft = placementDraft(start, end);
     validDraft = zoneEdit ? C.zoneEditCells(state, draft, zoneEdit, placing === 'expandZone') :
       draft.length ? C.placementCells(state, draft, placing, placementRotation) : [];
     draftTotal.hidden = !draft.length;
     if (!draft.length) return;
     const cost = (C.project(placing)?.cost ?? 0) * validDraft.length;
+    const short = cost - supply;
     const blocked = draft.length - validDraft.length;
-    draftTotal.textContent = C.footprintSizes[placing] ? footprintText(placing, C.buildRotation(state, draft[0], placing, placementRotation)) +
+    const summary = C.footprintSizes[placing] ? footprintText(placing, C.buildRotation(state, draft[0], placing, placementRotation)) +
       ' · ' + (blocked ? 'место занято или нет прохода' : cost ? cost + supplyName(placing) : 'Без затрат') :
       plural(validDraft.length, ['клетка', 'клетки', 'клеток']) + (cost ? ' · до ' + cost + supplyName(placing) : '') +
       (blocked ? ' · пропуск ' + blocked : '');
+    draftTotal.dataset.short = String(short > 0);
+    draftTotal.textContent = summary + (short > 0 ? ' · не хватает ' + short : '');
   }
   function point(event) {
     const b = canvas.getBoundingClientRect();
@@ -1712,7 +1752,15 @@
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
       let progress, refreshStation;
+      const cover = el('p', undefined, 'shelter-status');
+      const refreshCover = () => {
+        const shelter = C.shelterAt(state, target);
+        cover.hidden = shelter === 'outside' && !['bed', 'sleepSpot', 'hospitalBed', 'stove'].includes(tile.type);
+        const text = 'Укрытие · ' + shelterLabels[shelter];
+        if (cover.textContent !== text) cover.textContent = text;
+      };
       updatePanel = () => {
+        refreshCover();
         if (originalTile !== tileState()) {
           const scroll = body.scrollTop;
           paintSheet(); body.scrollTop = scroll;
@@ -1725,6 +1773,8 @@
       title(tile.stockpile ? 'Складская зона' : zone?.type === 'field' ? C.builds.field.name :
         tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
         tile.type === 'tree' && tile.biome === 'birch' ? 'Берёза' : C.berryBush(tile) ? 'Ягодный куст' : tileLabels[tile.type] ?? C.builds[tile.type]?.name);
+      put(cover);
+      refreshCover();
       if (parts.length) {
         description('Размер · ' + footprintText(C.footprintSizes[plan] ? plan : tile.type, tile.orderRotation ?? tile.rotation));
       }
@@ -1801,7 +1851,7 @@
           'На полке защищены от порчи 8 порций. Под крышей лагеря теперь помещается ' + C.protectedFood(state) + ' порций.' :
           'Поставьте полку в закрытой комнате с доступным входом, чтобы хранить еду.');
         else if (tile.type === 'hospitalBed') description(C.indoorFurniture(state, 'hospitalBed').includes(target) ?
-          'Поселенцы приходят сюда на лечение. Лекарство восстанавливает на 12 здоровья больше.' :
+          'Здесь быстрее восстанавливается здоровье. Лекарство даёт дополнительно 12 здоровья.' :
           'Больничная кровать работает в закрытой комнате с доступным входом.');
         else if (tile.type === 'lamp') description('Светильник освещает ближайшие клетки после заката.');
         else if (C.entrances.includes(tile.type)) {
@@ -1828,10 +1878,8 @@
           description('Стена соединяется с соседними секциями и закрывает помещение.');
           put(action('Поставить дверь в стене', '3 древесины', () => queueBuild(target, 'door')));
         }
-        else if (tile.type === 'stove') description(C.indoorTiles(state)[target] ?
-          'Во время морозов жаровня греет спящих в этой комнате.' :
-          'Жаровня греет только закрытую комнату.');
-        else description(C.indoorTiles(state)[target] ? 'Пол в закрытом помещении.' : 'Пол под открытым небом.');
+        else if (tile.type === 'stove') description('Жаровня защищает от мороза в закрытой комнате.');
+        else if (tile.floor && !C.indoorTiles(state)[target]) description('Пол под открытым небом.');
         if (C.furniture.includes(tile.type) && !tile.floor) {
           put(action('Настелить пол', '1 древесина', () => queueBuild(target, 'floor')));
         } else if (tile.floor && ['grass', 'stump', 'path'].includes(tile.type)) {
@@ -2026,8 +2074,14 @@
         }));
       }
       description(C.traits[c.trait].join(' · '));
-      const activity = el('p'), cargo = el('p');
-      put(activity, cargo);
+      const activity = el('p'), cargo = el('p'), cover = el('p', undefined, 'shelter-status');
+      put(activity, cargo, cover);
+      const care = action('Отправить на восстановление', 'Займёт безопасное место и отдохнёт до улучшения', () => {
+        if (C.setRecovery(state, c.id, !C.isRecovering(c))) {
+          save(); hud(); updatePanel();
+        }
+      });
+      put(care);
       const work = action('Назначить работы', '', () => openWork(c.id));
       const follow = action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
@@ -2056,6 +2110,19 @@
         const text = c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
           (c.sick ? condition(c) + ' · ' : '') + taskLabel(c.task);
         if (activity.textContent !== text) activity.textContent = text;
+        cover.hidden = c.dead || C.away(state, c);
+        if (!cover.hidden) {
+          const shelter = 'Укрытие · ' + shelterLabels[C.shelterAt(state, c.pos)];
+          if (cover.textContent !== shelter) cover.textContent = shelter;
+        }
+        const resting = C.isRecovering(c);
+        care.hidden = !C.canRecover(state, c) || !(C.recoveryNeeded(c) || resting);
+        if (!care.hidden) {
+          const label = resting ? 'Вернуть к работе' : 'Отправить на восстановление';
+          const detail = resting ? 'Покинет место отдыха' : 'Займёт безопасное место и отдохнёт до улучшения';
+          if (care.firstElementChild.textContent !== label) care.firstElementChild.textContent = label;
+          if (care.lastElementChild.textContent !== detail) care.lastElementChild.textContent = detail;
+        }
         cargo.hidden = !c.carry;
         if (c.carry) {
           const load = 'Несёт ' + c.carry.amount + ' ' + C.haulLabels[c.carry.key] + '.';

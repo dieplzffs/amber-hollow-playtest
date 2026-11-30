@@ -189,7 +189,7 @@
     kitchen: { name: 'Кухонный стол', cost: 6, time: 6, text: 'Автоматически готовит простые блюда из сырой еды' },
     butcherTable: { name: 'Разделочный стол', cost: 5, time: 5, text: 'Поселенцы приносят туши и разделывают их на сырое мясо' },
     shelf: { name: 'Складская полка', cost: 4, time: 4, text: 'Защищает 8 порций от порчи в закрытой комнате' },
-    hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Место лечения в закрытой комнате. Лекарства восстанавливают больше здоровья' },
+    hospitalBed: { name: 'Больничная кровать', cost: 7, time: 7, text: 'Под крышей ускоряет восстановление. Лекарства дают больше здоровья' },
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
     stonecutter: { name: 'Камнерезный стол', cost: 8, time: 8, text: 'Превращает 2 камня в 3 блока для стройки' },
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
@@ -205,7 +205,7 @@
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
   const modular = [...walls, 'fence', ...floors, ...furniture];
   const crops = ['plot', 'field'];
-  const cropWeather = { clear: 10, rain: 12, fog: 8, cold: 6 };
+  const cropWeather = { clear: 10, rain: 12, fog: 8, cold: 7 };
   const growthRate = s => cropWeather[s.weather] ?? cropWeather.clear;
   const cropSoil = tile => ['meadow', 'springbank'].includes(tile.biome) ? 'rich' :
     ['slate', 'upland'].includes(tile.biome) ? 'poor' : 'normal';
@@ -1718,6 +1718,7 @@
     if (!path) return false;
     person.patrol = site.pos;
     delete person.drafted;
+    delete person.recovery;
     person.task = { job: 'patrol', pos: site.pos, path };
     return true;
   }
@@ -1733,6 +1734,7 @@
     if (enabled) person.drafted = true;
     else delete person.drafted;
     delete person.patrol;
+    delete person.recovery;
     person.task = null;
     return true;
   }
@@ -1748,7 +1750,7 @@
   }
   function availableGuards(s) {
     if (s.result || !s.threats?.active || s.threats.active.phase === 'retreat') return [];
-    return campCrew(s).filter(c => !c.drafted && c.patrol === undefined && !journeyOf(s, c) &&
+    return campCrew(s).filter(c => !c.drafted && !isRecovering(c) && c.patrol === undefined && !journeyOf(s, c) &&
       c.hp >= 45 && c.energy >= 24 && workPriority(c, 'combat') &&
       !['heal', 'recover', 'retreat', 'clearSite', 'lead'].includes(c.task?.job));
   }
@@ -2097,6 +2099,7 @@
     else if (s.trails.completed.some(entry => entry.site === id)) reason = 'Место уже осмотрено.';
     else if (living(s).length < 2) reason = 'Кто-то должен остаться в лагере.';
     else if (person.drafted) reason = 'Снимите боевой режим перед походом.';
+    else if (isRecovering(person)) reason = 'Закончите восстановление перед походом.';
     else if (person.hp < 55 || person.sick || person.hunger >= 48) reason = 'Поселенцу нужно восстановиться.';
     else if (!walk) reason = 'Путь к тропе перекрыт.';
     else if (s.stock.food < food) reason = 'Мало пищи на дорогу.';
@@ -2230,31 +2233,63 @@
       effect(s, pos, open ? 'doorOpen' : 'doorClose', null);
     }
   }
+  function roomBounds(s, nav) {
+    let left = W, right = -1, top = H, bottom = -1;
+    const include = pos => {
+      const x = pos % W, y = Math.floor(pos / W);
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    };
+    if (nav) {
+      for (const type of [...walls, 'door']) for (const pos of nav.byType.get(type) ?? []) include(pos);
+    } else for (let pos = 0; pos < s.tiles.length; pos++) {
+      if (sealsRoom(s.tiles[pos])) include(pos);
+    }
+    return right < 0 ? null : {
+      left: Math.max(0, left - 1), right: Math.min(W - 1, right + 1),
+      top: Math.max(0, top - 1), bottom: Math.min(H - 1, bottom + 1)
+    };
+  }
   function indoorTiles(s) {
     const live = runtime.get(s);
     if (live?.indoors) return live.indoors;
     const nav = largeMap ? navigationGrid(s) : null;
     if (nav?.rooms) return nav.rooms;
-    if (nav && ![...walls, 'door'].some(type => nav.byType.get(type)?.size)) return (nav.rooms = []);
-    const open = new Uint16Array(s.tiles.length), outside = new Uint8Array(s.tiles.length);
-    let length = 0;
-    for (let pos = 0; pos < s.tiles.length; pos++) {
-      const x = pos % W, y = Math.floor(pos / W);
-      if ((x === 0 || x === W - 1 || y === 0 || y === H - 1) && !sealsRoom(s.tiles[pos])) {
-        outside[pos] = 1;
-        open[length++] = pos;
-      }
-    }
-    for (let i = 0; i < length; i++) {
-      for (const pos of neighbors(open[i])) {
-        if (outside[pos] || sealsRoom(s.tiles[pos])) continue;
-        outside[pos] = 1;
-        open[length++] = pos;
-      }
-    }
-    const inside = s.tiles.map((tile, pos) => !outside[pos] && !sealsRoom(tile));
+    const bounds = roomBounds(s, nav);
+    const inside = bounds || !nav ? new Array(s.tiles.length).fill(false) : [];
     if (nav) nav.rooms = inside;
     if (live) live.indoors = inside;
+    if (!bounds) return inside;
+    // Every cell beyond the wall bounds communicates with the exterior. The margin supplies its flood seeds.
+    const { left, right, top, bottom } = bounds;
+    const width = right - left + 1, height = bottom - top + 1;
+    const open = new Uint16Array(width * height), outside = new Uint8Array(open.length);
+    let length = 0;
+    const visit = (cell, pos) => {
+      if (outside[cell] || sealsRoom(s.tiles[pos])) return;
+      outside[cell] = 1;
+      open[length++] = cell;
+    };
+    for (let x = 0; x < width; x++) {
+      visit(x, top * W + left + x);
+      visit((height - 1) * width + x, bottom * W + left + x);
+    }
+    for (let y = 1; y < height - 1; y++) {
+      visit(y * width, (top + y) * W + left);
+      visit(y * width + width - 1, (top + y) * W + right);
+    }
+    for (let i = 0; i < length; i++) {
+      const cell = open[i], x = cell % width, y = Math.floor(cell / width);
+      const pos = (top + y) * W + left + x;
+      if (x > 0) visit(cell - 1, pos - 1);
+      if (x < width - 1) visit(cell + 1, pos + 1);
+      if (y > 0) visit(cell - width, pos - W);
+      if (y < height - 1) visit(cell + width, pos + W);
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const pos = (top + y) * W + left + x;
+      inside[pos] = !outside[y * width + x] && !sealsRoom(s.tiles[pos]);
+    }
     return inside;
   }
   function indoorFurniture(s, ...types) {
@@ -2271,9 +2306,8 @@
   const indoorBeds = s => indoorFurniture(s, 'bed');
   const indoorSleeping = s => indoorFurniture(s, 'bed', 'sleepSpot')
     .sort((a, b) => Number(s.tiles[a].type === 'sleepSpot') - Number(s.tiles[b].type === 'sleepSpot'));
-  function heatedBeds(s) {
-    if (!buildings(s, 'stove')) return [];
-    const indoors = indoorTiles(s), warm = new Set();
+  function heatedInterior(s, indoors = indoorTiles(s)) {
+    const warm = new Set();
     const pending = [...tilePositions(s, 'stove')].filter(pos => indoors[pos]);
     for (const pos of pending) warm.add(pos);
     for (let i = 0; i < pending.length; i++) for (const pos of neighbors(pending[i])) {
@@ -2282,6 +2316,11 @@
         pending.push(pos);
       }
     }
+    return warm;
+  }
+  function heatedBeds(s) {
+    if (!buildings(s, 'stove')) return [];
+    const warm = heatedInterior(s);
     return indoorSleeping(s).filter(pos => warm.has(pos));
   }
   function doorDrafts(s) {
@@ -2300,6 +2339,28 @@
   }
   const legacyBeds = s => buildings(s, 'hut') * 2 + buildings(s, 'damagedHut');
   const shelters = s => legacyBeds(s) + indoorSleeping(s).length;
+  const frostHours = s => s.weather === 'cold' && (s.tick % DAY >= 37 || s.tick % DAY < 3);
+  const shelterHours = s => s.weather === 'cold' && (s.tick % DAY >= 33 || s.tick % DAY < 3);
+  function roomClimate(s) {
+    const indoors = indoorTiles(s);
+    return { indoors, warm: heatedInterior(s, indoors), drafts: doorDrafts(s) };
+  }
+  function shelterAt(s, pos, climate) {
+    if (!climate) {
+      const indoors = indoorTiles(s);
+      if (!indoors[pos] && s.tiles[pos]?.type !== 'door') return 'outside';
+      climate = roomClimate(s);
+    }
+    const { indoors, warm, drafts } = climate;
+    if (drafts?.has(pos)) return warm.has(pos) ? 'heatedDraft' : 'draft';
+    if (!indoors[pos]) return 'outside';
+    return warm.has(pos) ? 'heated' : 'covered';
+  }
+  const exposureRate = { outside: 1.55, covered: .24, draft: .61, heated: 0, heatedDraft: .24 };
+  function legacyShelter(s, c, index, capacity) {
+    return index < capacity && !c.drafted && c.patrol === undefined && c.task?.job !== 'guard' &&
+      distance(c.pos, campPosition(s)) <= 3;
+  }
   const protectedFood = s => 30 + buildings(s, 'pantry') * 16 + indoorFurniture(s, 'shelf').length * 8;
   const floodLoss = s => buildings(s, 'pantry') || indoorFurniture(s, 'shelf').length ? 2 : 8;
   const hasLens = s => !!s.trails?.completed.some(entry => entry.site === 'ridge');
@@ -2357,7 +2418,7 @@
       })
     };
   }
-  const fieldTarget = people => people ? people + 1 : 0;
+  const fieldTarget = (s, people) => people ? people + (s.mode === 'severe' ? 3 : 1) : 0;
   function foodOutlook(s, people = campCrew(s).length) {
     const foodPerDay = people * ((s.weather === 'cold' ? 4 : 3) - Number(s.rations === 'light'));
     const foodReserve = s.stock.food + mealCount(s);
@@ -2405,7 +2466,7 @@
           { type: 'wall', reason: 'Проведите контур стен и поставьте дверь.' };
       }
     }
-    if (report.fields < fieldTarget(report.occupied) && report.foodReserve < report.foodPerDay * 2) {
+    if (report.fields < fieldTarget(s, report.occupied) && report.foodReserve < report.foodPerDay * 2) {
       type = 'plot'; reason = 'Урожая будет больше к холодам.';
     } else if (!report.herbBeds && s.stock.meds < 2) {
       type = 'herbs'; reason = 'Травы пополнят запас лекарств.';
@@ -2418,7 +2479,7 @@
     const readyBeds = shelters(s);
     const fields = crops.reduce((count, type) => count + buildings(s, type), 0);
     const storage = storageCount(s);
-    const targetFields = fieldTarget(group.length);
+    const targetFields = fieldTarget(s, group.length);
     return { people: group.length, readyBeds, fields, storage, targetFields,
       done: Number(readyBeds >= group.length) + Number(fields >= targetFields) + Number(storage >= 3) };
   }
@@ -2875,11 +2936,13 @@
   function treatment(s, healer, patient, healerPaths) {
     const patientPaths = patient === healer ? healerPaths : paths(s, patient.pos);
     const consulting = [...tilePositions(s, 'infirmary')].flatMap(neighbors);
-    const hospital = indoorFurniture(s, 'hospitalBed').filter(pos =>
-      !s.colonists.some(c => !c.dead && c.task?.job === 'heal' && c.task.pos === pos));
+    const hospital = indoorFurniture(s, 'hospitalBed').filter(pos => !s.colonists.some(c => c !== patient && !c.dead &&
+      ['heal', 'convalesce'].includes(c.task?.job) && c.task.pos === pos));
     const camp = campPosition(s);
     const grounds = passable(s.tiles[camp]) ? [camp] : neighbors(camp);
-    const places = new Set([...hospital, ...consulting, ...grounds]);
+    const indoors = indoorTiles(s);
+    const bedside = ['rest', 'shelter', 'convalesce'].includes(patient.task?.job) && indoors[patient.task.pos] ? patient.task.pos : null;
+    const places = new Set([...hospital, ...consulting, ...grounds, ...(bedside === null ? [] : [bedside])]);
     const choices = [];
     for (const pos of places) {
       if (!passable(s.tiles[pos])) continue;
@@ -2888,8 +2951,9 @@
       if (!healerWalk || !patientWalk) continue;
       const clinic = consulting.includes(pos);
       const bed = hospital.includes(pos);
-      choices.push({ pos, healerWalk, patientWalk, clinic, bed,
-        score: Math.max(healerWalk.length, patientWalk.length) - (bed ? 12 : clinic ? 5 : 0) });
+      const comfort = bed ? 12 : clinic || pos === bedside ? 5 : 0;
+      const frost = shelterHours(s) && !indoors[pos] ? 10 : 0;
+      choices.push({ pos, healerWalk, patientWalk, clinic, bed, score: Math.max(healerWalk.length, patientWalk.length) - comfort + frost });
     }
     const place = choices.sort((a, b) => a.score - b.score)[0];
     if (!place) return null;
@@ -3140,9 +3204,13 @@
     !s.tiles[pos].order && !linkedPart(s.tiles[pos]);
   function storagePlan(s, c, previous) {
     const marked = [...stockpilePositions(s)].sort((a, b) => a - b);
-    const cells = marked.length ? marked.filter(pos => storageCell(s.tiles[pos])) :
-      [campPosition(s), ...workNeighbors(campPosition(s)).flatMap(pos => [pos, ...neighbors(pos)])].filter((pos, i, list) =>
-        list.indexOf(pos) === i && campStorage(s, pos));
+    const zones = marked.filter(pos => storageCell(s.tiles[pos]));
+    const foodOverflow = zones.some(pos => stockpileAccepts(s.tiles[pos], 'food'));
+    const camp = campPosition(s);
+    const campCells = !marked.length || foodOverflow ? [...new Set([camp, ...workNeighbors(camp).flatMap(pos => [pos, ...neighbors(pos)])])]
+      .filter(pos => campStorage(s, pos) && !s.tiles[pos].stockpile) : [];
+    const overflow = new Set(foodOverflow ? campCells : []);
+    const cells = [...zones, ...campCells];
     const occupied = new Set(s.piles.map(pile => pile.pos));
     const fixed = new Map(s.stacks.map(stack => [stack.pos, stack]));
     const reservations = new Map();
@@ -3153,7 +3221,7 @@
       if (pending) pending.amount += task.amount ?? other.carry.amount;
       else reservations.set(task.pos, { key: other.carry.key, amount: task.amount ?? other.carry.amount });
     }
-    const rank = (pos, key) => !marked.length ? 1 : stockpileRank(s.tiles[pos], key);
+    const rank = (pos, key) => !marked.length ? 1 : overflow.has(pos) && stockKey(key) === 'food' ? .5 : stockpileRank(s.tiles[pos], key);
     const available = (pos, key) => {
       if (previous[pos] < 0 || occupied.has(pos) || !rank(pos, key)) return 0;
       const stack = fixed.get(pos), pending = reservations.get(pos);
@@ -3217,7 +3285,7 @@
       const reachable = paths(s, c.pos);
       if (task.relocate) {
         const plan = storagePlan(s, c, reachable);
-        const current = stockpileRank(s.tiles[pos], key);
+        const current = plan.rank(pos, key);
         if (plan.camp || !plan.cells.some(cell => plan.rank(cell, key) > current && plan.available(cell, key) > 0)) {
           c.task = null;
           return;
@@ -3316,6 +3384,76 @@
     }
     return [...sites].sort((a, b) => a - b);
   }
+  function restSpot(s, c, previous, { coveredOnly = false, care = false } = {}) {
+    const indoors = indoorTiles(s);
+    const claimed = new Set(campCrew(s).filter(person => person !== c &&
+      ['rest', 'shelter', 'recover', 'convalesce', 'heal'].includes(person.task?.job)).map(person => person.task.pos));
+    const eligible = pos => previous[pos] >= 0 && !claimed.has(pos) && !s.tiles[pos].order;
+    const beds = ['bed', 'sleepSpot'].flatMap(type => [...tilePositions(s, type)]).filter(eligible);
+    const closest = cells => cells.reduce((best, pos) => best === undefined || previous.steps[pos] < previous.steps[best] ? pos : best, undefined);
+    if (care) {
+      const hospital = closest([...tilePositions(s, 'hospitalBed')].filter(pos => indoors[pos] && eligible(pos)));
+      if (hospital !== undefined) return hospital;
+    }
+    const insideBed = closest(beds.filter(pos => indoors[pos]));
+    if (insideBed !== undefined) return insideBed;
+    let floor;
+    for (let pos = indoors.indexOf(true); pos >= 0; pos = indoors.indexOf(true, pos + 1)) {
+      if (!eligible(pos) || !bareGround(s.tiles[pos])) continue;
+      if (floor === undefined || previous.steps[pos] < previous.steps[floor]) floor = pos;
+    }
+    if (floor !== undefined || coveredOnly) return floor;
+    const camp = campPosition(s);
+    return closest(beds) ?? (previous[camp] >= 0 ? camp : c.pos);
+  }
+  const recoveryNeeded = c => c.hp < 78 || c.sick > 0;
+  const isRecovering = c => c.recovery === 'requested' || c.recovery === 'auto';
+  const mayFinishFirst = new Set(['heal', 'recover', 'eat', 'clearSite', 'retreat']);
+  function canRecover(s, c) {
+    return !!c && !s.result && !c.dead && !c.drafted && c.patrol === undefined && !journeyOf(s, c);
+  }
+  function setRecovery(s, id, enabled) {
+    const c = campCrew(s).find(person => person.id === id);
+    if (!canRecover(s, c) || isRecovering(c) === enabled || enabled && !recoveryNeeded(c)) return false;
+    if (enabled) {
+      c.recovery = 'requested';
+      updateRecovery(s, c);
+    } else {
+      if (c.hp < 36) c.recovery = 'deferred';
+      else delete c.recovery;
+      if (c.task?.job === 'convalesce') c.task = null;
+    }
+    return true;
+  }
+  function updateRecovery(s, c) {
+    if (c.recovery === 'deferred') {
+      if (c.hp >= 50) delete c.recovery;
+      return;
+    }
+    const active = isRecovering(c);
+    const job = c.task?.job;
+    if ((!active && (c.hp >= 36 || job === 'guard')) || !canRecover(s, c)) return;
+    if (!recoveryNeeded(c)) { setRecovery(s, c.id, false); return; }
+    if (job === 'convalesce' || mayFinishFirst.has(job)) return;
+    const coveredOnly = c.recovery !== 'requested';
+    if (coveredOnly && !indoorTiles(s).includes(true)) return;
+    const previous = paths(s, c.pos);
+    const pos = restSpot(s, c, previous, { coveredOnly, care: true });
+    if (pos === undefined) return;
+    c.recovery ??= 'auto';
+    c.task = { job: 'convalesce', pos, path: route(previous, c.pos, pos, false), covered: !!indoorTiles(s)[pos] };
+  }
+  function seekShelter(s, c, indoors) {
+    const task = c.task;
+    if (!indoors.length || c.drafted || c.patrol !== undefined || indoors[task?.pos] ||
+        ['guard', 'shelter', 'convalesce', 'heal', 'recover', 'eat', 'clearSite'].includes(task?.job)) return;
+    const urgentFood = s.stock.food <= campCrew(s).length * 2 && c.hp >= 64 && (task?.path?.length ?? Infinity) <= 3 &&
+      (['farm', 'forage', 'butcher'].includes(task.job) || task.job === 'deliver' && stockKey(c.carry?.key) === 'food');
+    if (urgentFood) return;
+    const previous = paths(s, c.pos);
+    const pos = restSpot(s, c, previous, { coveredOnly: true });
+    if (pos !== undefined) c.task = { job: 'shelter', pos, path: route(previous, c.pos, pos, false) };
+  }
   function chooseTask(s, c) {
     const previous = paths(s, c.pos);
     if (c.carry) {
@@ -3330,19 +3468,14 @@
     const night = s.tick % DAY >= 37 || s.tick % DAY < 5;
     const nearby = campCrew(s);
     if (c.energy < 24 || (night && c.energy < 72)) {
-      const slot = nearby.indexOf(c) - legacyBeds(s);
-      const indoors = slot < 0 ? [] : indoorSleeping(s);
-      const outdoor = slot < indoors.length ? [] : s.tiles.flatMap((tile, pos) =>
-        (tile.type === 'sleepSpot' || tile.type === 'bed') && previous[pos] >= 0 && !indoors.includes(pos) ? [pos] : []);
-      const assigned = indoors[slot] ?? outdoor[slot - indoors.length];
-      const camp = campPosition(s);
-      const pos = previous[assigned] >= 0 ? assigned : previous[camp] >= 0 ? camp : c.pos;
+      const pos = restSpot(s, c, previous);
       return { job: 'rest', pos, path: route(previous, c.pos, pos, false) || [] };
     }
     const others = nearby.filter(person => person !== c && person.task);
     const taken = new Set(others.filter(p => !['rest', 'heal', 'recover', 'clearSite', 'eat'].includes(p.task.job)).map(p => p.task.pos));
     const foodTarget = protectedFood(s) + (s.focus === 'farm' ? 32 : 0);
     const urgentFood = s.stock.food <= nearby.length && s.stock.food + mealCount(s) <= nearby.length;
+    const lowFood = s.stock.food < nearby.length * 4;
     const candidates = [];
     const butcher = butcherTask(s, c, previous);
     if (butcher) candidates.push({ ...butcher, score: butcher.score + (urgentFood ? 12 : 0) });
@@ -3350,6 +3483,7 @@
     if (carePriority && s.stock.meds > others.filter(person => person.task.job === 'heal').length) {
       const patients = nearby.filter(p => p.sick && (p.hp < 92 || p.sick > 20) &&
         (c.job === 'heal' || carePriority === 1 || p.hp < 68) &&
+        !p.drafted && p.patrol === undefined && !journeyOf(s, p) && p.task?.job !== 'guard' &&
         p.task?.job !== 'heal' && p.task?.job !== 'recover' &&
         !others.some(other => other.task.job === 'heal' && other.task.patient === p.id)).sort((a, b) => a.hp - b.hp);
       for (const patient of patients) {
@@ -3361,6 +3495,7 @@
     }
     const camp = campPosition(s), live = runtime.get(s);
     live.sites ??= jobSites(s, camp, live.nav);
+    const needsShelter = s.scenario === 'pioneers' && day(s) <= 4 && (live.earlyBeds ??= shelters(s)) < nearby.length;
     const hauling = workPriority(c, 'haul');
     const loose = hauling ? s.piles : [];
     const relocating = hauling && live.nav.stockpiles.size ? s.stacks : [];
@@ -3384,7 +3519,7 @@
     }
     for (let i = 0; i < piles.length; i++) {
       const pile = piles[i], relocate = i >= loose.length;
-      const current = relocate ? stockpileRank(s.tiles[pile.pos], pile.key) : 0;
+      const current = relocate ? storage.rank(pile.pos, pile.key) : 0;
       if (bestRank.get(pile.key) <= current) continue;
       if (pile.key === 'meal' && pile.amount <= mealsReserved(s, pile.pos)) continue;
       if (isCarcass(pile.key) && carcassReserved(s, pile.pos, c)) continue;
@@ -3426,6 +3561,7 @@
           (tile.delivered !== undefined || s.stock[material(tile.order)] >= cost(tile, c))) {
         job = 'build'; priority = Object.hasOwn(repairs, tile.order) || tile.order === 'dismantle' ? 19 : 13;
         if (entrances.includes(tile.order)) priority += 3;
+        if (needsShelter && (walls.includes(tile.order) || ['door', 'bed', 'sleepSpot'].includes(tile.order))) priority += 19;
         if (tile.order === 'hut' && shelters(s) < nearby.length) priority += 6;
       } else if (tile.type === 'smelter' && !tile.order && (metal = tile.smelt ?? demand[0]) && smeltable(s, metal)) {
         job = 'smelt'; priority = tile.smelt ? 27 : 21;
@@ -3434,9 +3570,9 @@
       } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
       } else if (crops.includes(tile.type) && cropNeedsSowing(tile)) {
-        job = 'sow'; priority = s.stock.food < 12 ? 20 : 12;
+        job = 'sow'; priority = lowFood ? 34 : 12;
       } else if (crops.includes(tile.type) && cropFraction(s, tile) >= 1 && s.stock.food < foodTarget) {
-        job = 'farm'; priority = urgentFood ? 39 : s.stock.food < 12 ? 25 : 13;
+        job = 'farm'; priority = urgentFood ? 44 : lowFood ? 38 : 13;
       } else if (tile.type === 'herbs' && s.tick >= tile.ready && s.stock.meds < 6) {
         job = 'herbs'; priority = s.stock.meds < 2 ? 15 : 6;
       } else if (tile.type === 'tree' && (tile.order ||
@@ -3634,7 +3770,8 @@
     return source === undefined ? null : { job: 'eat', pos: kitchen, source, path: route(previous, c.pos, pickup, false) };
   }
   function beginMeal(s, c) {
-    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite', 'lead', 'guard'].includes(c.task?.job)) return false;
+    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'recover', 'retreat', 'clearSite', 'lead', 'guard', 'shelter'].includes(c.task?.job)) return false;
+    if (c.task?.job === 'convalesce' && s.stock.food) return false;
     const task = mealTask(s, c);
     if (!task) return false;
     if (c.carry && c.carry.key !== 'meal') dropCarried(s, c);
@@ -3746,6 +3883,8 @@
     const task = c.task || (!c.drafted && (c.task = chooseTask(s, c)));
     if (!task) { c.energy = clamp(c.energy + 1.8); return; }
     const { job } = task;
+    if (job === 'shelter' && (!shelterHours(s) || !indoorTiles(s)[task.pos] || !passable(s.tiles[task.pos]))) { c.task = null; return; }
+    if (job === 'convalesce' && (!passable(s.tiles[task.pos]) || task.covered && !indoorTiles(s)[task.pos])) { c.task = null; return; }
     if (job === 'guard' && (c.hp < 27 || !workPriority(c, 'combat') || !guardGround(s.tiles[task.pos]))) { c.task = null; return; }
     if (job === 'eat') { eatWork(s, c, task); return; }
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
@@ -3817,11 +3956,11 @@
       return;
     }
     if (job === 'hunt' && animal?.kind === 'boar') { fightBoar(s, c, task, animal); return; }
-    if (job === 'rest') {
-      const sheltered = campCrew(s).indexOf(c) < shelters(s);
-      const recovery = sheltered ? (tile.type === 'sleepSpot' ? 8 : 9) : 6;
+    if (job === 'rest' || job === 'shelter' || job === 'convalesce') {
+      const sheltered = indoorTiles(s)[pos];
+      const recovery = sheltered ? (tile.type === 'bed' ? 9 : 8) : 6;
       c.energy = clamp(c.energy + recovery * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
-      if (c.energy >= 96) c.task = null;
+      if (job === 'rest' && c.energy >= 96) c.task = null;
       return;
     }
     if (job === 'recover') { c.energy = clamp(c.energy + 2); return; }
@@ -4127,7 +4266,9 @@
     const shortOnFood = s.stock.food < group.length * 4;
     const wetWeather = s.weather === 'rain' || s.weather === 'fog';
     const strained = group.some(c => c.mood < 60 || c.hunger >= 36);
-    const exposed = s.weather === 'cold' ? group.slice(shelters(s)).filter(c => !c.sick) : [];
+    const indoors = s.weather === 'cold' ? indoorTiles(s) : null;
+    const legacy = indoors && legacyBeds(s);
+    const exposed = indoors ? group.filter((c, index) => !c.sick && !indoors[c.pos] && !legacyShelter(s, c, index, legacy)) : [];
     const healthy = group.filter(c => !c.sick);
     const visitors = [3, 4].filter(id => !s.colonists.some(c => c.id === id));
     const crossing = s.weather === 'rain' && !buildings(s, 'wreck') ? [...tilePositions(s, 'bridge')] : [];
@@ -4311,36 +4452,39 @@
       if (!tile.order && !linkedPart(tile) && tile.regrow <= s.tick &&
           !group.some(c => c.pos === pos)) changeTile(s, pos, 'tree');
     }
-    const beds = shelters(s);
     moveAnimals(s);
     moveThreats(s, group);
     const hostiles = activeAnimals(s).filter(activeHostile);
-    const warmBeds = s.weather === 'cold' ? heatedBeds(s) : [];
-    const assignedBeds = warmBeds.length ? indoorSleeping(s) : [];
-    const hutBeds = warmBeds.length ? legacyBeds(s) : 0;
+    const cold = frostHours(s);
+    const climate = cold ? roomClimate(s) : null;
+    const shelter = shelterHours(s) ? climate?.indoors ?? indoorTiles(s) : null;
+    const hasRoof = shelter?.includes(true);
+    const hutBeds = shelter || s.tick % DAY >= 37 ? legacyBeds(s) : 0;
+    const roof = s.tick % DAY >= 37 ? climate?.indoors ?? indoorTiles(s) : null;
     const skipped = [];
     const rationedMeal = s.rations === 'light' && s.tick % DAY === 16;
     const mealtime = s.tick % 16 === 0 || (s.weather === 'cold' && s.tick % DAY === 40);
     const warmMeal = mealtime && !rationedMeal && indoorFurniture(s, 'table').length > 0;
-    const cold = s.weather === 'cold' && (s.tick % DAY >= 37 || s.tick % DAY < 3);
-    const drafts = cold ? doorDrafts(s) : null;
     for (const [i, c] of group.entries()) {
       c.from = c.pos;
       if (rationedMeal) {
         c.hunger = clamp(c.hunger + 12);
         c.mood = clamp(c.mood - 8);
       } else if (mealtime && c.task?.job !== 'eat' && !beginMeal(s, c) && !eatRaw(s, c, warmMeal)) skipped.push(c.name);
-      const exposed = i >= beds && s.tick % DAY >= 37;
+      const oldHut = legacyShelter(s, c, i, hutBeds);
+      const exposed = roof && !roof[c.pos] && !oldHut;
       const { friend, tension, company } = nearbyBonds(s, c, group.filter(other => !other.dead));
       const companyMood = (c.trait === 'social' && company ? .17 : 0) + (friend ? .16 : 0) - (tension ? .2 : 0);
       c.mood = clamp(c.mood + .17 + companyMood + rank(c, 'resolve') * .06 - c.hunger / 125 - (c.sick ? .24 : 0) -
         (exposed ? .55 : 0) - (s.weather === 'rain' && c.trait !== 'calm' ? .13 : 0));
       if (c.sick) c.sick--;
-      const warm = c.task?.job === 'rest' && c.pos === assignedBeds[i - hutBeds] && warmBeds.includes(c.pos);
-      const draft = drafts?.has(c.pos);
-      const exposure = cold ? profile.chill * (i >= beds ? 2.2 : (warm ? 0 : .37) + (draft ? .37 : 0)) *
+      const room = cold ? shelterAt(s, c.pos, climate) : null;
+      const exposure = cold ? profile.chill * exposureRate[oldHut && room === 'outside' ? 'covered' : room] *
         (has(c, 'linings') ? .6 : 1) : 0;
-      c.hp = clamp(c.hp + (c.sick ? (c.trait === 'careful' ? -.29 : -.52) - (c.ailment === 'frost' ? .24 : 0) : .29) -
+      const atRest = c.task?.job === 'convalesce' && c.task.pos === c.pos && !c.task.path.length;
+      const protectedRest = atRest && (climate?.indoors ?? indoorTiles(s))[c.pos];
+      const bedRest = atRest ? protectedRest ? (s.tiles[c.pos].type === 'hospitalBed' ? .9 : .54) : .14 : 0;
+      c.hp = clamp(c.hp + (c.sick ? (c.trait === 'careful' ? -.29 : -.52) - (c.ailment === 'frost' ? .24 : 0) : .29) + bedRest -
         exposure - (c.hunger >= 48 ? 1.85 : 0));
       if (c.hp <= 0) {
         dropCarried(s, c);
@@ -4351,12 +4495,19 @@
         group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
         note(s, `${c.name} погибает.`, 'bad', 'people');
       } else if (journeyOf(s, c)) walkToTrail(s, c, journeyOf(s, c));
-      else if (!defendAgainstHostiles(s, c, hostiles)) work(s, c, friend);
+      else if (!defendAgainstHostiles(s, c, hostiles)) {
+        updateRecovery(s, c);
+        if (hasRoof && !oldHut) seekShelter(s, c, shelter);
+        work(s, c, friend);
+      }
       if (c.pos !== c.from) c.facing = settlerFacing(c);
     }
     resolveThreat(s);
     updateDoors(s, group);
-    if (skipped.length) note(s, 'Без трапезы остались: ' + skipped.join(', ') + '.', 'bad');
+    if (skipped.length) {
+      const warning = 'Без трапезы остались: ' + skipped.join(', ') + '.';
+      if (!s.log.some(entry => entry.tick > s.tick - DAY && entry.text === warning)) note(s, warning, 'bad');
+    }
     if (s.tick % DAY === 35) updateBonds(s, campCrew(s));
     const traveling = !!s.trails?.active;
     updateJourney(s);
@@ -4415,7 +4566,7 @@
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
     buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, foodOutlook, campSuggestion, rations, setRations,
-    modular, indoorTiles, indoorBeds, indoorFurniture, canPlace, removable, legacyBuildings,
+    modular, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings,
     footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
     plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus,
@@ -4427,5 +4578,6 @@
     animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard, guardStatus,
+    recoveryNeeded, isRecovering, canRecover, setRecovery,
     stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });

@@ -77,12 +77,16 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .people,.clock-controls{display:flex}
 .people{max-width:calc(100% - 126px);overflow:auto;scrollbar-width:none}
 .person{
-  width:44px;height:44px;flex:none;display:grid;justify-items:center;align-content:center;gap:2px;
+  position:relative;width:44px;height:44px;flex:none;display:grid;justify-items:center;align-content:center;gap:2px;
   border-radius:8px;
 }
 .person[aria-pressed=true]{border-color:var(--gold);background:#5b4832}
 .portrait{display:block;width:26px;height:28px;border-radius:4px}
 .person .meter{width:25px}
+.settler-need{position:absolute;top:2px;right:2px;width:16px;height:16px;display:grid;place-items:center;background:#27352f;border:1px solid #709687;border-radius:50%;color:#c7ebd9;pointer-events:none}
+.settler-need i{width:12px;height:12px}
+.settler-need[data-need=sick],.settler-need[data-need=critical]{background:#4a2722;border-color:#c2826b;color:#ffe0ca}
+.settler-need[data-need=hunger]{background:#453825;border-color:#c1a06c;color:#ffe4aa}
 .meter{display:block;height:3px;border-radius:4px;background:#3a4236;overflow:hidden}
 .meter b{display:block;height:100%;background:#a4b585}
 .meter.warning b{background:#e2a080}
@@ -137,6 +141,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .catalog-open .map-tools{bottom:calc(var(--bottom) + 240px)}
 .tip button.shape{border-radius:6px;border-color:#827051;background:#393326}
 #draft-total{position:absolute;top:calc(var(--top) + 112px);left:var(--left);width:max-content;max-width:calc(100% - var(--left) - var(--right));padding:6px 8px;z-index:2;pointer-events:none;font-size:11px;color:#fce2af}
+#draft-total[data-short=true]{border-color:#bd8a65;color:#ffdbba;background-color:#3d2d25ec}
 .immersive #draft-total{top:calc(var(--top) + 59px)}
 .badge{position:absolute;top:5px;left:calc(50% + 11px);min-width:14px;height:14px;padding:0 2px;border-radius:6px;background:#aa563f;color:#fff1cf;font:700 9px/14px system-ui}
 .trail-badge{min-width:7px;height:7px;border-radius:50%;top:7px;background:#a2c2b4}
