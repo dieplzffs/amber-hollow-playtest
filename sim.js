@@ -47,6 +47,7 @@
   const coreW = 34, coreH = 25;
   const valleyW = 56, valleyH = 42;
   const DAY = 48, WINTER_DAYS = 14, SEASON_CYCLE = 28;
+  const skillCurveVersion = 3;
   const largeMap = W === 250;
   const jobs = { wood: 'Лесоруб', farm: 'Фермер', build: 'Плотник', heal: 'Лекарь', forage: 'Следопыт', cook: 'Повар' };
   const workTypes = {
@@ -624,16 +625,18 @@
     }
     s.piles ??= [];
     s.stacks ??= [];
+    const previousSkillCurve = s.skillCurve ?? 1;
     for (const c of s.colonists) {
       c.appearance ??= settlerAppearance(s.seed, c.id);
       for (const job of Object.keys(workTypes)) c.skills[job] ??= { level: 1, xp: 0 };
-      if (!s.skillCurve) {
+      if (previousSkillCurve < skillCurveVersion) {
         for (const skill of Object.values(c.skills)) {
-          skill.xp = Math.round(skill.xp * xpTarget(skill.level) / (skill.level * 5));
+          const previousTarget = previousSkillCurve === 2 ? 18 + (skill.level - 1) * 12 : skill.level * 5;
+          skill.xp = Math.round(skill.xp * xpTarget(skill.level) / previousTarget);
         }
       }
     }
-    s.skillCurve = 2;
+    s.skillCurve = Math.max(previousSkillCurve, skillCurveVersion);
     const legacy = s.tiles.length === oldW * oldH;
     const priorValley = s.tiles.length === valleyW * valleyH;
     if (legacy || priorValley || s.tiles.length === coreW * coreH) {
@@ -866,7 +869,7 @@
     const mode = modes[wantedMode].unlock && !meta.unlocked.includes(modes[wantedMode].unlock) ? 'valley' : wantedMode;
     const scenario = options.scenario === 'pioneers' ? 'pioneers' :
       Object.hasOwn(layouts, options.scenario) && meta.unlocked.includes(options.scenario) ? options.scenario : 'standard';
-    const s = { version: 1, skillCurve: 2, seed: seed >>> 0, rng: seed >>> 0, tick: 0, stock: { wood: 18, food: 16, meds: 2 },
+    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, stock: { wood: 18, food: 16, meds: 2 },
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', signal: null,
       pause: true, speed: 1, unlocked: [...meta.unlocked] };
@@ -3025,7 +3028,10 @@
     }
     return task;
   }
-  const xpTarget = level => 18 + (level - 1) * 12;
+  function xpTarget(level) {
+    const levelsEarned = level - 1;
+    return 28 + 26 * levelsEarned + 3 * levelsEarned * (levelsEarned - 1);
+  }
   function weightedIndex(s, items, weight) {
     let roll = random(s) * items.reduce((total, item) => total + weight(item), 0);
     return items.findIndex(item => (roll -= weight(item)) < 0);
