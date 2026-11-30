@@ -35,7 +35,7 @@
   let selected = null, selectedAnimal = null, target = null, placing = null, buildingAt = null, panel = null, last = null, perimeter = false;
   const selectedGroup = new Set();
   const isSelected = id => selected === id || selectedGroup.has(id);
-  let elapsed = 0, savedAt = state.tick, peopleKey = '', tipTimer;
+  let elapsed = 0, hasAdvanced = false, savedAt = state.tick, peopleKey = '', tipTimer;
   let scenario, profession, mode, seedCode, kit, report = null;
   let lastLog = state.log[0], unread = 0, noticeTimer;
   let routeId = null, routeGuide = null;
@@ -1328,7 +1328,8 @@
     effects = [];
     journalFilter = 'all';
     view.follow = null;
-    peopleKey = ''; selected = null; selectedGroup.clear(); selectedAnimal = null; stopPlacement(); elapsed = 0;
+    peopleKey = ''; selected = null; selectedGroup.clear(); selectedAnimal = null; stopPlacement();
+    elapsed = 0; hasAdvanced = false;
     workPerson = null; patrolDen = null;
     lastLog = state.log[0]; readJournal();
     close(); updateDraft(); message(''); recenter(C.campPosition(state), true); hud(); save();
@@ -2201,11 +2202,12 @@
     }
     last = now;
     while (elapsed >= tickMs && !state.pause && !sheetPausesTime()) {
-      elapsed -= tickMs;
       const stage = state.trails.active?.stage;
       const priorOffer = state.offers[0], offerCount = state.offers.length;
       const nextIncident = state.incidents.next;
       if (!C.advance(state, meta)) break;
+      elapsed -= tickMs;
+      hasAdvanced = true;
       for (const event of C.takeEffects(state)) {
         const stack = effects.filter(item => item.pos === event.pos && item.label && now - item.start < 380).length;
         effects.push({ ...event, start: now, duration: event.label ? 1050 : event.kind === 'windup' ? 430 : 250, stack });
@@ -2225,7 +2227,8 @@
       }
     }
     if (now - drawnAt >= 29 || drawnAt === -Infinity) {
-      const blend = state.pause || sheetPausesTime() ? 1 : Math.min(1, elapsed / tickMs);
+      // Saved positions are settled. After the first tick, pausing freezes the interpolation clock.
+      const blend = hasAdvanced ? Math.min(1, elapsed / tickMs) : 1;
       followStep(blend);
       effects = effects.filter(event => now - event.start < event.duration);
       A.render(canvas, state, view, now, blend, selected, target, placing, draft, validDraft, effects, reduceMotion.matches,
