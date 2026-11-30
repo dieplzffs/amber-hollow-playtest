@@ -61,7 +61,8 @@
     retreat: 'Возвращается в лагерь', patrol: 'В дозоре', move: 'Идёт по приказу',
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
-  const taskLabel = task => task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
+  const taskLabel = task => task?.job === 'rescue' ? (task.carrying ? 'Несёт раненого' : 'Идёт за раненым') :
+    task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
     task?.job === 'butcher' ? (task.source !== undefined ? 'Идёт за тушей' : task.path.length ? 'Несёт тушу к столу' : 'Разделывает тушу') :
     task?.job === 'guard' ? (task.path.length ? 'Идёт на позицию' : 'Держит позицию') :
     task?.job === 'shelter' ? (task.path.length ? 'Идёт под крышу' : 'Пережидает мороз') :
@@ -155,14 +156,16 @@
   function plural(n, forms) {
     return n + ' ' + forms[(n % 100 >= 11 && n % 100 <= 14) ? 2 : (n % 10 === 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 ? 1 : 2)];
   }
-  const condition = c => c.dead ? 'Погиб' : c.sick ? C.ailments[c.ailment ?? 'fever'] : '';
+  const condition = c => c.dead ? 'Погиб' : c.casualty ? 'Не может идти' : c.sick ? C.ailments[c.ailment ?? 'fever'] : '';
+  const rescuePhase = c => c.casualty ? c.casualty.stabilizedAt ?? -1 : null;
   const role = c => condition(c) || (C.journeyOf(state, c) ? 'В походе' : C.jobs[c.job]);
   const settlerNeeds = {
-    critical: ['meds', 'Тяжёлое состояние'], sick: ['meds', 'Нужна помощь'], hunger: ['food', 'Сильный голод'],
+    downed: ['meds', 'Нужна помощь с переносом'], critical: ['meds', 'Тяжёлое состояние'], sick: ['meds', 'Нужна помощь'], hunger: ['food', 'Сильный голод'],
     recovery: ['moon', 'Восстанавливается'], shelter: ['snow', 'Идёт в укрытие']
   };
   function settlerNeed(c) {
     if (c.dead || C.away(state, c)) return '';
+    if (c.casualty) return 'downed';
     if (c.hp < 36) return 'critical';
     if (c.sick) return 'sick';
     if (c.hunger >= 48) return 'hunger';
@@ -204,16 +207,22 @@
   function hud() {
     const hour = (state.tick % C.DAY + 12) % C.DAY;
     const meals = C.mealCount(state);
+    const casualties = state.colonists.filter(c => c.casualty).length;
+    const casualtyCount = $('casualty-count');
+    casualtyCount.hidden = !casualties;
+    if (casualtyCount.textContent !== String(casualties)) casualtyCount.textContent = casualties;
     audio?.update(state.weather, hour >= 40 || hour < 12,
       state.colonists.some(c => c.defense || c.task?.swingAt !== undefined));
     for (const [item, [label, low]] of Object.entries(resources)) {
       const value = $(item);
       const amount = state.stock[item] + (item === 'food' ? meals : 0);
-      const title = label + ': ' + amount + (item === 'food' && meals ? ' · готовых блюд: ' + meals : '');
+      const title = label + ': ' + amount + (item === 'food' && meals ? ' · готовых блюд: ' + meals : '') +
+        (item === 'meds' && casualties ? ' · нужен перенос: ' + casualties : '');
       if (value.textContent !== String(amount) || value.parentElement.title !== title) {
         value.textContent = amount;
         value.parentElement.title = title;
-        const action = item === 'stone' ? '. Открыть запасы материалов' : item === 'food' ? '. Открыть запасы пищи' : '';
+        const action = item === 'stone' ? '. Открыть запасы материалов' : item === 'food' ? '. Открыть запасы пищи' :
+          item === 'meds' ? '. Открыть раненых и больных' : '';
         value.parentElement.setAttribute('aria-label', title + action);
         value.parentElement.dataset.low = amount <= low;
       }
@@ -1209,6 +1218,42 @@
     };
     updatePanel();
   }
+  function casualtyText(status) {
+    const action = status.carrying ? `${status.worker} несёт раненого` : status.unsafe ? 'Рядом противник' :
+      status.worker ? `${status.worker} идёт на помощь` : status.remaining === null ? 'На месте оказана первая помощь' : 'Ждёт помощи';
+    const time = status.remaining === null ? '' : ' · на помощь ' + tripHours(status.remaining);
+    return action + time;
+  }
+  function paintTriage() {
+    title('Раненые и больные');
+    const supplies = el('p', undefined, 'shelter-status');
+    description('Поселенцы с включённой медициной придут на помощь, когда рядом станет безопасно. Они перенесут раненого под крышу или окажут помощь на месте.');
+    put(supplies);
+    const empty = el('p', 'В лагере сейчас все здоровы.');
+    const rows = state.colonists.map(c => {
+      const button = action(c.name, '', () => focusPerson(c.id, true));
+      const status = el('small');
+      button.append(status);
+      return { c, button, status };
+    });
+    put(empty, ...rows.map(({ button }) => button));
+    updatePanel = () => {
+      const stock = 'Лекарства · ' + state.stock.meds;
+      if (supplies.textContent !== stock) supplies.textContent = stock;
+      let count = 0;
+      for (const { c, button, status } of rows) {
+        button.hidden = c.dead || C.away(state, c) || !C.recoveryNeeded(c);
+        if (button.hidden) continue;
+        count++;
+        const casualty = C.casualtyStatus(state, c);
+        const text = casualty ? casualtyText(casualty) : Math.floor(c.hp) + '% здоровья · ' + (condition(c) || taskLabel(c.task));
+        button.classList.toggle('chosen', !!casualty);
+        if (status.textContent !== text) status.textContent = text;
+      }
+      empty.hidden = count > 0;
+    };
+    updatePanel();
+  }
   function paintThreat() {
     const threat = C.threatStatus(state);
     if (!threat) { title('Угроза миновала'); return; }
@@ -1230,7 +1275,10 @@
       if (C.releaseGuard(state)) save();
       updatePanel();
     });
-    put(guard, release, action('Снаряжение', 'Щиты, пики и пращи для защитников', () => openGear()));
+    const triage = action('Раненые и больные', '', () => open('triage'));
+    const triageSummary = el('small');
+    triage.append(triageSummary);
+    put(guard, release, triage, action('Снаряжение', 'Щиты, пики и пращи для защитников', () => openGear()));
     const entrance = action('Показать вход под атакой', 'Удары по входу', () => {
       const breach = state.threats.active?.breach;
       if (!breach) return;
@@ -1268,6 +1316,10 @@
       if (guard.firstElementChild.textContent !== label) guard.firstElementChild.textContent = label;
       guard.disabled = !available;
       release.hidden = !line;
+      const casualties = C.campCrew(state).filter(c => c.casualty).length;
+      const patients = casualties ? 'Нужен перенос · ' + casualties : '';
+      triageSummary.hidden = !patients;
+      if (triageSummary.textContent !== patients) triageSummary.textContent = patients;
     };
     updatePanel();
   }
@@ -1749,6 +1801,7 @@
       description('Другая вкладка сохранила экспедицию. Загрузите её последние данные, чтобы продолжить.');
       put(action('Загрузить сохранение', '', () => window.location.reload(), 'primary'));
     } else if (panel === 'threat') paintThreat();
+    else if (panel === 'triage') paintTriage();
     else if (panel === 'menu') {
       title('Янтарная долина');
       put(action('Перезапустить забег', 'Начать заново на случайной карте', () => open('restart')));
@@ -1757,6 +1810,7 @@
           put(action('Настроить первый забег', 'Выбрать зиму, старт и карту', () => openNewExpedition()));
         }
         put(action('Назначить работы', 'Приоритеты поселенцев и уровень навыков', () => openWork()));
+        put(action('Раненые и больные', 'Спасение и восстановление поселенцев', () => open('triage')));
         put(action('Домашние животные', 'Загоны и приручённые животные', () => open('livestock')));
         put(action('Завершить экспедицию', 'Текущий забег закончится. Угли за пройденные дни сохранятся.', () => open('abandon')));
       } else put(action('Подготовить экспедицию', '', () => openNewExpedition()));
@@ -2295,18 +2349,20 @@
           inspectBody(C.bodyKey(c));
         }
       }));
-      if (!state.result && !c.dead && !C.journeyOf(state, c)) {
-        const draftButton = action(c.drafted ? 'Снять боевой режим' : 'Боевой режим', '', toggleDraft);
-        draftButton.setAttribute('aria-keyshortcuts', 'R');
-        put(draftButton);
-        if (c.drafted) put(action('Указать клетку для перемещения', '', () => {
-          moveTargeting = 'move';
-          close(); message('Укажите клетку для перемещения', true);
-        }));
-      }
+      const draftButton = action(c.drafted ? 'Снять боевой режим' : 'Боевой режим', '', toggleDraft);
+      draftButton.setAttribute('aria-keyshortcuts', 'R');
+      const move = action('Указать клетку для перемещения', '', () => {
+        moveTargeting = 'move';
+        close(); message('Укажите клетку для перемещения', true);
+      });
+      put(draftButton, move);
       description(C.traits[c.trait].join(' · '));
       const activity = el('p'), cargo = el('p'), cover = el('p', undefined, 'shelter-status');
       put(activity, cargo, cover);
+      const urgent = action('Спасти в первую очередь', 'Когда рядом безопасно, медики возьмутся за него первым', () => {
+        if (C.prioritizeRescue(state, c.id)) { save(); updatePanel(); }
+      });
+      put(urgent);
       const care = action('Отправить на восстановление', 'Займёт безопасное место и отдохнёт до улучшения', () => {
         if (C.setRecovery(state, c.id, !C.isRecovering(c))) {
           save(); hud(); updatePanel();
@@ -2339,9 +2395,19 @@
       }
       updatePanel = () => {
         const trip = C.journeyOf(state, c);
-        const text = c.dead ? 'Погиб в долине' : trip ? tripState(trip) :
+        const casualty = C.casualtyStatus(state, c);
+        const text = c.dead ? 'Погиб в долине' : casualty ? casualtyText(casualty) : trip ? tripState(trip) :
           (c.sick ? condition(c) + ' · ' : '') + taskLabel(c.task);
         if (activity.textContent !== text) activity.textContent = text;
+        draftButton.hidden = !!(state.result || c.dead || casualty || trip);
+        move.hidden = draftButton.hidden || !c.drafted;
+        urgent.hidden = !casualty || !!state.result;
+        if (casualty) {
+          const label = casualty.urgent ? 'Снять приоритет спасения' : 'Спасти в первую очередь';
+          if (urgent.firstElementChild.textContent !== label) urgent.firstElementChild.textContent = label;
+          urgent.classList.toggle('chosen', casualty.urgent);
+          urgent.setAttribute('aria-pressed', casualty.urgent);
+        }
         cover.hidden = c.dead || C.away(state, c);
         if (!cover.hidden) {
           const shelter = 'Укрытие · ' + shelterLabels[C.shelterAt(state, c.pos)];
@@ -2360,8 +2426,8 @@
           const load = 'Несёт ' + c.carry.amount + ' ' + C.cargoLabel(state, c.carry.key) + '.';
           if (cargo.textContent !== load) cargo.textContent = load;
         }
-        work.hidden = c.dead || !!state.result;
-        gear.hidden = c.dead || !!state.result;
+        work.hidden = c.dead || !!casualty || !!state.result;
+        gear.hidden = c.dead || !!casualty || !!state.result;
         const kit = c.gear === 'sling' && (c.drafted || c.task?.job === 'guard') ?
           C.equipment.sling.name + ' · точки на карте показывают свободную линию броска' : C.equipment[c.gear]?.name ?? 'Нет надетого снаряжения';
         if (gear.lastElementChild.textContent !== kit) gear.lastElementChild.textContent = kit;
@@ -2534,6 +2600,7 @@
   $('arrival').onclick = () => open('arrival');
   $('materials').onclick = () => open('materials');
   $('food-supplies').onclick = () => open('materials');
+  $('medical-supplies').onclick = () => panel === 'triage' ? close() : open('triage');
   $('notice').onclick = () => { journalFilter = 'all'; open('journal'); };
   $('threat-alert').onclick = () => {
     if (panel === 'threat') close();
@@ -2716,6 +2783,7 @@
       const priorOffer = state.offers[0], offerCount = state.offers.length;
       const nextIncident = state.incidents.next;
       const threatPhase = state.threats.active?.phase;
+      const rescuePhases = state.colonists.map(rescuePhase);
       if (!C.advance(state, meta)) break;
       elapsed -= tickMs;
       hasAdvanced = true;
@@ -2731,6 +2799,7 @@
       }
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
           state.event || state.result || nextIncident !== state.incidents.next || threatPhase !== state.threats.active?.phase ||
+          state.colonists.some((c, i) => rescuePhase(c) !== rescuePhases[i]) ||
           state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
       if (state.event || state.result) nextInterrupt();
       else if (panel === 'perk' && priorOffer !== state.offers[0]) {

@@ -54,6 +54,8 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .resource.stone i{color:#b8bdb7}
 .resource.stone{height:42px;padding:0 2px;border-radius:5px}
 #food-supplies{height:42px;border-radius:5px}
+#medical-supplies{position:relative;height:42px;border-radius:5px}
+#casualty-count{position:absolute;right:-6px;top:-4px;min-width:15px;height:15px;padding:0 3px;border-radius:9px;background:#873e32;color:#fff1df;border:1px solid #ed9e7c;font-size:9px;line-height:13px;pointer-events:none}
 .resource[data-low=true] strong{color:#f0a68c}
 .supply-row{display:flex;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid #525441}
 .hud-bottom{
@@ -86,6 +88,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .settler-need{position:absolute;top:2px;right:2px;width:16px;height:16px;display:grid;place-items:center;background:#27352f;border:1px solid #709687;border-radius:50%;color:#c7ebd9;pointer-events:none}
 .settler-need i{width:12px;height:12px}
 .settler-need[data-need=sick],.settler-need[data-need=critical]{background:#4a2722;border-color:#c2826b;color:#ffe0ca}
+.settler-need[data-need=downed]{background:#873e32;border-color:#ed9e7c;color:#fff1df}
 .settler-need[data-need=hunger]{background:#453825;border-color:#c1a06c;color:#ffe4aa}
 .meter{display:block;height:3px;border-radius:4px;background:#3a4236;overflow:hidden}
 .meter b{display:block;height:100%;background:#a4b585}

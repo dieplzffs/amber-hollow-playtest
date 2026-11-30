@@ -1333,6 +1333,8 @@
     backhaul: [['chest', -7, 9], ['wind', 11, 0], ['satchel', 7, -9]],
     cleanCuts: [['axe', -5, -5], ['dish', 6, 10]],
     firstAid: [['flask', -10, 4], ['heart', 8, -4], ['star', 17, 10]],
+    stretcher: [['beam', 0, 8], ['heart', -7, -3], ['wind', 11, -6]],
+    triageSweep: [['heart', -9, 5], ['heart', 10, -3], ['star', 0, -13]],
     secondCast: [['leaf', 12, 5], ['wind', -10, 9], ['star', 3, -12]],
     quietStalk: [['cloak', 2, 0], ['pine', -12, -5], ['leaf', 13, 10]],
     herdMilk: [['flask', -9, 7], ['flask', 8, -2], ['sun', 8, -12]],
@@ -1701,15 +1703,17 @@
     g.restore();
   }
   const fallenCoat = new Path2D('M-8-2Q-1-5 4-3L7-1 5 3Q2 5-6 3L-9 1Z');
-  function drawSettlerBody(g, person, ink) {
+  function drawSettlerBody(g, person, ink, carried = false) {
     const { appearance, body } = person;
-    inkOval(g, '#25282175', -.5, 3, 10, 3.2);
+    const clothed = body?.clothed ?? true;
+    const gear = body ? body.gear : person.gear;
+    if (!carried) inkOval(g, '#25282175', -.5, 3, 10, 3.2);
     g.save();
     g.scale(person.facing === -1 ? -1 : 1, 1);
     g.rotate(-.13);
-    inkShape(g, fallenCoat, body.clothed ? person.color : '#c6b9a2');
-    inkShape(g, sleepSeam, null, body.clothed ? accents[appearance.accent] : '#8d8476');
-    if (body.gear) gearMark(g, body.gear, -2, 0, .47, .18);
+    inkShape(g, fallenCoat, clothed ? person.color : '#c6b9a2');
+    inkShape(g, sleepSeam, null, clothed ? accents[appearance.accent] : '#8d8476');
+    if (gear) gearMark(g, gear, -2, 0, .47, .18);
     g.translate(6.4, -.4);
     g.rotate(Math.PI / 2);
     g.scale(.7, .7);
@@ -2169,6 +2173,18 @@
       if (c.id === selected || group?.has(c.id) || c.drafted) {
         selectionEllipse(g, x, y + 3, 8, 4, c.drafted ? '#a9dccc' : '#f7c481');
       }
+      if (c.casualty) {
+        if (crew.some(person => person.task?.job === 'rescue' && person.task.carrying && person.task.patient === c.id)) continue;
+        g.save();
+        g.translate(x, y - 1);
+        drawSettlerBody(g, c, ink);
+        g.restore();
+        const stable = c.casualty.stabilizedAt !== undefined;
+        rect(g, stable ? '#355749' : '#773f39', x - 4, y - 15, 8, 8);
+        rect(g, '#fff0d9', x - 1, y - 14, 2, 6);
+        rect(g, '#fff0d9', x - 3, y - 12, 6, 2);
+        continue;
+      }
       const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
         !c.drafted && !c.defense && (c.pos === c.from || stride > .9);
       if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
@@ -2181,6 +2197,19 @@
         else if (c.gear === 'sling' && !armed) gearMark(g, c.gear, x - facing * 4, y - 3, .64);
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
         if (c.carry) drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
+        if (c.task?.job === 'rescue' && c.task.carrying) {
+          const patient = crew.find(person => person.id === c.task.patient && person.casualty);
+          if (patient) {
+            g.save();
+            g.translate(x + facing * 4, y - 5);
+            if (c.perks.includes('stretcher')) {
+              rect(g, '#44352d', -12, -4, 24, 2);
+              rect(g, '#c69f72', -12, 4, 24, 2);
+            }
+            drawSettlerBody(g, patient, ink, true);
+            g.restore();
+          }
+        }
       }
       if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
     }
