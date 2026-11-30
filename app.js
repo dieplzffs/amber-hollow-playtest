@@ -3,6 +3,7 @@
   const Sim = Colony, A = ColonyArt, T = ColonyTrail;
   const $ = id => document.getElementById(id);
   const key = 'amber-hollow-v1';
+  const maxSpeed = 7;
   const nativeSave = window.webkit?.messageHandlers?.colonySave;
   let browserSave = null, saveConflict = false;
   let stored;
@@ -1569,7 +1570,7 @@
       description('В разделе «Походы» можно отправить поселенца за припасами. Пока он в пути, его работу выполняют остальные.');
       description('Развивайте лагерь сколько угодно. Зима сменяется оттепелью. Угли за завершённую экспедицию открывают наследие для новых забегов.');
       section('Клавиатура');
-      description('Пробел — пауза · 1–3 — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к месту высадки.');
+      description(`Пробел — пауза · 1–${maxSpeed} — скорость · WASD или стрелки — камера · Shift — быстрее · Home — к месту высадки.`);
       description('Tab — стройка · B — копия выбранной постройки · Q / E — поворот · C — отмена · X — разборка · H — рубка · J — ягоды · G — добыча · Y — расчистка.');
       description('Колесо и Page Up / Page Down меняют масштаб. Протяните средней кнопкой для перемещения камеры или щёлкните ею, чтобы повернуть чертёж.');
       description('Выделите поселенцев рамкой левой кнопкой мыши или добавьте их через Shift + щелчок. Запятая и точка перебирают поселенцев. R переключает боевой режим для выбранных.');
@@ -2173,7 +2174,7 @@
   }
   function centerCamp() { view.follow = null; recenter(C.campPosition(state), true); }
   $('play').onclick = toggleTime;
-  $('speed').onclick = () => setSpeed(state.speed % 3 + 1);
+  $('speed').onclick = () => setSpeed(state.speed % maxSpeed + 1);
   $('center').onclick = centerCamp;
   $('immersive').onclick = () => {
     const hidden = game.classList.toggle('immersive');
@@ -2246,7 +2247,6 @@
   });
   const cameraKeys = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
-  const speedKeys = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 };
   const shiftKey = code => code === 'ShiftLeft' || code === 'ShiftRight';
   const heldCameraKeys = new Set();
   const isEditing = target => target instanceof HTMLElement &&
@@ -2294,12 +2294,14 @@
     }
     if (code === 'Space' && event.target instanceof Element && event.target.closest('button:focus-visible, a:focus-visible')) return;
     if (code === 'Tab' && (event.shiftKey || sheet.open || event.target instanceof Element && event.target.closest('button, a'))) return;
-    const speed = speedKeys[code], handler = shortcuts[code];
-    if (!speed && !handler) return;
+    const speed = Number(code.match(/^(?:Digit|Numpad)(\d)$/)?.[1]);
+    const speedShortcut = speed >= 1 && speed <= maxSpeed;
+    const handler = shortcuts[code];
+    if (!speedShortcut && !handler) return;
     event.preventDefault();
     if (event.repeat) return;
     audio?.wake();
-    if (speed) setSpeed(speed, true);
+    if (speedShortcut) setSpeed(speed, true);
     else handler();
   });
   document.addEventListener('keyup', event => heldCameraKeys.delete(event.code));
