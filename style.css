@@ -100,8 +100,17 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .perk-queue{position:absolute;z-index:2;top:calc(var(--top) + 51px);left:var(--left);min-height:44px;padding:0 10px;display:flex;align-items:center;gap:6px;color:#f4d39d}
 .perk-queue i{width:16px;height:16px}
 .perk-queue b{min-width:20px;padding:2px 4px;border-radius:4px;background:#6a4f32;text-align:center}
-.perk-ready #map-tip{top:calc(var(--top) + 101px)}
-.immersive .perk-queue{display:none}
+.perk-ready #map-tip,.threatened #map-tip{top:calc(var(--top) + 101px)}
+.threat-alert{position:absolute;z-index:2;top:calc(var(--top) + 51px);right:var(--right);min-height:44px;max-width:calc(100% - 126px);padding:4px 9px;display:flex;align-items:center;gap:7px;text-align:left;background:#352521;border-color:#bd795f;color:#ffd0ad}
+.threat-alert i{width:18px;height:18px}
+.threat-alert b,.threat-alert small{display:block}
+.threat-alert b{font-size:12px}
+.threat-alert small{font-size:10px;color:#eac6b0}
+.threat-alert[data-phase="attack"]{background:#592f29;color:#ffdfc3}
+.inspector-open .threat-alert{right:auto;left:var(--left)}
+.inspector-open.threatened .perk-queue{top:calc(var(--top) + 101px)}
+.inspector-open.threatened #map-tip{top:calc(var(--top) + 151px)}
+.immersive .perk-queue,.immersive .threat-alert{display:none}
 .inspector-open .arrival,.inspector-open .notice,.inspector-open .people{display:none}
 .inspector-open .clock-controls{position:fixed;top:calc(var(--top) + 51px);right:var(--right);z-index:3}
 .build-palette{pointer-events:auto;min-width:0;overflow:hidden;border-color:#8d8467;background:#24291f}

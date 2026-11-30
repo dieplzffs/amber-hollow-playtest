@@ -176,6 +176,10 @@
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 4400);
   }
+  function threatPhase(threat) {
+    if (threat.phase === 'warning') return 'Атака через ' + tripHours(threat.time);
+    return threat.phase === 'retreat' ? 'Отступление' : 'Атака';
+  }
   function hud() {
     const hour = (state.tick % C.DAY + 12) % C.DAY;
     const meals = C.mealCount(state);
@@ -229,6 +233,16 @@
     queue.hidden = !count;
     game.classList.toggle('perk-ready', count > 0);
     if ($('perk-count').textContent !== String(count)) $('perk-count').textContent = count;
+    const threat = C.threatStatus(state);
+    const alert = $('threat-alert');
+    alert.hidden = !threat;
+    game.classList.toggle('threatened', !!threat);
+    if (threat) {
+      alert.dataset.phase = threat.phase;
+      if ($('threat-name').textContent !== threat.name) $('threat-name').textContent = threat.name;
+      const phase = threatPhase(threat);
+      if ($('threat-phase').textContent !== phase) $('threat-phase').textContent = phase;
+    }
     updateJournal();
     const signature = JSON.stringify([settings.graphics, state.colonists.map(c => [c.id, role(c), Math.floor(c.hp), isSelected(c.id)])]);
     if (peopleKey === signature) return;
@@ -620,6 +634,7 @@
     const den = ['wolfRun', 'watchDen'].find(id => state.outposts[id]?.pos === pos);
     if (trail) inspectRoute(trail.id);
     else if (den) inspectDen(den);
+    else if (animal?.threat) inspectAnimal(animal);
     else if (C.zoneAt(state, pos) || C.stackAt(state, pos) || state.piles.some(pile => pile.pos === pos)) open('tile');
     else if (animal && !state.tiles[pos].order && !C.removable(state.tiles[pos])) inspectAnimal(animal);
     else if (state.tiles[pos].order || Object.values(C.gathering).some(entry => entry.tile === state.tiles[pos].type)) open('tile');
@@ -960,6 +975,31 @@
     recenter(animal.pos);
     open('animal');
   }
+  function paintThreat() {
+    const threat = C.threatStatus(state);
+    if (!threat) { title('Угроза миновала'); return; }
+    title(threat.name);
+    const status = el('p');
+    put(status);
+    description({ raid: 'Налётчики ищут доступные припасы. Столкнувшись с защитниками, они могут бросить добычу и уйти.',
+      pack: 'Стая преследует поселенцев. Закрытые двери и калитки задержат зверей, пока те не уйдут.',
+      frenzy: 'Кабан нападает на тех, кто окажется рядом. Через некоторое время он успокоится.' }[threat.kind]);
+    description('Поселенцы с работой «Бой» отбиваются сами. Боевой режим позволяет вручную поставить их на позиции.');
+    put(action('Показать на карте', '', () => {
+      const current = C.threatStatus(state);
+      if (!current) return;
+      view.follow = null;
+      recenter(current.pos, true);
+      close();
+    }, 'primary'));
+    updatePanel = () => {
+      const current = C.threatStatus(state);
+      if (!current) { close(); return; }
+      const text = threatPhase(current) + ' · Противников ' + current.remaining + ' из ' + current.count;
+      if (status.textContent !== text) status.textContent = text;
+    };
+    updatePanel();
+  }
   function paintWildlife(domestic = false) {
     title(domestic ? 'Домашние животные' : 'Живность и рудники');
     if (domestic) {
@@ -1006,13 +1046,16 @@
     }
     updateAnimalCard = () => {
       target = animal.pos;
-      const nextPhase = animal.defeated || animal.returnAt !== undefined ? 'gone' : animal.kind === 'wolf' ? 'wolf' :
+      if (!state.animals.includes(animal)) { close(); return; }
+      const nextPhase = animal.defeated || animal.returnAt !== undefined ? 'gone' : animal.threat ? 'hostile' : animal.kind === 'wolf' ? 'wolf' :
         animal.pen !== undefined ? 'pen' : C.domesticated(animal) ? 'loose' : animal.order ?? 'wild';
       if (phase !== nextPhase) {
         phase = nextPhase;
         title(C.animalName(animal));
         controls.replaceChildren();
-        if (phase === 'wolf') {
+        if (phase === 'hostile') {
+          controls.append(action('Сведения об угрозе', '', () => open('threat')));
+        } else if (phase === 'wolf') {
           controls.append(action('Логово и дозор', '', () => inspectDen(animal.den)));
         } else if (phase === 'pen') {
           controls.append(action('Открыть загон', '', () => {
@@ -1038,7 +1081,8 @@
       setText(health, hp && phase !== 'gone' ? 'Здоровье ' + C.animalHP(animal) + ' из ' + hp + '.' +
         (animal.kind === 'boar' ? ' Раненый кабан отвечает на удары.' : '') : '');
       setText(behavior, phase === 'gone' || phase === 'pen' ? '' : C.animalBehavior[animal.behavior] ?? '');
-      if (phase === 'wolf') setText(status, 'Преследует поселенцев рядом с логовом.');
+      if (phase === 'hostile') setText(status, 'Угроза лагерю');
+      else if (phase === 'wolf') setText(status, 'Преследует поселенцев рядом с логовом.');
       else if (phase === 'wild') {
         setText(status, '');
         const restriction = C.animalRestriction(state, animal, 'hunt');
@@ -1426,7 +1470,8 @@
       title('Сохранение обновилось');
       description('Другая вкладка сохранила экспедицию. Загрузите её последние данные, чтобы продолжить.');
       put(action('Загрузить сохранение', '', () => window.location.reload(), 'primary'));
-    } else if (panel === 'menu') {
+    } else if (panel === 'threat') paintThreat();
+    else if (panel === 'menu') {
       title('Янтарная долина');
       put(action('Перезапустить забег', 'Начать заново на случайной карте', () => open('restart')));
       if (!state.result) {
@@ -2146,6 +2191,10 @@
   $('materials').onclick = () => open('materials');
   $('food-supplies').onclick = () => open('materials');
   $('notice').onclick = () => { journalFilter = 'all'; open('journal'); };
+  $('threat-alert').onclick = () => {
+    if (panel === 'threat') close();
+    else if (C.threatStatus(state)) open('threat');
+  };
   $('close').onclick = close;
   sheet.addEventListener('cancel', e => { e.preventDefault(); if (!guarded()) close(); });
   function backOut() {
@@ -2319,6 +2368,7 @@
       const stage = state.trails.active?.stage;
       const priorOffer = state.offers[0], offerCount = state.offers.length;
       const nextIncident = state.incidents.next;
+      const threatPhase = state.threats.active?.phase;
       if (!C.advance(state, meta)) break;
       elapsed -= tickMs;
       hasAdvanced = true;
@@ -2330,7 +2380,7 @@
       }
       hud();
       if (state.tick - savedAt >= 8 || offerCount !== state.offers.length || priorOffer !== state.offers[0] ||
-          state.event || state.result || nextIncident !== state.incidents.next ||
+          state.event || state.result || nextIncident !== state.incidents.next || threatPhase !== state.threats.active?.phase ||
           state.tick === state.signal?.due || stage !== state.trails.active?.stage) save();
       if (state.event || state.result) nextInterrupt();
       else if (panel === 'perk' && priorOffer !== state.offers[0]) {

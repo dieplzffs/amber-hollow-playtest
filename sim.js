@@ -285,15 +285,16 @@
     deer: { name: 'Олень', food: 13, interval: 4, time: 6 },
     goat: { name: 'Дикая коза', food: 9, interval: 5, time: 5 },
     boar: { name: 'Кабан', food: 16, interval: 4, hp: 16, damage: 8 },
-    wolf: { name: 'Волк', food: 6, hp: 17, damage: 8 }
+    wolf: { name: 'Волк', food: 6, hp: 17, damage: 8 },
+    raider: { name: 'Налётчик', hp: 22, damage: 7 }
   };
   const carcassKey = (kind, dressed) => 'carcass-' + kind + (dressed ? '-dressed' : '');
   const carcassNames = { rabbit: 'зайца', deer: 'оленя', goat: 'козы', boar: 'кабана', wolf: 'волка' };
   const meatKey = kind => 'meat-' + kind;
   const meats = Object.fromEntries(Object.entries(carcassNames).map(([kind, animal]) =>
     [meatKey(kind), { name: 'Мясо ' + animal, units: 'мяса ' + animal }]));
-  const carcasses = Object.fromEntries(Object.entries(species).flatMap(([kind, { food }]) => [false, true].map(dressed =>
-    [carcassKey(kind, dressed), { kind, food: food + (dressed ? 4 : 0), name: 'туша ' + carcassNames[kind] }])));
+  const carcasses = Object.fromEntries(Object.entries(carcassNames).flatMap(([kind, animal]) => [false, true].map(dressed =>
+    [carcassKey(kind, dressed), { kind, food: species[kind].food + (dressed ? 4 : 0), name: 'туша ' + animal }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', berries: 'ягод', meds: 'лекарств', meal: 'порций готовой еды',
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
@@ -426,6 +427,13 @@
     const incidents = { rng: Math.imul(seed ^ (seed >>> 16), 0x45d9f3b) >>> 0 };
     incidents.next = s.tick + (s.tick === 0 ? DAY * 2 : DAY / 2) + rollInt(incidents, 2, DAY);
     s.incidents = incidents;
+  }
+  function prepareThreats(s) {
+    if (s.threats) return;
+    const seed = s.seed ^ 0x71b2f39d;
+    const clock = { rng: Math.imul(seed ^ (seed >>> 16), 0x45d9f3b) >>> 0, active: null };
+    clock.next = s.tick + rollInt(clock, s.tick ? DAY : DAY * 3, s.tick ? DAY * 2 : DAY * 4);
+    s.threats = clock;
   }
   function settlerAppearance(seed, id) {
     const visual = { rng: (seed ^ 0xc934ea51) >>> 0 };
@@ -669,6 +677,7 @@
   function expandSave(s) {
     delete s.fuel;
     prepareIncidents(s);
+    prepareThreats(s);
     if (s.result?.won && (s.result.ending === 'thaw' ||
         (!s.result.ending && s.result.survived === WINTER_DAYS)) && living(s).length) {
       s.thawCredit = s.result.embers;
@@ -1016,7 +1025,7 @@
     return pending;
   }
   function animalHit(s, hunter, animal, label, defeated) {
-    const fallen = defeated ? { kind: animal.kind, facing: animal.facing ?? 1 } : undefined;
+    const fallen = defeated && animal.kind !== 'raider' ? { kind: animal.kind, facing: animal.facing ?? 1 } : undefined;
     effect(s, animal.pos, 'meleeHit', label, [hunter.pos], animal.id, { attacker: hunter.id, fallen });
   }
   const adjacentCells = Array.from({ length: W * H }, (_, pos) => {
@@ -1430,13 +1439,14 @@
     return result;
   }
   const domesticated = animal => !!animal.domestic || animal.pen !== undefined;
-  const animalName = animal => domesticated(animal) ? 'Домашняя коза' : species[animal.kind].name;
+  const animalName = animal => animal.name ?? (domesticated(animal) ? 'Домашняя коза' : species[animal.kind].name);
   const animalHP = animal => animal.hp ?? species[animal.kind].hp;
   const animalBehavior = {
     resting: 'Отдыхает в укрытии', drinking: 'Ищет воду', grazing: 'Пасётся', browsing: 'Ищет корм у камней',
     rooting: 'Роет землю в поисках корма', fleeing: 'Испугалось и убегает', guarding: 'Готовится отбиваться',
     stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово',
-    led: 'Идёт на привязи', loose: 'Бродит без загона'
+    led: 'Идёт на привязи', loose: 'Бродит без загона', waiting: 'Ещё не приблизилось к лагерю',
+    raiding: 'Продвигается к лагерю', charging: 'Бросается в атаку', withdrawing: 'Отходит от лагеря'
   };
   const wildlifeHabitat = {
     rabbit: { range: 6, alert: 3, pace: 2, food: 'grazing' },
@@ -1511,6 +1521,7 @@
   }
   function animalRestriction(s, animal, order) {
     if (s.result || !animal || animal.returnAt !== undefined || domesticated(animal)) return 'Животное недоступно.';
+    if (animal.threat) return 'Цель враждебна. Поселенцы с работой «Бой» могут отбиваться.';
     if (animal.kind === 'wolf') return 'На волков отправляют дозор.';
     const reachable = paths(s, campPosition(s));
     if (!neighbors(animal.pos).some(pos => reachable[pos] >= 0)) return 'К животному пока нет прохода.';
@@ -1564,7 +1575,7 @@
     occupied.add(pos);
   }
   function moveAnimals(s) {
-    const animals = activeAnimals(s), wild = animals.filter(animal => !domesticated(animal));
+    const animals = activeAnimals(s), wild = animals.filter(animal => !animal.threat && !domesticated(animal));
     const occupied = new Set(animals.map(animal => animal.pos));
     const crew = campCrew(s);
     const peopleAt = new Set(crew.map(person => person.pos));
@@ -1572,6 +1583,7 @@
     const milkers = new Map(crew.filter(person => person.task?.job === 'milk').map(person => [person.task.animal, person]));
     for (const animal of s.animals ?? []) {
       animal.from = animal.pos;
+      if (animal.threat) continue;
       if (animal.kind === 'wolf') {
         if (!animal.defeated) moveWolf(s, animal, crew, occupied, peopleAt);
         continue;
@@ -1675,30 +1687,7 @@
     const victim = crew.filter(c => !c.dead && c.hp > 0 && distance(c.pos, wolf.origin) <= 9 &&
       distance(c.pos, wolf.pos) <= 5).sort((a, b) => distance(a.pos, wolf.pos) - distance(b.pos, wolf.pos))[0];
     if (victim && distance(victim.pos, wolf.pos) <= 1) {
-      if (wolf.biteAt !== undefined && wolf.victim === victim.id && s.tick >= wolf.biteAt) {
-        const guarded = has(victim, 'braceShield') && victim.defense && !victim.defense.blocked;
-        if (guarded) victim.defense.blocked = true;
-        else {
-          victim.hp = Math.max(0, victim.hp - species.wolf.damage);
-          if (!victim.sick || victim.ailment === 'bruise') {
-            victim.ailment = 'bruise';
-            victim.sick = Math.max(victim.sick, 20);
-          }
-        }
-        effect(s, victim.pos, 'counter', guarded ? 'Блок!' : '−' + species.wolf.damage, [wolf.pos], victim.id);
-        delete wolf.biteAt;
-        wolf.readyAt = s.tick + 3;
-        if (victim.hp > 0 && workPriority(victim, 'combat') && proc(s, victim, 'riposte', .30)) {
-          wolf.hp = Math.max(0, animalHP(wolf) - 3);
-          animalHit(s, victim, wolf, 'Ответный выпад! −3', !wolf.hp);
-          if (!wolf.hp) { defeatWolf(s, victim, wolf); return; }
-        }
-      } else if (s.tick >= (wolf.readyAt ?? 0) && (wolf.biteAt === undefined || wolf.victim !== victim.id)) {
-        wolf.biteAt = s.tick + 1;
-        wolf.victim = victim.id;
-        effect(s, wolf.pos, 'windup', 'Прыжок!', [victim.pos], wolf.id);
-      }
-      wolf.behavior = wolf.biteAt === undefined ? 'stalking' : 'biting';
+      attackHostile(s, wolf, victim);
       return;
     }
     delete wolf.biteAt;
@@ -1780,8 +1769,9 @@
       note(s, 'Логово расчищено. Найден запас пищи и железа.', 'good', 'trails');
     }
   }
-  function defendAgainstWolves(s, c, wolves) {
-    const near = wolves.filter(wolf => !wolf.defeated && distance(c.pos, wolf.pos) <= 1);
+  function defendAgainstHostiles(s, c, hostiles) {
+    const near = hostiles.filter(animal => !animal.defeated && distance(c.pos, animal.pos) <= 1 &&
+      (!animal.threat || hostileWalkable(s.tiles[c.pos])));
     if (!near.length || c.task?.job === 'retreat') { delete c.defense; return false; }
     if (c.hp < 27 || c.energy < 14 || !workPriority(c, 'combat')) {
       endPatrol(s, c);
@@ -1796,14 +1786,219 @@
     defense.swingAt += skillRhythm(s, c, 'combat') ? 1 : Math.max(1, 3 / skillPace(c, 'combat'));
     c.energy = clamp(c.energy - 3 * skillEase(c, 'combat'));
     const hits = near.slice(0, has(c, 'sweep') ? 2 : 1);
-    for (const [index, wolf] of hits.entries()) {
+    for (const [index, animal] of hits.entries()) {
       const damage = index ? 3 : 6;
-      wolf.hp = Math.max(0, animalHP(wolf) - damage);
-      animalHit(s, c, wolf, (index ? 'Круговой удар! ' : '') + '−' + damage, !wolf.hp);
-      if (!wolf.hp) defeatWolf(s, c, wolf);
+      animal.hp = Math.max(0, animalHP(animal) - damage);
+      animalHit(s, c, animal, (index ? 'Круговой удар! ' : '') + '−' + damage, !animal.hp);
+      if (!animal.hp) defeatHostile(s, c, animal);
     }
     award(s, c, 'combat', 3);
     return true;
+  }
+  const hostileWalkable = tile => passable(tile) && (!entrances.includes(tile.type) || tile.doorOpen);
+  const activeHostile = animal => animal.threat ? !['waiting', 'withdrawing'].includes(animal.behavior) : animal.kind === 'wolf';
+  const raidNames = ['Седой', 'Руна', 'Коршун', 'Искра', 'Костяк', 'Тень'];
+  const raidCoats = ['#914d4b', '#634856', '#726047', '#81483f'];
+  function threatField(s, start, reach, throughDoors = false) {
+    const steps = new Map([[start, 0]]), queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const pos = queue[i], step = steps.get(pos) + 1;
+      if (step > reach) continue;
+      for (const near of neighbors(pos)) {
+        if (steps.has(near) || !(throughDoors ? passable(s.tiles[near]) : hostileWalkable(s.tiles[near]))) continue;
+        steps.set(near, step);
+        queue.push(near);
+      }
+    }
+    return steps;
+  }
+  function startThreat(s, crew) {
+    const clock = s.threats, camp = campGround(s);
+    const shelter = threatField(s, camp, 22, true);
+    const wild = activeAnimals(s);
+    const local = wild.filter(animal => animal.kind === 'boar' && !domesticated(animal) && shelter.has(animal.pos));
+    const types = ['raid', 'pack', ...(local.length ? ['frenzy'] : [])].filter(kind => kind !== clock.last);
+    const kind = sample(clock, types);
+    const warning = rollInt(clock, 12, 18);
+    const size = Math.max(1, Math.min(5, 2 + Number(crew.length > 3) + Number(shelters(s) >= crew.length && s.stock.food >= 24) +
+      Number(s.mode === 'severe') - Number(s.mode === 'gentle' || crew.filter(c => c.hp >= 55).length < 3)));
+    const packKind = sample(clock, ['wolf', 'boar']);
+    const actors = [];
+    if (kind === 'frenzy') {
+      const animal = sample(clock, local);
+      orderAnimal(s, animal.id, null);
+      actors.push(animal);
+    } else {
+      const occupied = new Set([...crew, ...wild].map(actor => actor.pos));
+      const entries = [...shelter].filter(([pos, steps]) => steps <= 20 && distance(pos, camp) >= 11 &&
+        bareGround(s.tiles[pos]) && !s.tiles[pos].floor && !occupied.has(pos)).map(([pos]) => pos);
+      if (!entries.length) {
+        clock.next = s.tick + DAY;
+        return;
+      }
+      const lead = sample(clock, entries);
+      entries.sort((a, b) => distance(a, lead) - distance(b, lead));
+      const firstId = Math.max(1000, ...s.animals.map(animal => animal.id + 1));
+      const variant = rollInt(clock, 0, raidNames.length - 1);
+      for (const [index, pos] of entries.slice(0, size).entries()) {
+        const animal = { id: firstId + index, kind: kind === 'raid' ? 'raider' : packKind, pos, from: pos, origin: pos };
+        if (kind === 'raid') Object.assign(animal, {
+          name: raidNames[(variant + index) % raidNames.length], color: raidCoats[(variant + index) % raidCoats.length],
+          appearance: settlerAppearance(s.seed ^ 0xa871e990, (variant + index) % raidNames.length)
+        });
+        actors.push(animal);
+        s.animals.push(animal);
+      }
+    }
+    for (const animal of actors) {
+      animal.threat = true;
+      animal.behavior = 'waiting';
+    }
+    const name = kind === 'raid' ? 'Налётчики' : kind === 'frenzy' ? 'Взбесившийся кабан' :
+      packKind === 'wolf' ? 'Волчья стая' : 'Стадо диких кабанов';
+    clock.last = kind;
+    clock.active = { kind, name, phase: 'warning', until: s.tick + warning, count: actors.length, pos: actors[0].pos, stolen: 0 };
+    note(s, kind === 'frenzy' ? 'Дикий кабан взбесился. Скоро он бросится на поселенцев.' :
+      name + ' у лагеря. Готовьтесь к нападению.', 'bad');
+  }
+  function threatStatus(s) {
+    const threat = s.threats?.active;
+    if (!threat || s.result) return null;
+    const actors = activeAnimals(s).filter(animal => animal.threat);
+    return { ...threat, remaining: actors.length, pos: actors[0]?.pos ?? threat.pos, time: Math.max(0, threat.until - s.tick) };
+  }
+  function finishThreat(s, text) {
+    const clock = s.threats, threat = clock.active;
+    if (threat.kind === 'frenzy') {
+      const animal = s.animals.find(animal => animal.threat);
+      delete animal.threat;
+      delete animal.behavior;
+      delete animal.biteAt;
+      delete animal.readyAt;
+      delete animal.victim;
+      if (animal.defeated) {
+        delete animal.defeated;
+        animal.returnAt = s.tick + DAY * 3;
+      }
+    } else s.animals = s.animals.filter(animal => !animal.threat);
+    clock.active = null;
+    clock.next = s.tick + rollInt(clock, DAY * 2, DAY * 4);
+    note(s, text, 'good');
+  }
+  function defeatHostile(s, c, animal) {
+    if (!animal.threat) { defeatWolf(s, c, animal); return; }
+    animal.defeated = true;
+    delete animal.biteAt;
+    if (animal.kind !== 'raider') addPile(s, animal.pos, carcassKey(animal.kind), 1);
+    award(s, c, 'combat', 4);
+    note(s, c.name + ' отражает атаку. Противник повержен.', 'good', 'people');
+  }
+  function attackHostile(s, animal, victim) {
+    animal.facing = settlerFacing(animal, victim.pos);
+    if (animal.biteAt !== undefined && animal.victim === victim.id && s.tick >= animal.biteAt) {
+      const damage = species[animal.kind].damage;
+      const guard = has(victim, 'braceShield') && victim.defense && !victim.defense.blocked;
+      if (guard) victim.defense.blocked = true;
+      else {
+        victim.hp = Math.max(0, victim.hp - damage);
+        if (!victim.sick || victim.ailment === 'bruise') {
+          victim.ailment = 'bruise';
+          victim.sick = Math.max(victim.sick, animal.threat ? 14 : 20);
+        }
+      }
+      effect(s, victim.pos, 'counter', guard ? 'Блок!' : '−' + damage, [animal.pos], victim.id);
+      delete animal.biteAt;
+      animal.readyAt = s.tick + (animal.threat ? 4 : 3);
+      if (victim.hp > 0 && workPriority(victim, 'combat') && proc(s, victim, 'riposte', .30)) {
+        animal.hp = Math.max(0, animalHP(animal) - 3);
+        animalHit(s, victim, animal, 'Ответный выпад! −3', !animal.hp);
+        if (!animal.hp) { defeatHostile(s, victim, animal); return; }
+      }
+    } else if (s.tick >= (animal.readyAt ?? 0) && (animal.biteAt === undefined || animal.victim !== victim.id)) {
+      animal.biteAt = s.tick + 1;
+      animal.victim = victim.id;
+      effect(s, animal.pos, 'windup', animal.kind === 'raider' ? 'Замах!' : 'Прыжок!', [victim.pos], animal.id);
+    }
+    animal.behavior = animal.biteAt === undefined ? 'stalking' : animal.threat ? 'charging' : 'biting';
+  }
+  function moveThreats(s, crew) {
+    const clock = s.threats;
+    if (!clock.active && s.tick >= clock.next && crew.length) startThreat(s, crew);
+    const threat = clock.active;
+    if (!threat) return;
+    if (threat.phase === 'warning') {
+      if (s.tick < threat.until) return;
+      threat.phase = 'attack';
+      threat.until = s.tick + (threat.kind === 'frenzy' ? 32 : 56);
+      note(s, threat.name + '. Атака началась.', 'bad');
+    }
+    const animals = activeAnimals(s), intruders = animals.filter(animal => animal.threat);
+    const occupied = new Set([...animals, ...crew].map(actor => actor.pos));
+    const fields = new Map();
+    const field = pos => {
+      if (!fields.has(pos)) fields.set(pos, threatField(s, pos, 32));
+      return fields.get(pos);
+    };
+    const retreat = threat.phase === 'retreat';
+    const camp = campGround(s);
+    const leader = intruders[0];
+    const supplies = threat.kind === 'raid' && !retreat && leader ? s.stacks.filter(stack =>
+      (stockKey(stack.key) === 'food' || stack.key === 'meal') && distance(stack.pos, camp) <= 12 &&
+      hostileWalkable(s.tiles[stack.pos]) && field(leader.pos).has(stack.pos)) : [];
+    const stash = supplies.sort((a, b) => distance(a.pos, leader.pos) - distance(b.pos, leader.pos))[0];
+    const nearbyCrew = crew.filter(c => c.hp > 0 && hostileWalkable(s.tiles[c.pos]));
+    for (const animal of intruders) {
+      const targets = nearbyCrew.filter(c => distance(c.pos, animal.pos) <= (stash ? 4 : 18) && c.hp > 0)
+        .sort((a, b) => distance(a.pos, animal.pos) - distance(b.pos, animal.pos));
+      const victim = targets[0];
+      if (!retreat && victim && distance(victim.pos, animal.pos) <= 1) {
+        attackHostile(s, animal, victim);
+        continue;
+      }
+      delete animal.biteAt;
+      animal.behavior = retreat ? 'withdrawing' : 'raiding';
+      if (!retreat && stash?.amount && animal.pos === stash.pos) {
+        const amount = Math.min(stash.amount, 4);
+        stash.amount -= amount;
+        if (stockKey(stash.key) === 'food') s.stock.food -= amount;
+        if (!stash.amount) s.stacks.splice(s.stacks.indexOf(stash), 1);
+        threat.stolen += amount;
+        effect(s, animal.pos, 'bonus', '−' + amount + ' припасов');
+        break;
+      }
+      if ((s.tick + animal.id) % 2 && threat.kind !== 'frenzy') continue;
+      const destinations = retreat ? [animal.origin] : [...targets.slice(0, 2).map(c => c.pos), stash?.pos ?? camp];
+      for (const goal of destinations) {
+        if (!hostileWalkable(s.tiles[goal])) continue;
+        const steps = field(goal), current = steps.get(animal.pos) ?? Infinity;
+        const pos = neighbors(animal.pos).filter(near => !occupied.has(near) && hostileWalkable(s.tiles[near]) &&
+          (steps.get(near) ?? Infinity) < current).sort((a, b) => steps.get(a) - steps.get(b))[0];
+        if (pos === undefined) continue;
+        occupied.delete(animal.pos);
+        occupied.add(pos);
+        animal.facing = settlerFacing(animal, pos);
+        animal.pos = pos;
+        break;
+      }
+    }
+  }
+  function resolveThreat(s) {
+    const threat = s.threats.active;
+    if (!threat || threat.phase === 'warning') return;
+    const actors = activeAnimals(s).filter(animal => animal.threat);
+    if (!actors.length) finishThreat(s, 'Колония отбилась. Угроза миновала.');
+    else if (threat.phase === 'retreat') {
+      if (s.tick >= threat.until || actors.every(animal => animal.pos === animal.origin)) {
+        finishThreat(s, threat.stolen ? `Налётчики ушли и унесли припасы (${threat.stolen}).` : threat.name + '. Опасность отступила.');
+      }
+    } else if (threat.kind === 'frenzy') {
+      if (s.tick >= threat.until) finishThreat(s, 'Кабан успокоился и больше не атакует.');
+    } else if (s.tick >= threat.until || threat.stolen || threat.kind === 'raid' && actors.length * 2 <= threat.count) {
+      threat.phase = 'retreat';
+      threat.until = s.tick + 36;
+      for (const animal of actors) animal.behavior = 'withdrawing';
+      note(s, threat.name + '. Противники отступают.', 'story');
+    }
   }
   const living = s => s.colonists.filter(c => !c.dead);
   function prepareTrails(s) {
@@ -3841,6 +4036,10 @@
   function rollIncident(s, traveling) {
     const clock = s.incidents;
     if (s.tick < clock.next) return;
+    if (s.threats.active?.phase === 'attack') {
+      clock.next = s.tick + DAY / 3;
+      return;
+    }
     if (s.signal && s.tick < s.signal.due + DAY / 2) {
       clock.next = s.signal.due + DAY / 2;
       return;
@@ -4040,7 +4239,8 @@
     }
     const beds = shelters(s);
     moveAnimals(s);
-    const wolves = activeAnimals(s).filter(animal => animal.kind === 'wolf');
+    moveThreats(s, group);
+    const hostiles = activeAnimals(s).filter(activeHostile);
     const warmBeds = s.weather === 'cold' ? heatedBeds(s) : [];
     const assignedBeds = warmBeds.length ? indoorSleeping(s) : [];
     const hutBeds = warmBeds.length ? legacyBeds(s) : 0;
@@ -4077,9 +4277,10 @@
         group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
         note(s, `${c.name} погибает.`, 'bad', 'people');
       } else if (journeyOf(s, c)) walkToTrail(s, c, journeyOf(s, c));
-      else if (!defendAgainstWolves(s, c, wolves)) work(s, c, friend);
+      else if (!defendAgainstHostiles(s, c, hostiles)) work(s, c, friend);
       if (c.pos !== c.from) c.facing = settlerFacing(c);
     }
+    resolveThreat(s);
     updateDoors(s, group);
     if (skipped.length) note(s, 'Без трапезы остались: ' + skipped.join(', ') + '.', 'bad');
     if (s.tick % DAY === 35) updateBonds(s, campCrew(s));
@@ -4148,7 +4349,7 @@
     recipes, smeltable, setSmelt, setCut, species, activeAnimals, domesticated, penInfo, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
-    animalHP, animalBehavior, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
+    animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, stackAt, stackLimit, mealCount, carcasses, carcassCount };
 });

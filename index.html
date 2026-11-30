@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Янтарная долина</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=ab567834d184">
-  <script defer src="trail.js?v=ab567834d184"></script>
-  <script defer src="sim.js?v=ab567834d184"></script>
-  <script defer src="art.js?v=ab567834d184"></script>
-  <script defer src="audio.js?v=ab567834d184"></script>
-  <script defer src="app.js?v=ab567834d184"></script>
+  <link rel="stylesheet" href="style.css?v=550af830f1d4">
+  <script defer src="trail.js?v=550af830f1d4"></script>
+  <script defer src="sim.js?v=550af830f1d4"></script>
+  <script defer src="art.js?v=550af830f1d4"></script>
+  <script defer src="audio.js?v=550af830f1d4"></script>
+  <script defer src="app.js?v=550af830f1d4"></script>
 </head>
 <body>
   <main class="game" aria-label="Янтарная долина">
@@ -39,6 +39,9 @@
     </div>
     <button id="perk-queue" class="glass perk-queue" type="button" hidden>
       <i data-icon="mark" aria-hidden="true"></i><span>Перки</span><b id="perk-count"></b>
+    </button>
+    <button id="threat-alert" class="glass threat-alert" type="button" hidden>
+      <i data-icon="danger" aria-hidden="true"></i><span><b id="threat-name"></b><small id="threat-phase"></small></span>
     </button>
     <div class="map-tools">
       <button class="icon-button glass" id="center" aria-label="Центрировать карту"><i data-icon="center"></i></button>
