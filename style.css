@@ -219,6 +219,9 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .journal-filters button[aria-pressed=true]{color:#ebbd85;border-color:#73593f;background:#3e3325}
 .journal-entries{display:grid;gap:6px}
 dialog{position:fixed;inset:auto 0 0;width:min(100%,570px);max-width:none;max-height:85dvh;margin:0 auto;color:var(--cream);background:#202620;border:1px solid #4c5143;border-radius:20px 20px 0 0;padding:0;box-shadow:0 -14px 85px #0007;overscroll-behavior:contain}
+@supports (width:100dvw){
+  dialog:modal{inset:100dvh auto auto 50dvw;width:min(100dvw,570px);margin:0;transform:translate(-50%,-100%)}
+}
 dialog::backdrop{background:#0f140e87}
 dialog[open]:not(:modal){z-index:12;inset:auto 0 calc(var(--bottom) + 54px);width:min(calc(100% - 2 * var(--edge)),570px);max-height:58dvh;border-radius:12px}
 dialog:not(:modal) .sheet-frame{max-height:58dvh;padding:7px 10px 10px}
