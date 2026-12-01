@@ -2000,8 +2000,11 @@
     const cells = threat ? raidShelterCells(s, anchor) : [];
     const warning = threat?.phase === 'warning' ? threat.until - s.tick : 0;
     const planned = new Set(guardPlanPosts(s).map(post => post.id));
-    const holdsPost = person => person.hp >= 27 && person.energy >= 14 && workPriority(person, 'combat') && !person.task?.withdrew &&
-      (planned.has(person.id) || person.task?.job === 'guard');
+    const holdsPost = person => {
+      if (person.task?.withdrew) return false;
+      if (person.task?.job === 'guard') return person.hp >= 27 && person.energy >= 14 && workPriority(person, 'combat');
+      return planned.has(person.id) && canGuard(s, person);
+    };
     const unsafe = cells.length ? rescueHazards(s) : null;
     const available = new Set(cells.filter(pos => !unsafe.has(pos)));
     for (const person of crew) if (person.drafted || person.casualty || holdsPost(person)) {
