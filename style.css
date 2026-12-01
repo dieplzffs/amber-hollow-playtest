@@ -187,6 +187,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .person-heading{display:flex;align-items:center;gap:9px}
 .person-heading .portrait{width:40px;height:43px}
 .relations{display:grid;gap:5px}
+.construction-entries:not([hidden]){display:grid;gap:8px}
 .relations .action{min-height:44px;padding-block:6px}
 .action.friend{border-color:#687650}
 .relations .tension{border-color:#956654}
@@ -235,6 +236,9 @@ dialog[data-panel=animal] p[hidden]{display:none}
 .action{display:block;text-align:left;background:#2a3228;border:1px solid #444d3e;border-radius:9px;min-height:48px;padding:9px 11px;width:100%}
 .action b,.action small{display:block}.action small{color:#ccceba;margin-top:3px;line-height:1.33}.action.primary,.action.chosen{background:#3c3024;border-color:#715434;color:#f1bf88}
 .research-project .meter{height:4px;margin-top:7px}
+.stockpile-name{display:grid;gap:7px}
+.stockpile-food summary{min-height:44px;padding:12px 9px;border:1px solid #444d3e;border-radius:8px;cursor:pointer}
+.stockpile-food[open] .settings-options{margin-top:7px}
 .action.gear-option{display:grid;grid-template-columns:32px 1fr;align-items:center;column-gap:9px}
 .gear-option i{width:26px;height:26px;grid-row:span 2;color:#e1bf8e}
 dialog[data-panel=perk]{background:radial-gradient(ellipse at 48% 0,#394032 0,#252c25 40%,#1d241f 85%);border-color:#66644e}

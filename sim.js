@@ -378,11 +378,15 @@
   const stockKey = key => key === 'meal' || key === 'clothing' || isCarcass(key) || isEquipment(key) || isBody(key) ? null :
     isMeat(key) || key === 'berries' || key === 'jerky' ? 'food' : key;
   const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства',
-    carcasses: 'Туши', gear: 'Снаряжение', bodies: 'Тела поселенцев' };
+    carcasses: 'Туши', gear: 'Снаряжение', bodies: 'Тела поселенцев',
+    ingredients: 'Сырые продукты', meals: 'Готовые блюда', preserved: 'Сушёное мясо' };
   function stockpileAccepts(tile, key) {
     const filter = tile.stockpileFilter ?? 'all';
     if (isBody(key) || filter === 'bodies') return isBody(key) && filter === 'bodies';
     if (filter === 'all') return true;
+    if (filter === 'meals') return key === 'meal';
+    if (filter === 'preserved') return key === 'jerky';
+    if (filter === 'ingredients') return key !== 'jerky' && stockKey(key) === 'food';
     if (stockKey(key) === 'food' || key === 'meal') return filter === 'food';
     if (key === 'meds') return filter === 'meds';
     if (isCarcass(key)) return filter === 'carcasses';
@@ -477,7 +481,7 @@
   const distance = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
   function settlerFacing(c, target) {
     if (c.from !== undefined && c.from !== c.pos) return Math.sign(c.pos % W - c.from % W) || c.facing || 1;
-    const work = target ?? (c.task?.path?.length === 0 ? c.task.source ?? c.task.pos : undefined);
+    const work = target ?? (c.task?.path?.length === 0 ? c.task.source ?? c.task.input?.source ?? c.task.pos : undefined);
     return (work === undefined ? 0 : Math.sign(work % W - c.pos % W)) || c.facing || 1;
   }
   const home = original(8, 7);
@@ -797,6 +801,9 @@
           c.task.pos = convert(c.task.pos);
           c.task.path = c.task.path.map(convert);
           if (c.task.source !== undefined) c.task.source = convert(c.task.source);
+          if (c.task.seat !== undefined) c.task.seat = convert(c.task.seat);
+          if (c.task.supplyEnd !== undefined) c.task.supplyEnd = convert(c.task.supplyEnd);
+          if (c.task.input?.source !== undefined) c.task.input.source = convert(c.task.input.source);
         }
       }
       for (const site of s.trails?.locations ?? []) site.pos = convert(site.pos);
@@ -1200,6 +1207,8 @@
     if (largeMap) return navigationGrid(s).byType.get(type) ?? [];
     return s.tiles.flatMap((tile, pos) => tile.type === type ? [pos] : []);
   }
+  const orderedPositions = s => largeMap ? navigationGrid(s).orders :
+    s.tiles.flatMap((tile, pos) => tile.order ? [pos] : []);
   function invalidateCluster(nav, pos) {
     nav.clusters.delete(clustersByCell[pos]);
     for (const near of neighbors(pos)) nav.clusters.delete(clustersByCell[near]);
@@ -1235,6 +1244,7 @@
     tile.type = type;
     if (crops.includes(before)) clearCrop(tile);
     if (before === 'cistern') delete tile.storedWater;
+    if (personalBed(before) && !personalBed(type)) delete tile.bedOwner;
     if (before === 'grass') delete tile.bareUntil;
     if (before === 'field') delete tile.fieldZoneId;
     if (entrances.includes(before)) {
@@ -2802,10 +2812,16 @@
     const profile = modeOf(s);
     const nextCold = profile.cold.find(date => date > phase) ?? SEASON_CYCLE + profile.cold[0];
     const occupied = group.length;
-    const queueCount = type => s.tiles.filter(tile => tile.order === type).length;
+    const orders = new Map();
+    let bedsQueued = 0;
+    for (const pos of orderedPositions(s)) {
+      const tile = s.tiles[pos];
+      orders.set(tile.order, (orders.get(tile.order) ?? 0) + 1);
+      if (['bed', 'sleepSpot'].includes(blueprint(tile))) bedsQueued++;
+    }
+    const queueCount = type => orders.get(type) ?? 0;
     return {
-      occupied, beds: shelters(s), bedsQueued: queueCount('hut') * 2 + queueCount('mend') +
-        s.tiles.filter(tile => ['bed', 'sleepSpot'].includes(blueprint(tile))).length,
+      occupied, beds: shelters(s), bedsQueued: queueCount('hut') * 2 + queueCount('mend') + bedsQueued,
       ...foodOutlook(s, occupied), protectedFood: protectedFood(s),
       sick: group.filter(person => person.sick).length, storage: storageCount(s),
       fields: crops.reduce((count, type) => count + buildings(s, type) + queueCount(type), 0),
@@ -3014,6 +3030,16 @@
     const order = tile?.afterCut ?? tile?.order;
     return project(order) ? order : null;
   };
+  function constructionQueue(s) {
+    const queue = [];
+    for (const pos of orderedPositions(s)) {
+      const tile = s.tiles[pos], type = blueprint(tile);
+      if (type) queue.push({ pos, type, urgent: !!tile.urgent,
+        clearing: !!tile.afterCut || Object.hasOwn(footprintSizes, type) && !footprintReady(s, pos),
+        progress: Math.floor((tile.buildWork ?? 0) / project(type).time * 100), supply: buildingSupply(s, pos) });
+    }
+    return queue.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.pos - b.pos);
+  }
   const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const normalizeTurn = rotation => Number.isInteger(rotation) ? (rotation % 4 + 4) % 4 : 0;
   function buildingFootprint(pos, type, rotation = 0) {
@@ -3087,7 +3113,7 @@
     setTileOrder(s, pos);
     delete tile.orderFloor; delete tile.afterCut;
     delete tile.orderRotation;
-    delete tile.urgent; delete tile.delivered; delete tile.buildWork;
+    delete tile.urgent; delete tile.delivered; delete tile.buildWork; delete tile.buildCost;
     delete tile.fieldKeepsClearance;
     if (tile.type !== 'field') delete tile.fieldZoneId;
   }
@@ -3175,7 +3201,11 @@
     const tile = s.tiles[pos];
     if (type === null) {
       if (!tile.order) return false;
-      if (tile.delivered !== undefined) s.stock[material(tile.order)] += tile.delivered;
+      if (tile.delivered) {
+        const key = material(tile.order);
+        if (tile.buildCost !== undefined) addPile(s, pos, key, tile.delivered);
+        else s.stock[key] += tile.delivered;
+      }
       for (const c of s.colonists) {
         if (c.task?.pos === pos && (c.task.job === 'build' || c.task.job === tile.order)) c.task = null;
       }
@@ -3231,7 +3261,7 @@
         tile.stockpile = true;
         tile.stockpileId = zoneId;
         if (settings?.stockpileFilter) tile.stockpileFilter = settings.stockpileFilter;
-        if (settings?.stockpilePriority) tile.stockpilePriority = true;
+        if (settings?.stockpilePriority) tile.stockpilePriority = settings.stockpilePriority;
         navigation.get(s)?.stockpiles.add(pos);
         const pile = pileAt(s, pos);
         if (pile && stockpileAccepts(tile, pile.key)) {
@@ -3279,6 +3309,7 @@
         count++;
       }
     }
+    if (count && type === 'removeStockpile') pruneStockpileNames(s);
     return count;
   }
   const miningJob = tile => oreJobs.find(job => gathering[job].tile === tile?.type);
@@ -3297,7 +3328,7 @@
       const tile = s.tiles[pos];
       const plan = blueprint(tile);
       const key = material(plan);
-      if (Object.hasOwn(need, key) && tile.delivered === undefined) need[key] += project(plan).cost;
+      if (Object.hasOwn(need, key)) need[key] += queuedSupply(tile, plan);
     }
     if (buildings(s, 'gearBench')) for (const [kind, amount] of Object.entries(outstandingGear(s))) {
       for (const key of Object.keys(need)) need[key] += Math.max(0, amount) * (equipment[kind].cost[key] ?? 0);
@@ -3364,7 +3395,9 @@
       clinic: place.clinic, hospital: place.bed, rendezvous: true, patientWalk: place.patientWalk };
   }
   const storageCell = tile => tile.stockpile && bareGround(tile) && (!tile.order || floors.includes(tile.order));
-  const stockpileRank = (tile, key) => storageCell(tile) && stockpileAccepts(tile, key) ? (tile.stockpilePriority ? 2 : 1) : 0;
+  const preferredStorageRank = 3;
+  const stockpileRank = (tile, key) => storageCell(tile) && stockpileAccepts(tile, key) ?
+    (tile.stockpilePriority === 'reserve' ? 1 : tile.stockpilePriority ? preferredStorageRank : 2) : 0;
   const stockpilePositions = s => navigationGrid(s).stockpiles;
   function prepareZoneIds(s, type) {
     const [idKey, nextKey] = zoneIds[type];
@@ -3407,6 +3440,45 @@
     const zone = zoneAt(s, pos);
     return zone?.type === 'stockpile' ? zoneCells(s, zone) : [];
   }
+  function renameStockpile(s, pos, label) {
+    const zone = zoneAt(s, pos);
+    if (s.result || zone?.type !== 'stockpile' || typeof label !== 'string') return false;
+    const name = [...label.trim().replace(/\s+/g, ' ')].slice(0, 30).join('');
+    if ((s.stockpileNames?.[zone.id] ?? '') === name) return false;
+    if (name) (s.stockpileNames ??= {})[zone.id] = name;
+    else delete s.stockpileNames[zone.id];
+    return true;
+  }
+  function stockpileDirectory(s) {
+    const entries = new Map();
+    for (const pos of stockpilePositions(s)) {
+      const tile = s.tiles[pos], id = tile.stockpileId;
+      if (id === undefined) continue;
+      let zone = entries.get(id);
+      if (!zone) {
+        zone = { id, pos, name: s.stockpileNames?.[id] ?? '', filter: tile.stockpileFilter ?? 'all',
+          priority: tile.stockpilePriority ?? false, cells: 0, occupied: 0, incoming: 0 };
+        entries.set(id, zone);
+      }
+      zone.cells++;
+    }
+    for (const { pos } of s.stacks) {
+      const zone = entries.get(s.tiles[pos]?.stockpileId);
+      if (zone) zone.occupied++;
+    }
+    for (const { task } of campCrew(s)) {
+      if (task?.job !== 'deliver') continue;
+      const zone = entries.get(s.tiles[task.pos]?.stockpileId);
+      if (zone) zone.incoming++;
+    }
+    return [...entries.values()].sort((a, b) => a.id - b.id);
+  }
+  function pruneStockpileNames(s) {
+    if (!s.stockpileNames) return;
+    const remaining = new Set([...stockpilePositions(s)].map(pos => s.tiles[pos].stockpileId));
+    for (const id of Object.keys(s.stockpileNames)) if (!remaining.has(Number(id))) delete s.stockpileNames[id];
+    if (!Object.keys(s.stockpileNames).length) delete s.stockpileNames;
+  }
   function zoneEditCells(s, cells, zone, expand) {
     if (s.result || !cells.length || !zone || !Number.isInteger(zone.id) || !Object.hasOwn(zoneIds, zone.type)) return [];
     const selected = [...new Set(cells)];
@@ -3444,17 +3516,18 @@
         delete tile.fieldZoneId;
       }
     }
+    if (removed.length && zone.type === 'stockpile') pruneStockpileNames(s);
     return removed.length;
   }
   function setStockpileRules(s, pos, filter, priority) {
-    if (s.result || !Object.hasOwn(stockpileFilters, filter) || typeof priority !== 'boolean') return false;
+    if (s.result || !Object.hasOwn(stockpileFilters, filter) || typeof priority !== 'boolean' && priority !== 'reserve') return false;
     const cells = stockpileCells(s, pos);
     if (!cells.length) return false;
     for (const cell of cells) {
       const tile = s.tiles[cell];
       if (filter === 'all') delete tile.stockpileFilter;
       else tile.stockpileFilter = filter;
-      if (priority) tile.stockpilePriority = true;
+      if (priority) tile.stockpilePriority = priority;
       else delete tile.stockpilePriority;
     }
     const affected = new Set(cells);
@@ -3494,14 +3567,19 @@
   }
   const pileAt = (s, pos, key) => s.piles.find(pile => pile.pos === pos && (key === undefined ? !isBody(pile.key) : pile.key === key));
   const stackAt = (s, pos) => s.stacks.find(stack => stack.pos === pos);
+  function withdrawCargo(s, items, item, amount) {
+    const taken = Math.min(item.amount, amount);
+    if (taken <= 0) return 0;
+    item.amount -= taken;
+    if (!item.amount) items.splice(items.indexOf(item), 1);
+    const resource = stockKey(item.key);
+    if (items === s.stacks && resource) s.stock[resource] -= taken;
+    return taken;
+  }
   function takeItem(s, pos, key) {
-    const pile = pileAt(s, pos, key), items = pile ? s.piles : s.stacks;
+    const pile = pileAt(s, pos, key);
     const item = pile ?? stackAt(s, pos);
-    if (!item || item.key !== key || item.amount < 1) return false;
-    if (--item.amount === 0) items.splice(items.indexOf(item), 1);
-    const resource = stockKey(key);
-    if (!pile && resource) s.stock[resource]--;
-    return true;
+    return !!item && item.key === key && withdrawCargo(s, pile ? s.piles : s.stacks, item, 1) === 1;
   }
   function setEquipmentOrder(s, id, kind) {
     const c = living(s).find(person => person.id === id);
@@ -3644,18 +3722,152 @@
   const driedCount = items => items.reduce((total, item) => total + (item.key === 'jerky' ? item.amount : 0), 0);
   const driedStock = s => driedCount(s.stacks);
   const driedReserve = 8;
-  const dryingRoom = s => Math.min(s.stock.food - campCrew(s).length * 2,
-    driedReserve - driedStock(s) - driedCount(s.piles) - driedCount(living(s).flatMap(c => c.carry ? [c.carry] : [])));
+  const driedSpace = s => driedReserve - driedStock(s) - driedCount(s.piles) -
+    driedCount(living(s).flatMap(c => c.carry ? [c.carry] : []));
+  const dryingRoom = s => Math.min(s.stock.food - campCrew(s).length * 2, driedSpace(s));
   const canDryMeat = s => dryingRoom(s) > 0 && s.stacks.some(stack => isMeat(stack.key) && stack.amount > 0);
-  function finishDrying(s, c, pos) {
-    const raw = s.stacks.find(stack => isMeat(stack.key) && stack.amount > 0);
-    const amount = Math.min(2, raw?.amount ?? 0, dryingRoom(s));
+  function finishDrying(s, c, task) {
+    const raw = task.input ? c.carry : s.stacks.find(stack => isMeat(stack.key) && stack.amount > 0);
+    const amount = Math.min(2, raw?.amount ?? 0, task.input ? driedSpace(s) : dryingRoom(s));
     if (amount <= 0) return;
-    raw.amount -= amount;
-    s.stock.food -= amount;
-    if (!raw.amount) s.stacks.splice(s.stacks.indexOf(raw), 1);
+    if (task.input) {
+      raw.amount -= amount;
+      if (!raw.amount) delete c.carry;
+    } else withdrawCargo(s, s.stacks, raw, amount);
     addPile(s, c.pos, 'jerky', amount);
-    effect(s, pos, 'harvest', '+' + amount + ' сушёного мяса');
+    effect(s, task.pos, 'harvest', '+' + amount + ' сушёного мяса');
+  }
+  function inputReserved(s, item, stored, worker) {
+    return s.colonists.reduce((amount, person) => {
+      const input = person.task?.input;
+      return person !== worker && !person.dead && input?.source === item.pos && input.key === item.key && input.stored === stored ?
+        amount + input.amount : amount;
+    }, 0);
+  }
+  function unplacedStock(s, key) {
+    return s.stock[key] - s.stacks.reduce((total, item) => total + (stockKey(item.key) === key ? item.amount : 0), 0);
+  }
+  const foodJob = job => job === 'cook' || job === 'dryMeat';
+  function findRecipeInput(s, c, task, previous) {
+    const drying = task.job === 'dryMeat';
+    const limit = drying ? Math.min(2, dryingRoom(s)) : 1;
+    if (limit <= 0) return null;
+    let best = null, bestScore = Infinity;
+    for (const items of drying ? [s.stacks] : [s.stacks, s.piles]) {
+      const stored = items === s.stacks;
+      for (const item of items) {
+        const gap = distance(item.pos, task.pos);
+        if (drying ? !isMeat(item.key) : stockKey(item.key) !== 'food' || !stored && gap > 6) continue;
+        const amount = Math.min(limit, item.amount - inputReserved(s, item, stored, c));
+        if (amount <= 0) continue;
+        const pickup = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
+        if (pickup === undefined) continue;
+        const score = previous.steps[pickup] + gap + (item.key === 'jerky' ? 16 : isMeat(item.key) ? 0 : 6);
+        if (score >= bestScore) continue;
+        bestScore = score;
+        best = { input: { key: item.key, amount, source: item.pos, stored }, pickup, gap };
+      }
+    }
+    if (best || drying) return best;
+    return unplacedStock(s, 'food') > virtualInputsReserved(s, 'food', c) ? { input: { key: 'food', amount: 1, virtual: true } } : null;
+  }
+  function virtualInputsReserved(s, key, worker) {
+    return campCrew(s).reduce((total, person) => {
+      const input = person.task?.input;
+      return person !== worker && input?.virtual && input.key === key ? total + input.amount : total;
+    }, 0);
+  }
+  const inputSource = (s, input) => input.stored ? stackAt(s, input.source) : pileAt(s, input.source, input.key);
+  function recipeInputReady(s, c, task) {
+    const { input, job } = task;
+    if (!input) return job === 'cook' ? s.stock.food > 0 : canDryMeat(s);
+    if (input.virtual) return unplacedStock(s, 'food') >= input.amount;
+    if (input.source === undefined) return c.carry?.key === input.key && (job === 'cook' || driedSpace(s) > 0);
+    const item = inputSource(s, input);
+    return item?.key === input.key && item.amount > 0 && (job === 'cook' || dryingRoom(s) > 0);
+  }
+  function pickWorkInput(s, c, task) {
+    const { input } = task;
+    const items = input.stored ? s.stacks : s.piles;
+    const item = inputSource(s, input);
+    const path = task.job === 'build' ? findPath(s, c.pos, task.supplyEnd) :
+      route(paths(s, c.pos), c.pos, task.pos, outsideBuilding(buildingCells(s, task.pos)));
+    const amount = Math.min(input.amount, item?.amount ?? 0, task.job === 'dryMeat' ? dryingRoom(s) : input.amount);
+    if (!path || item?.key !== input.key || amount <= 0 || c.carry) { c.task = null; return; }
+    c.carry = { key: input.key, amount: withdrawCargo(s, items, item, amount) };
+    input.amount = amount;
+    delete input.source;
+    delete input.stored;
+    task.path = path;
+  }
+  const queuedSupply = (tile, plan) => Math.max(0, (tile.buildCost ?? tile.delivered ?? project(plan)?.cost ?? 0) - (tile.delivered ?? 0));
+  const buildCost = (tile, c) => tile.buildCost ?? tile.delivered ?? cost(tile, c);
+  const buildDue = (tile, c) => Math.max(0, buildCost(tile, c) - (tile.delivered ?? 0));
+  function buildingSupply(s, pos) {
+    const tile = s.tiles[buildingAnchor(s, pos)];
+    const plan = tile && blueprint(tile);
+    return plan ? { received: tile.delivered ?? 0, required: tile.buildCost ?? tile.delivered ?? project(plan).cost } : null;
+  }
+  function findBuildInput(s, c, task, previous) {
+    const tile = s.tiles[task.pos], due = buildDue(tile, c), key = material(task.project);
+    let best = null, shortest = Infinity;
+    for (const items of [s.stacks, s.piles]) {
+      const stored = items === s.stacks;
+      for (const item of items) {
+        if (item.key !== key || !stored && distance(item.pos, task.pos) > 8) continue;
+        const amount = Math.min(due, 8, item.amount - inputReserved(s, item, stored, c));
+        if (amount <= 0) continue;
+        const pickup = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
+        if (pickup === undefined) continue;
+        const steps = previous.steps[pickup] + distance(item.pos, task.end);
+        if (steps >= shortest) continue;
+        shortest = steps;
+        best = { input: { source: item.pos, stored, key, amount }, pickup, steps };
+      }
+    }
+    if (best) return best;
+    const available = unplacedStock(s, key) - virtualInputsReserved(s, key, c);
+    return available >= due ? { input: { virtual: true, key, amount: due } } : null;
+  }
+  function buildInputReady(s, c, task, tile) {
+    const due = buildDue(tile, c);
+    if (!due) return true;
+    const { input } = task;
+    if (!input) return s.stock[material(tile.order)] >= due;
+    if (input.key !== material(tile.order)) return false;
+    if (input.virtual) return unplacedStock(s, input.key) >= due;
+    if (input.source === undefined) return c.carry?.key === input.key && c.carry.amount > 0;
+    const source = inputSource(s, input);
+    return source?.key === input.key && source.amount > 0;
+  }
+  function supplyConstruction(s, c, task, tile) {
+    const need = buildDue(tile, c), key = material(tile.order);
+    if (task.input && !task.input.virtual && need) {
+      const amount = Math.min(need, c.carry.amount);
+      tile.buildCost ??= buildCost(tile, c);
+      tile.delivered = (tile.delivered ?? 0) + amount;
+      c.carry.amount -= amount;
+      if (!c.carry.amount) delete c.carry;
+      effect(s, task.pos, 'delivery', '+' + amount + ' ' + haulLabels[key]);
+      return !buildDue(tile, c);
+    }
+    if (need || tile.delivered === undefined) {
+      tile.delivered = (tile.delivered ?? 0) + need;
+      if (task.input?.virtual) s.stock[key] -= need;
+      else spendStock(s, key, need);
+    }
+    return true;
+  }
+  const firmFooting = tile => tile.floor || tile.type === 'path' || tile.type === 'bridge';
+  function transportStride(s, c, task, hauling) {
+    const next = task.path[0];
+    const straight = next === c.pos * 2 - c.from && passable(s.tiles[next]);
+    const stretch = straight && [c.from, c.pos, next].every(pos => !entrances.includes(s.tiles[pos].type));
+    const paved = stretch && [c.from, c.pos, next].every(pos => firmFooting(s.tiles[pos]));
+    task.stride = Math.min(1.75, (task.stride ?? 0) + (hauling ? skillPace(c, 'haul') - 1 : 0) + (paved ? .4 : 0));
+    if (!stretch || (task.stride < 1 && (!hauling || !skillRhythm(s, c, 'haul')))) return;
+    if (task.stride >= 1) task.stride--;
+    c.pos = task.path.shift();
   }
   const berryStock = s => s.stacks.reduce((total, stack) => total + (stack.key === 'berries' ? stack.amount : 0), 0);
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
@@ -3753,7 +3965,13 @@
   function storagePlan(s, c, previous) {
     const marked = [...stockpilePositions(s)].sort((a, b) => a - b);
     const zones = marked.filter(pos => storageCell(s.tiles[pos]));
-    const foodOverflow = zones.some(pos => stockpileAccepts(s.tiles[pos], 'food'));
+    const allowed = new Map();
+    const canOverflow = key => {
+      if (key !== 'meal' && stockKey(key) !== 'food') return false;
+      if (!allowed.has(key)) allowed.set(key, zones.some(pos => stockpileAccepts(s.tiles[pos], key)));
+      return allowed.get(key);
+    };
+    const foodOverflow = ['food', 'meal', 'jerky'].some(canOverflow);
     const camp = campPosition(s);
     const campCells = !marked.length || foodOverflow ? [...new Set([camp, ...workNeighbors(camp).flatMap(pos => [pos, ...neighbors(pos)])])]
       .filter(pos => campStorage(s, pos) && !s.tiles[pos].stockpile) : [];
@@ -3769,7 +3987,7 @@
       if (pending) pending.amount += task.amount ?? other.carry.amount;
       else reservations.set(task.pos, { key: other.carry.key, amount: task.amount ?? other.carry.amount });
     }
-    const rank = (pos, key) => !marked.length ? Number(!isBody(key)) : overflow.has(pos) && stockKey(key) === 'food' ? .5 : stockpileRank(s.tiles[pos], key);
+    const rank = (pos, key) => !marked.length ? Number(!isBody(key)) : overflow.has(pos) && canOverflow(key) ? .5 : stockpileRank(s.tiles[pos], key);
     const available = (pos, key) => {
       if (previous[pos] < 0 || occupied.has(pos) || !rank(pos, key)) return 0;
       const stack = fixed.get(pos), pending = reservations.get(pos);
@@ -3840,16 +4058,11 @@
         }
       }
       const capacity = isCarcass(key) || isBody(key) ? 1 : 8 + (has(c, 'strongBack') ? 2 : 0) + (has(c, 'cart') ? 4 : 0);
-      const resource = stockKey(key);
       c.carry = { key, amount: 0 };
       const pickup = (source, stored = false) => {
-        const available = source.amount - (key === 'meal' ? mealsReserved(s, source.pos) : 0);
-        const amount = Math.min(capacity - c.carry.amount, Math.max(0, available));
-        c.carry.amount += amount;
-        source.amount -= amount;
-        if (stored && resource) s.stock[resource] -= amount;
-        const items = stored ? s.stacks : s.piles;
-        if (!source.amount) items.splice(items.indexOf(source), 1);
+        const reserved = key === 'meal' ? mealsReserved(s, source.pos) : inputReserved(s, source, stored, c);
+        c.carry.amount += withdrawCargo(s, stored ? s.stacks : s.piles, source,
+          Math.min(capacity - c.carry.amount, source.amount - reserved));
       };
       pickup(source, task.relocate);
       if (c.carry.amount < capacity && has(c, 'handOff')) {
@@ -3934,17 +4147,43 @@
     }
     return [...sites].sort((a, b) => a - b);
   }
+  const personalBed = type => type === 'bed' || type === 'sleepSpot';
+  const personalBeds = s => ['bed', 'sleepSpot'].flatMap(type => [...tilePositions(s, type)]);
+  function assignedBed(s, id) {
+    return personalBeds(s).find(pos => s.tiles[pos].bedOwner === id);
+  }
+  function bedOwner(s, pos) {
+    const tile = s.tiles[buildingAnchor(s, pos)];
+    return tile && personalBed(tile.type) && tile.bedOwner !== undefined ? living(s).find(person => person.id === tile.bedOwner) : undefined;
+  }
+  function mayUseBed(s, pos, person) {
+    const owner = bedOwner(s, pos);
+    return !owner || owner === person;
+  }
+  function setBedOwner(s, pos, id) {
+    const tile = s.tiles[buildingAnchor(s, pos)];
+    if (s.result || !tile || !personalBed(tile.type) || tile.order || (tile.bedOwner ?? null) === id ||
+        id !== null && !living(s).some(c => c.id === id)) return false;
+    if (id === null) delete tile.bedOwner;
+    else {
+      const current = assignedBed(s, id);
+      if (current !== undefined) delete s.tiles[current].bedOwner;
+      tile.bedOwner = id;
+    }
+    return true;
+  }
   function restSpot(s, c, previous, { coveredOnly = false, care = false } = {}) {
     const indoors = indoorTiles(s);
     const claimed = new Set(campCrew(s).filter(person => person !== c && reservesRestSpot(person.task)).map(person => person.task.pos));
     const eligible = pos => previous[pos] >= 0 && !claimed.has(pos) && !s.tiles[pos].order;
-    const beds = ['bed', 'sleepSpot'].flatMap(type => [...tilePositions(s, type)]).filter(eligible);
+    const beds = personalBeds(s).filter(pos => eligible(pos) && mayUseBed(s, pos, c));
+    const own = beds.find(pos => s.tiles[pos].bedOwner === c.id);
     const closest = cells => cells.reduce((best, pos) => best === undefined || previous.steps[pos] < previous.steps[best] ? pos : best, undefined);
     if (care) {
       const hospital = closest([...tilePositions(s, 'hospitalBed')].filter(pos => indoors[pos] && eligible(pos)));
       if (hospital !== undefined) return hospital;
     }
-    const insideBed = closest(beds.filter(pos => indoors[pos]));
+    const insideBed = indoors[own] ? own : closest(beds.filter(pos => indoors[pos]));
     if (insideBed !== undefined) return insideBed;
     let floor;
     for (let pos = indoors.indexOf(true); pos >= 0; pos = indoors.indexOf(true, pos + 1)) {
@@ -3953,7 +4192,7 @@
     }
     if (floor !== undefined || coveredOnly) return floor;
     const camp = campPosition(s);
-    return closest(beds) ?? (previous[camp] >= 0 ? camp : c.pos);
+    return own ?? closest(beds) ?? (previous[camp] >= 0 ? camp : c.pos);
   }
   const recoveryNeeded = c => c.hp < 78 || c.sick > 0;
   const isRecovering = c => c.recovery === 'requested' || c.recovery === 'auto';
@@ -3982,6 +4221,8 @@
     delete c.defense;
     delete c.gearOrder;
     delete c.casualty;
+    const bed = assignedBed(s, c.id);
+    if (bed !== undefined) delete s.tiles[bed].bedOwner;
     removeGuardPost(s, c.id);
     s.offers = s.offers.filter(offer => offer.id !== c.id);
     group.forEach(other => { other.mood = clamp(other.mood - (bond(s, c, other) >= 3 ? 27 : 19)); });
@@ -4033,12 +4274,13 @@
     medics.sort((a, b) => workPriority(a, 'heal') - workPriority(b, 'heal') || Number(b.job === 'heal') - Number(a.job === 'heal'));
     for (const c of medics) assignRescue(s, c, injured, unsafe);
   }
-  function rescueShelter(s, c, unsafe) {
+  function rescueShelter(s, c, patient, unsafe) {
     const reserved = new Set(campCrew(s).filter(person => person !== c && reservesRestSpot(person.task)).map(person => person.task.pos));
     const indoors = indoorTiles(s);
     const field = rescuePaths(s, c.pos, unsafe);
     for (const type of ['hospitalBed', 'bed', 'sleepSpot']) {
-      const pos = [...tilePositions(s, type)].filter(pos => indoors[pos] && !s.tiles[pos].order && !reserved.has(pos) && field[pos] >= 0)
+      const pos = [...tilePositions(s, type)].filter(pos => indoors[pos] && !s.tiles[pos].order && !reserved.has(pos) && field[pos] >= 0 &&
+          (type === 'hospitalBed' || mayUseBed(s, pos, patient)))
         .sort((a, b) => field.steps[a] - field.steps[b])[0];
       if (pos !== undefined) return { pos, path: route(field, c.pos, pos, false) };
     }
@@ -4105,7 +4347,9 @@
     }
     const blocked = task.path.some(pos => unsafe.has(pos)) || task.path.length && !passable(s.tiles[task.path[0]]);
     if (task.carrying) {
-      if (blocked || s.tiles[task.pos].order || !indoorTiles(s)[task.pos]) Object.assign(task, rescueShelter(s, c, unsafe));
+      if (blocked || s.tiles[task.pos].order || !indoorTiles(s)[task.pos] || !mayUseBed(s, task.pos, patient)) {
+        Object.assign(task, rescueShelter(s, c, patient, unsafe));
+      }
     } else if (blocked) {
       c.task = null;
       return;
@@ -4126,7 +4370,7 @@
     }
     if (task.carrying) { finishRescue(s, patient, c); return; }
     stabilizeCasualty(s, c, patient, unsafe);
-    const destination = rescueShelter(s, c, unsafe);
+    const destination = rescueShelter(s, c, patient, unsafe);
     if (!destination.path.length) { finishRescue(s, patient, c); return; }
     Object.assign(task, destination, { carrying: true });
     effect(s, c.pos, 'bonus', 'Спасение', [], patient.id);
@@ -4253,7 +4497,7 @@
     const piles = relocating.length ? [...loose, ...relocating] : loose;
     const queuedWood = loose.some(pile => pile.key === 'wood') ? live.sites.reduce((total, pos) => {
       const tile = s.tiles[pos], plan = blueprint(tile);
-      return total + (plan && material(plan) === 'wood' && tile.delivered === undefined ? project(plan).cost : 0);
+      return total + (plan && material(plan) === 'wood' ? queuedSupply(tile, plan) : 0);
     }, 0) : 0;
     const spareWood = queuedWood > 0 && s.stock.wood >= queuedWood;
     let suppliesReachable;
@@ -4264,7 +4508,7 @@
       for (const pos of storage.cells) {
         const candidate = storage.rank(pos, key);
         if (candidate > rank && storage.available(pos, key) > 0) rank = candidate;
-        if (rank === 2) break;
+        if (rank === preferredStorageRank) break;
       }
       bestRank.set(key, rank);
     }
@@ -4274,6 +4518,7 @@
       if (bestRank.get(pile.key) <= current) continue;
       if (bodyOwner(s, pile.key)?.body.order) continue;
       if (pile.key === 'meal' && pile.amount <= mealsReserved(s, pile.pos)) continue;
+      if (pile.amount <= inputReserved(s, pile, relocate, c)) continue;
       if (isCarcass(pile.key) && carcassReserved(s, pile.pos, c)) continue;
       if (isEquipment(pile.key) && (gear === pile.key || others.some(person => person.task.job === 'equip' && person.task.pos === pile.pos))) continue;
       if (others.some(person => person.task.job === 'haul' && person.task.pos === pile.pos && person.task.key === pile.key)) continue;
@@ -4295,7 +4540,7 @@
       live.sites.reduce((sum, pos) => {
         const tile = s.tiles[pos];
         const plan = blueprint(tile);
-        return sum + (material(plan) === 'blocks' && tile.delivered === undefined ? project(plan).cost : 0);
+        return sum + (material(plan) === 'blocks' ? queuedSupply(tile, plan) : 0);
       }, 0) > s.stock.blocks;
     for (const animal of activeAnimals(s)) {
       const job = !domesticated(animal) ? animal.order : animal.pen === undefined ? 'lead' : milkReady(s, animal) ? 'milk' : null;
@@ -4312,11 +4557,12 @@
     for (const pos of live.sites) {
       const tile = s.tiles[pos];
       if (taken.has(pos)) continue;
+      const spec = project(tile.order);
       let job, priority, metal;
       if (Object.hasOwn(gathering, tile.order)) {
         job = tile.order; priority = oreJobs.includes(job) ? 29 : 23;
-      } else if (project(tile.order) && (!Object.hasOwn(footprintSizes, tile.order) || footprintReady(s, pos)) &&
-          (tile.delivered !== undefined || s.stock[material(tile.order)] >= cost(tile, c))) {
+      } else if (spec && (!Object.hasOwn(footprintSizes, tile.order) || footprintReady(s, pos)) &&
+          (spec.cost >= 4 || s.stock[material(tile.order)] >= buildDue(tile, c))) {
         job = 'build'; priority = Object.hasOwn(repairs, tile.order) || tile.order === 'dismantle' ? 19 : 13;
         if (entrances.includes(tile.order)) priority += 3;
         if (needsShelter && (walls.includes(tile.order) || ['door', 'bed', 'sleepSpot'].includes(tile.order))) priority += 19;
@@ -4331,7 +4577,7 @@
         job = 'research'; priority = urgentFood ? 6 : 19;
       } else if (tile.type === 'dryingRack' && !tile.order && (live.canDry ??= canDryMeat(s))) {
         job = 'dryMeat'; priority = lowFood ? 8 : 18;
-      } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
+      } else if (tile.type === 'kitchen' && !tile.order && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
       } else if (crops.includes(tile.type) && cropNeedsSowing(tile)) {
         job = 'sow'; priority = lowFood ? 34 : 12;
@@ -4362,7 +4608,27 @@
       if (branch === c.job || (job === 'forage' && c.job === 'farm')) priority += 6;
       if (s.focus === job || (s.focus === 'farm' && ['forage', 'sow'].includes(job))) priority += 10;
       const task = { job, pos, end, work: job === 'build' ? tile.buildWork ?? 0 : 0, score: priority - previous.steps[end] * .9 };
-      if (job === 'build') task.project = tile.order;
+      if (foodJob(job)) {
+        const recipe = findRecipeInput(s, c, task, previous);
+        if (!recipe) continue;
+        task.input = recipe.input;
+        if (recipe.pickup !== undefined) {
+          task.end = recipe.pickup;
+          task.score -= Math.max(0, previous.steps[recipe.pickup] + recipe.gap - previous.steps[end]) * .55;
+        }
+      }
+      if (job === 'build') {
+        task.project = tile.order;
+        if (spec.cost >= 4 && buildDue(tile, c)) {
+          const supply = findBuildInput(s, c, task, previous);
+          if (!supply) continue;
+          task.input = supply.input;
+          if (supply.pickup !== undefined) {
+            task.supplyPickup = supply.pickup;
+            task.score -= Math.max(0, supply.steps - previous.steps[end]) * .55;
+          }
+        }
+      }
       if (job === 'smelt') task.metal = metal;
       if (job === 'research') task.topic = topic;
       if (job === 'makeGear') task.gear = gearKind;
@@ -4383,7 +4649,9 @@
       if (!task || candidate.score > task.score) task = candidate;
     }
     if (task?.end !== undefined) {
-      task.path = findPath(s, c.pos, task.end, false, previous);
+      if (task.supplyPickup !== undefined) task.supplyEnd = task.end;
+      task.path = findPath(s, c.pos, task.supplyPickup ?? task.end, false, previous);
+      delete task.supplyPickup;
       delete task.end;
     }
     if (task?.job === 'heal') {
@@ -4464,12 +4732,17 @@
       repeat ? 'Двойной удар!' : critical ? 'Крит ×3!' : null);
     return first + (repeat ? speed : 0);
   }
-  function finishCooking(s, c, pos) {
+  function finishCooking(s, c, task) {
+    const { input, pos } = task;
     const bowls = proc(s, c, 'doubleDish', .30) ? 2 : 1;
     const saved = bowls === 1 && proc(s, c, 'panScrape', .20);
     if (!saved) {
-      const meat = s.stacks.find(stack => isMeat(stack.key));
-      if (!meat || !takeItem(s, meat.pos, meat.key)) spendStock(s, 'food', 1);
+      if (input?.virtual) s.stock.food--;
+      else if (input) delete c.carry;
+      else {
+        const meat = s.stacks.find(stack => isMeat(stack.key));
+        if (!meat || !takeItem(s, meat.pos, meat.key)) spendStock(s, 'food', 1);
+      }
     }
     addPile(s, c.pos, 'meal', bowls);
     effect(s, pos, bowls === 2 ? 'twoBowls' : 'bowl',
@@ -4511,33 +4784,53 @@
     }
     return best;
   }
+  function diningSeat(s, c, previous, pickup) {
+    const reserved = new Set(), working = new Set();
+    for (const person of campCrew(s)) {
+      const task = person.task;
+      if (person === c || !task) continue;
+      if (task.job === 'eat' && !task.ground) {
+        reserved.add(task.seat ?? (task.source === undefined ? task.path.at(-1) ?? person.pos : undefined));
+      } else if (task.job === 'cook' && task.input?.source === undefined) {
+        working.add(task.path.at(-1) ?? person.pos);
+      }
+    }
+    const indoors = indoorTiles(s);
+    let best, lowest = Infinity;
+    for (const type of ['table', 'kitchen']) for (const pos of tilePositions(s, type)) {
+      if (s.tiles[pos].order) continue;
+      for (const seat of outsideBuilding(buildingCells(s, pos))) {
+        if (previous[seat] < 0 || !passable(s.tiles[seat]) || entrances.includes(s.tiles[seat].type) || reserved.has(seat)) continue;
+        const score = (pickup === c.pos ? previous.steps[seat] : distance(pickup, seat)) - (type === 'table' ? 7 : 0) -
+          (indoors[seat] ? 4 : 0) + (working.has(seat) ? 7 : 0);
+        if (score >= lowest) continue;
+        lowest = score;
+        best = { pos, seat };
+      }
+    }
+    return best ?? { pos: pickup, seat: pickup, ground: true };
+  }
   function mealTask(s, c) {
     if (!mealCount(s)) return null;
     const previous = paths(s, c.pos);
-    let kitchen, seat, best = Infinity;
-    for (const pos of tilePositions(s, 'kitchen')) {
-      const tile = s.tiles[pos];
-      if (tile.order) continue;
-      const end = routeEnd(previous, pos, outsideBuilding(buildingCells(s, pos)));
-      if (end !== undefined && previous.steps[end] < best) {
-        kitchen = pos; seat = end; best = previous.steps[end];
+    let source, pickup = c.pos, best = Infinity;
+    if (c.carry?.key !== 'meal') {
+      for (const item of [...s.piles, ...s.stacks]) {
+        if (item.key !== 'meal' || item.amount <= mealsReserved(s, item.pos, c)) continue;
+        const end = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
+        if (end !== undefined && previous.steps[end] < best) {
+          source = item.pos; pickup = end; best = previous.steps[end];
+        }
       }
+      if (source === undefined) return null;
     }
-    if (seat === undefined) return null;
-    if (c.carry?.key === 'meal') return { job: 'eat', pos: kitchen, path: route(previous, c.pos, seat, false) };
-    let source, pickup;
-    best = Infinity;
-    for (const item of [...s.piles, ...s.stacks]) {
-      if (item.key !== 'meal' || item.amount <= mealsReserved(s, item.pos, c)) continue;
-      const end = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
-      if (end !== undefined && previous.steps[end] < best) {
-        source = item.pos; pickup = end; best = previous.steps[end];
-      }
-    }
-    return source === undefined ? null : { job: 'eat', pos: kitchen, source, path: route(previous, c.pos, pickup, false) };
+    const seat = diningSeat(s, c, previous, pickup);
+    return { job: 'eat', ...seat, ...(source === undefined ? {} : { source }),
+      path: route(previous, c.pos, source === undefined ? seat.seat : pickup, false) };
   }
   function beginMeal(s, c) {
     if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'guard', 'shelter'].includes(c.task?.job)) return false;
+    if (c.carry && c.task?.input && c.hunger < 48) return false;
     if (c.task?.job === 'convalesce' && s.stock.food) return false;
     const task = mealTask(s, c);
     if (!task) return false;
@@ -4556,20 +4849,28 @@
     return true;
   }
   function eatWork(s, c, task) {
-    const kitchen = s.tiles[task.pos];
-    if (kitchen?.type === 'kitchen' && !kitchen.order) {
+    const table = s.tiles[task.pos];
+    const valid = task.ground ? passable(table) : (table?.type === 'table' || table?.type === 'kitchen') && !table.order &&
+      (task.seat === undefined || passable(s.tiles[task.seat]));
+    if (valid) {
       if (task.path.length && passable(s.tiles[task.path[0]])) {
         c.pos = task.path.shift();
         return;
       }
       if (!task.path.length) c.facing = settlerFacing(c);
       if (!task.path.length && task.source !== undefined) {
-        if (takeItem(s, task.source, 'meal')) c.carry = { key: 'meal', amount: 1 };
-      } else if (!task.path.length && c.carry?.key === 'meal' && outsideBuilding(buildingCells(s, task.pos)).includes(c.pos)) {
+        if (takeItem(s, task.source, 'meal')) {
+          c.carry = { key: 'meal', amount: 1 };
+          const path = task.seat !== undefined && route(paths(s, c.pos), c.pos, task.seat, false);
+          if (path) { delete task.source; task.path = path; return; }
+        }
+      } else if (!task.path.length && c.carry?.key === 'meal' && (task.seat === undefined ?
+          outsideBuilding(buildingCells(s, task.pos)).includes(c.pos) : c.pos === task.seat)) {
         if (!task.eating) { task.eating = true; return; }
         if (--c.carry.amount === 0) delete c.carry;
         c.hunger = Math.max(0, c.hunger - mealHunger);
-        c.mood = clamp(c.mood + mealMood);
+        const comfort = task.ground ? -3 : table.type === 'table' && indoorTiles(s)[c.pos] ? 4 : 0;
+        c.mood = clamp(c.mood + mealMood + comfort);
         effect(s, c.pos, 'bowl', null);
         c.task = null;
         return;
@@ -4696,8 +4997,7 @@
     if ((job === 'wood' && tile.type !== 'tree') ||
         (job === 'clearPlants' && (tile.order !== job || plantJob(tile) !== job)) ||
         (job === 'build' && (!project(tile.order) || (Object.hasOwn(footprintSizes, tile.order) && !footprintReady(s, pos)) ||
-        (task.project && task.project !== tile.order) || (tile.delivered === undefined &&
-          s.stock[material(tile.order)] < cost(tile, c)))) ||
+        (task.project && task.project !== tile.order) || !buildInputReady(s, c, task, tile))) ||
         (resource && (tile.type !== resource.tile || tile.order !== job)) ||
         (job === 'smelt' && (tile.type !== 'smelter' || tile.order || !smeltable(s, task.metal))) ||
         (job === 'cutStone' && (tile.type !== 'stonecutter' || tile.order || s.stock.stone < 2)) ||
@@ -4705,9 +5005,9 @@
           (outstandingGear(s)[task.gear] ?? 0) <= campCrew(s).filter(person => person !== c &&
             person.task?.job === 'makeGear' && person.task.gear === task.gear).length)) ||
         (job === 'equip' && (!Object.hasOwn(equipment, c.gearOrder) || task.key !== gearKey(c.gearOrder))) ||
-        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= kitchenMealTarget(s, pos))) ||
+        (job === 'cook' && (tile.type !== 'kitchen' || tile.order || mealCount(s) >= kitchenMealTarget(s, pos) || !recipeInputReady(s, c, task))) ||
         (job === 'research' && (tile.type !== 'researchBench' || tile.order || !task.topic || s.research?.active !== task.topic)) ||
-        (job === 'dryMeat' && (tile.type !== 'dryingRack' || tile.order || !canDryMeat(s))) ||
+        (job === 'dryMeat' && (tile.type !== 'dryingRack' || tile.order || !recipeInputReady(s, c, task))) ||
         (job === 'butcher' && (tile.type !== 'butcherTable' || tile.order || (task.source === undefined && !isCarcass(c.carry?.key)))) ||
         ((job === 'farm' || job === 'sow') && (!crops.includes(tile.type) || tile.order ||
           (job === 'farm' ? cropFraction(s, tile) < 1 : !cropNeedsSowing(tile)))) ||
@@ -4716,16 +5016,9 @@
     if (task.path.length) {
       if (passable(s.tiles[task.path[0]])) {
         c.pos = task.path.shift();
-        if (job === 'haul' || job === 'deliver') {
-          c.energy = clamp(c.energy - .5 * skillEase(c, 'haul'));
-          task.stride = (task.stride ?? 0) + skillPace(c, 'haul') - 1;
-          if (task.path.length && passable(s.tiles[task.path[0]]) &&
-              ![c.from, c.pos, task.path[0]].some(pos => entrances.includes(s.tiles[pos].type)) &&
-              (task.stride >= 1 || skillRhythm(s, c, 'haul'))) {
-            if (task.stride >= 1) task.stride--;
-            c.pos = task.path.shift();
-          }
-        }
+        const hauling = job === 'haul' || job === 'deliver';
+        if (hauling) c.energy = clamp(c.energy - .5 * skillEase(c, 'haul'));
+        if (hauling || task.input && c.carry) transportStride(s, c, task, hauling);
         return;
       }
       c.task = null; return;
@@ -4734,6 +5027,7 @@
     if (job === 'guard') { c.energy = clamp(c.energy + 1.8); return; }
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
+    if (task.input?.source !== undefined) { pickWorkInput(s, c, task); return; }
     if (deceased) { finishBodyWork(s, c, task, deceased); return; }
     if (job === 'equip') {
       if (takeItem(s, pos, task.key)) {
@@ -4759,15 +5053,13 @@
       const sheltered = indoorTiles(s)[pos];
       const recovery = sheltered ? (tile.type === 'bed' ? 9 : 8) : 6;
       c.energy = clamp(c.energy + recovery * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
+      if (sheltered && tile.bedOwner === c.id) c.mood = clamp(c.mood + .24);
       if (job === 'rest' && c.energy >= 96) c.task = null;
       return;
     }
     if (job === 'recover') { c.energy = clamp(c.energy + 2); return; }
     if (job === 'heal' && task.rendezvous && patient.pos !== pos) return;
-    if (job === 'build' && tile.delivered === undefined) {
-      tile.delivered = cost(tile, c);
-      spendStock(s, material(tile.order), tile.delivered);
-    }
+    if (job === 'build' && !supplyConstruction(s, c, task, tile)) { c.task = null; return; }
     const craft = workType(job, task.project ?? tile.order);
     const specialist = craft === c.job || (craft === 'hunt' && c.job === 'forage');
     let speed = (specialist ? 1.25 : 1) * (c.sick ? .68 : 1) * (s.weather === 'rain' ? .83 : 1) *
@@ -4888,9 +5180,9 @@
       effect(s, pos, 'harvest', null);
       finishPlantOrder(s, pos);
     } else if (job === 'cook') {
-      finishCooking(s, c, pos);
+      finishCooking(s, c, task);
     } else if (job === 'dryMeat') {
-      finishDrying(s, c, pos);
+      finishDrying(s, c, task);
     } else if (job === 'butcher') {
       const { kind, food } = carcasses[c.carry.key];
       const key = meatKey(kind);
@@ -5382,9 +5674,9 @@
     traits, perks, perkRarityWeights, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, describeIncident, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
-    buildings, protectedFood, floodLoss, hasLens, buildRestriction, signalStatus, lightSignal, evacuate,
+    buildings, protectedFood, floodLoss, hasLens, buildRestriction, buildingSupply, constructionQueue, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, foodOutlook, campSuggestion, rations, setRations,
-    modular, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings,
+    modular, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings, assignedBed, bedOwner, setBedOwner,
     footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
     plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus, cisternStatus,
@@ -5394,6 +5686,7 @@
     recipes, smeltable, setSmelt, setCut, equipment, equipmentItems, setEquipmentOrder, unequip, gearStatus, gearBenchPlanned,
     species, activeAnimals, domesticated, penInfo, animalName, animalRestriction, orderAnimal,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
+    renameStockpile, stockpileDirectory,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
     animalHP, animalBehavior, activeHostile, threatStatus, meats, meatStock, mealPolicies, kitchenMealTarget, setMealPolicy,
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),

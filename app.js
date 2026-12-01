@@ -63,8 +63,10 @@
     fish: 'Ловит рыбу', gather: 'Собирает дикие травы', salvage: 'Осматривает стоянку',
     springGather: 'Собирает травы у родника', millSalvage: 'Осматривает мельницу' };
   const taskLabel = task => task?.job === 'rescue' ? (task.carrying ? 'Несёт раненого' : 'Идёт за раненым') :
-    task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
+    task?.job === 'eat' ? (task.source !== undefined ? 'Идёт за едой' : task.ground ? 'Ест на месте' : task.eating ? 'Ест за столом' : 'Несёт еду к столу') :
     task?.job === 'butcher' ? (task.source !== undefined ? 'Идёт за тушей' : task.path.length ? 'Несёт тушу к столу' : 'Разделывает тушу') :
+    task?.input?.source !== undefined ? (task.job === 'build' ? 'Идёт за материалами' : 'Идёт за продуктами') :
+    task?.input && !task.input.virtual && task.path.length ? (task.job === 'build' ? 'Несёт материалы' : 'Несёт продукты') :
     task?.job === 'guard' ? (task.path.length ? 'Идёт на позицию' : 'Держит позицию') :
     task?.job === 'shelter' ? (task.path.length ? 'Идёт под крышу' : 'Пережидает мороз') :
     task?.job === 'convalesce' ? (task.path.length ? 'Идёт отдыхать' : 'Восстанавливается') :
@@ -754,6 +756,7 @@
   }
   function selectTab(tab) { tabs.forEach(button => button.classList.toggle('selected', button.dataset.tab === tab)); }
   const supplyName = type => ' ' + C.materials[C.material(type)][1];
+  const supplyProgress = (type, supply) => 'Завезено ' + supply.received + ' / ' + supply.required + supplyName(type);
   function footprintText(type, rotation = 0) {
     const [width, height] = C.footprintSizes[type] ?? [1, 1];
     return rotation % 2 ? height + ' × ' + width : width + ' × ' + height;
@@ -1223,7 +1226,7 @@
     const { item, stored } = selectedCargo;
     const key = item.key;
     const name = C.materials[key]?.[0] ?? C.equipment[C.equipmentItems[key]]?.name ?? C.meats[key]?.name ?? C.carcasses[key]?.name ??
-      ({ food: 'Сырая еда', berries: 'Ягоды', meal: 'Готовые блюда', meds: 'Лекарства' })[key] ?? C.cargoLabel(state, key) ?? 'Припасы';
+      ({ food: 'Сырая еда', berries: 'Ягоды', meal: 'Готовые блюда', jerky: 'Сушёное мясо', meds: 'Лекарства' })[key] ?? C.cargoLabel(state, key) ?? 'Припасы';
     title(name.charAt(0).toUpperCase() + name.slice(1));
     section(stored ? 'Хранится в ячейке' : 'Груз на земле');
     const amount = el('p');
@@ -1780,9 +1783,32 @@
   }
   function stockpileControls(pos) {
     const tile = state.tiles[pos];
-    const filter = tile.stockpileFilter ?? 'all', priority = !!tile.stockpilePriority;
+    const filter = tile.stockpileFilter ?? 'all', priority = tile.stockpilePriority ?? false;
+    const name = state.stockpileNames?.[tile.stockpileId];
+    if (name) title(name);
     const summary = el('p');
-    put(summary);
+    const form = el('form', undefined, 'stockpile-name');
+    form.hidden = true;
+    const label = el('label', 'Название склада', 'seed-label');
+    const input = el('input');
+    input.type = 'text'; input.maxLength = 30; input.autocomplete = 'off';
+    input.placeholder = 'Склад ' + tile.stockpileId;
+    input.value = name ?? '';
+    label.append(input);
+    const apply = el('button', 'Сохранить название', 'action');
+    apply.type = 'submit';
+    form.append(label, apply);
+    const rename = action('Переименовать склад', '', () => {
+      form.hidden = false;
+      rename.hidden = true;
+      input.focus();
+    }, '', !!state.result);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (C.renameStockpile(state, pos, input.value)) save();
+      paintSheet();
+    });
+    put(summary, rename, form);
     const change = (nextFilter, nextPriority) => {
       if (!C.setStockpileRules(state, pos, nextFilter, nextPriority)) return;
       const scroll = body.scrollTop;
@@ -1790,23 +1816,115 @@
     };
     section('Хранить в этой зоне');
     const filters = el('div', undefined, 'settings-options');
+    const foodTypes = el('details', undefined, 'stockpile-food');
+    foodTypes.append(el('summary', 'Отдельные виды еды'));
+    const specific = el('div', undefined, 'settings-options');
     for (const [id, label] of Object.entries(C.stockpileFilters)) {
-      filters.append(settingOption(label, filter === id, () => change(id, priority)));
+      const foodOnly = ['ingredients', 'meals', 'preserved'].includes(id);
+      (foodOnly ? specific : filters).append(settingOption(label, filter === id, () => change(id, priority)));
+      if (foodOnly && filter === id) foodTypes.open = true;
     }
-    put(filters);
+    foodTypes.append(specific);
+    put(filters, foodTypes);
     section('Приоритет склада');
     const priorities = el('div', undefined, 'settings-options');
-    priorities.append(settingOption('Обычный', !priority, () => change(filter, false)),
-      settingOption('Сначала сюда', priority, () => change(filter, true)));
+    priorities.append(settingOption('Обычный', priority === false, () => change(filter, false)),
+      settingOption('Сначала сюда', priority === true, () => change(filter, true)),
+      settingOption('Запасной', priority === 'reserve', () => change(filter, 'reserve')));
     put(priorities);
     const refresh = () => {
-      const cells = new Set(C.stockpileCells(state, pos));
-      const occupied = state.stacks.filter(stack => cells.has(stack.pos)).length;
-      const detail = 'Занято ' + occupied + ' из ' + cells.size + ' клеток.';
+      const zone = C.stockpileDirectory(state).find(entry => entry.id === tile.stockpileId);
+      if (!zone) return;
+      const detail = 'Занято ' + zone.occupied + ' из ' + zone.cells + ' клеток' + (zone.incoming ? ' · в пути ' + zone.incoming : '') + '.';
       if (summary.textContent !== detail) summary.textContent = detail;
     };
     refresh();
     return refresh;
+  }
+  function paintStockpiles() {
+    title('Склады');
+    const zones = C.stockpileDirectory(state);
+    if (!zones.length) {
+      description('Складские зоны ещё не размечены.');
+      put(action('Разметить склад', '', () => selectTool('stockpile'), 'primary', !!state.result));
+      return;
+    }
+    const rows = new Map(zones.map(zone => {
+      const button = action(zone.name || 'Склад ' + zone.id, C.stockpileFilters[zone.filter], () => {
+        const current = C.stockpileDirectory(state).find(entry => entry.id === zone.id);
+        if (!current) return;
+        target = current.pos;
+        view.follow = null;
+        recenter(current.pos);
+        open('tile');
+      });
+      put(button);
+      return [zone.id, button];
+    }));
+    updatePanel = () => {
+      for (const zone of C.stockpileDirectory(state)) {
+        const button = rows.get(zone.id);
+        if (!button) continue;
+        const text = C.stockpileFilters[zone.filter] + ' · ' + zone.occupied + ' / ' + zone.cells +
+          (zone.incoming ? ' · в пути ' + zone.incoming : '');
+        if (button.lastElementChild.textContent !== text) button.lastElementChild.textContent = text;
+      }
+    };
+    updatePanel();
+  }
+  function paintBedOwners() {
+    const pos = target;
+    title('Кто спит здесь');
+    const assign = id => {
+      if (C.setBedOwner(state, pos, id)) save();
+      open('tile');
+    };
+    const owner = C.bedOwner(state, pos);
+    put(action('Любой поселенец', '', () => assign(null), owner ? '' : 'chosen', !!state.result));
+    for (const person of C.living(state)) {
+      const current = C.assignedBed(state, person.id);
+      const text = person === owner ? 'Закреплено здесь' : current !== undefined ? 'Перенести назначение сюда' : '';
+      put(action(person.name, text, () => assign(person.id), person === owner ? 'chosen' : '', !!state.result));
+    }
+  }
+  function paintConstructionQueue() {
+    title('Очередь стройки');
+    const empty = el('p', 'На карте пока нет чертежей.');
+    const list = el('div', undefined, 'construction-entries');
+    const rows = new Map();
+    const inspect = pos => {
+      target = pos;
+      view.follow = null;
+      recenter(pos);
+      open('tile');
+    };
+    put(empty, list);
+    updatePanel = () => {
+      const entries = C.constructionQueue(state);
+      const active = new Set(entries.map(entry => entry.pos));
+      for (const [pos, row] of rows) if (!active.has(pos)) { row.remove(); rows.delete(pos); }
+      empty.hidden = entries.length > 0;
+      list.hidden = !entries.length;
+      entries.forEach(({ pos, type, urgent, clearing, progress, supply }, i) => {
+        const label = C.project(type).name;
+        const status = clearing ? 'Нужна расчистка' : [
+          supply?.received ? supplyProgress(type, supply) : '', progress ? progress + '% готово' : ''
+        ].filter(Boolean).join(' · ') || 'Чертёж';
+        const detail = urgent ? 'Срочно · ' + status : status;
+        let button = rows.get(pos);
+        if (!button) { button = action(label, detail, () => inspect(pos)); rows.set(pos, button); }
+        else {
+          if (button.firstElementChild.textContent !== label) button.firstElementChild.textContent = label;
+          if (button.lastElementChild.textContent !== detail) button.lastElementChild.textContent = detail;
+        }
+        if (list.children[i] !== button) list.insertBefore(button, list.children[i] ?? null);
+      });
+    };
+    updatePanel();
+    const wreck = state.tiles.findIndex(tile => tile.type === 'wreck' && !tile.order);
+    if (wreck >= 0) put(action('Повреждена переправа', 'Осмотреть мостки и запланировать ремонт', () => inspect(wreck)));
+    const roof = state.tiles.findIndex(tile => tile.type === 'damagedHut' && !tile.order);
+    if (roof >= 0) put(action('Повреждена крыша', 'Осмотреть хижину и запланировать ремонт', () => inspect(roof)));
   }
   function zoneControls(zone) {
     const tools = el('div', undefined, 'settings-options');
@@ -1999,6 +2117,8 @@
     else if (panel === 'defensePost') paintDefensePost();
     else if (panel === 'triage') paintTriage();
     else if (panel === 'research') paintResearch();
+    else if (panel === 'stockpiles') paintStockpiles();
+    else if (panel === 'bedOwners') paintBedOwners();
     else if (panel === 'menu') {
       title('Янтарная долина');
       put(action('Перезапустить забег', 'Начать заново на случайной карте', () => open('restart')));
@@ -2137,25 +2257,8 @@
         button.append(A.buildThumb(id), labels);
         put(button);
       }
-    } else if (panel === 'buildQueue') {
-      title('Очередь стройки');
-      const orders = state.tiles.map((tile, pos) => ({ id: C.blueprint(tile), tile, pos })).filter(entry => entry.id);
-      orders.sort((a, b) => Number(!!b.tile.urgent) - Number(!!a.tile.urgent));
-      if (!orders.length) description('На карте пока нет чертежей.');
-      for (const { id, tile, pos: i } of orders) put(action(C.project(id).name,
-        (tile.urgent ? 'Срочно · ' : '') + (tile.afterCut ? 'Нужна расчистка' : tile.buildWork ?
-          Math.floor(tile.buildWork / C.project(id).time * 100) + '% готово' : 'Чертёж'), () => {
-        target = i; recenter(i); open('tile');
-      }));
-      const wreck = state.tiles.findIndex(tile => tile.type === 'wreck' && !tile.order);
-      if (wreck >= 0) put(action('Повреждена переправа', 'Осмотреть мостки и запланировать ремонт', () => {
-        target = wreck; recenter(wreck); open('tile');
-      }));
-      const roof = state.tiles.findIndex(tile => tile.type === 'damagedHut' && !tile.order);
-      if (roof >= 0) put(action('Повреждена крыша', 'Осмотреть хижину и запланировать ремонт', () => {
-        target = roof; recenter(roof); open('tile');
-      }));
-    } else if (panel === 'materials') {
+    } else if (panel === 'buildQueue') paintConstructionQueue();
+    else if (panel === 'materials') {
       title('Запасы материалов');
       const foodSummary = el('p');
       put(foodSummary);
@@ -2187,6 +2290,7 @@
         rows.forEach(refresh => refresh(meat, berries));
       };
       updatePanel();
+      put(action('Склады', 'Зоны хранения и заполненность', () => open('stockpiles')));
       if (!state.result) {
         const kitchen = state.tiles.findIndex(tile => tile.type === 'kitchen' || C.blueprint(tile) === 'kitchen');
         if (kitchen < 0) put(action('Поставить кухонный стол', '2 клетки · 6 древесины · автоматическая готовка', () => selectTool('kitchen')));
@@ -2215,7 +2319,7 @@
       const parts = C.buildingCells(state, target).slice(1);
       const plan = C.blueprint(tile);
       const clearingPart = () => parts.find(pos => state.tiles[pos].order);
-      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation, tile.buried,
+      const tileState = () => [tile.type, tile.order, tile.afterCut, tile.delivered, tile.buildCost, tile.smelt, tile.floor, tile.stockpile, tile.rotation, tile.orderRotation, tile.buried,
         tile.variant, ...parts.map(pos => state.tiles[pos].order), state.tick < tile.ready, JSON.stringify(C.stackAt(state, target)),
         ...state.piles.filter(pile => pile.pos === target).map(pile => pile.key + pile.amount)].join('|');
       const originalTile = tileState();
@@ -2232,11 +2336,14 @@
         if (originalTile !== tileState()) {
           const scroll = body.scrollTop;
           paintSheet(); body.scrollTop = scroll;
-        } else if (progress) {
-          const percent = Math.floor((tile.buildWork ?? 0) / C.project(C.blueprint(tile)).time * 100);
-          const detail = 'Готовность ' + percent + '%';
-          if (progress.textContent !== detail) progress.textContent = detail;
-        } else refreshStation?.();
+        } else {
+          if (progress) {
+            const percent = Math.floor((tile.buildWork ?? 0) / C.project(C.blueprint(tile)).time * 100);
+            const detail = 'Готовность ' + percent + '%';
+            if (progress.textContent !== detail) progress.textContent = detail;
+          }
+          refreshStation?.();
+        }
       };
       title(tile.stockpile ? 'Складская зона' : zone?.type === 'field' ? C.builds.field.name :
         tile.floor && ['grass', 'stump', 'path'].includes(tile.type) ? C.builds[tile.floorKind ?? 'floor'].name :
@@ -2281,17 +2388,27 @@
           (job === 'clearPlants' ? 'Срезать растения' : job === 'forage' ? 'Сбор ягод' : 'Рубка');
         description('В очереди · ' + orderName);
         if (clearing) description('Сначала поселенцы расчистят место под постройку.');
-        const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
-        if (worker) description(worker.name + (worker.task.path.length ? ' идёт к клетке.' : ' уже работает.'));
-        else missingWorker(C.workType(state.tiles[clearingPart()]?.order ?? job, tile.order));
+        const labor = el('p');
+        put(labor);
+        const refreshZone = refreshStation;
+        refreshStation = () => {
+          refreshZone?.();
+          const worker = C.campCrew(state).find(c => c.task?.pos === target && c.task.job === job);
+          const text = worker ? worker.name + ' · ' + (worker.task.path.length && !worker.task.input ? 'Идёт к клетке' : taskLabel(worker.task)) : '';
+          labor.hidden = !text;
+          if (labor.textContent !== text) labor.textContent = text;
+        };
+        refreshStation();
+        missingWorker(C.workType(state.tiles[clearingPart()]?.order ?? job, tile.order));
         if (plan) {
           const spec = C.project(plan);
           if (!clearing) {
             progress = el('p', 'Готовность ' + Math.floor((tile.buildWork ?? 0) / spec.time * 100) + '%');
             put(progress);
           }
-          if (tile.delivered) description('Завезено ' + tile.delivered + supplyName(plan));
-          else if (tile.delivered === undefined && spec.cost && state.stock[C.material(plan)] < spec.cost)
+          const supply = C.buildingSupply(state, target);
+          if (supply?.received) description(supplyProgress(plan, supply));
+          else if (spec.cost && state.stock[C.material(plan)] < spec.cost)
             description('По чертежу нужно до ' + spec.cost + supplyName(plan));
           put(action(tile.urgent ? 'Снять срочность' : 'Сделать срочным', '', () => {
             if (C.prioritizeOrder(state, target)) save();
@@ -2311,10 +2428,30 @@
         if (tile.type === 'bed' || tile.type === 'sleepSpot') {
           description(C.indoorFurniture(state, tile.type).includes(target) ? 'Спальное место под крышей.' :
             'Здесь можно спать. Стены и дверь защитят спящего от непогоды.');
+          const owner = el('p');
+          put(owner, action('Назначить спальное место', '', () => open('bedOwners'), '', !!state.result));
+          refreshStation = () => {
+            const person = C.bedOwner(state, target);
+            const text = person ? 'Закреплено · ' + person.name : 'Общее спальное место';
+            if (owner.textContent !== text) owner.textContent = text;
+          };
+          refreshStation();
           if (tile.type === 'sleepSpot') put(action('Поставить кровать', '4 древесины · лучше восстанавливает силы', () => queueBuild(target, 'bed')));
-        } else if (tile.type === 'table') description(C.indoorFurniture(state, 'table').includes(target) ?
-          'Каждая трапеза поднимает настроение на 3.' : 'Стол поднимает настроение во время еды в закрытой комнате с доступным входом.');
-        else if (tile.type === 'shelf') description(C.indoorFurniture(state, 'shelf').includes(target) ?
+        } else if (tile.type === 'table') {
+          description(C.indoorFurniture(state, 'table').includes(target) ?
+            'Трапеза за этим столом под крышей дополнительно поднимает настроение.' : 'Поселенцы приходят сюда с готовой едой и занимают свободные места.');
+          const status = el('p');
+          put(status);
+          refreshStation = () => {
+            const diners = C.campCrew(state).filter(c => c.task?.job === 'eat' && !c.task.ground && c.task.pos === target);
+            const seated = diners.filter(c => c.task.eating);
+            const text = seated.length ? 'За столом · ' + seated.map(c => c.name).join(', ') :
+              diners.length ? 'Идут к столу · ' + diners.map(c => c.name).join(', ') : '';
+            status.hidden = !text;
+            if (status.textContent !== text) status.textContent = text;
+          };
+          refreshStation();
+        } else if (tile.type === 'shelf') description(C.indoorFurniture(state, 'shelf').includes(target) ?
           'На полке защищены от порчи 8 порций. Под крышей лагеря теперь помещается ' + C.protectedFood(state) + ' порций.' :
           'Поставьте полку в закрытой комнате с доступным входом, чтобы хранить еду.');
         else if (tile.type === 'hospitalBed') description(C.indoorFurniture(state, 'hospitalBed').includes(target) ?
@@ -2430,7 +2567,7 @@
         refreshStation = () => {
           const worker = C.campCrew(state).find(c => c.task?.job === 'dryMeat' && c.task.pos === target);
           const meat = C.meatStock(state);
-          const text = worker ? worker.name + (worker.task.path.length ? ' идёт к сушилке' : ' сушит мясо') :
+          const text = worker ? worker.name + ' · ' + taskLabel(worker.task) :
             !Object.keys(meat).length ? 'Ждёт сырое мясо на складе' : 'Сушёное мясо на складе · ' + C.driedStock(state);
           if (status.textContent !== text) status.textContent = text;
         };
@@ -2461,7 +2598,7 @@
         refreshStation();
         missingWorker('cook');
       } else if (tile.type === 'kitchen') {
-        description('Повар готовит блюда из мяса и других сырых продуктов, складывает их рядом со столом. В обед поселенцы едят здесь.');
+        description('Повар приносит продукты со склада или подбирает их поблизости. Готовые блюда остаются рядом со столом.');
         const supplies = el('p'), meatSummary = el('p'), status = el('p');
         put(supplies, meatSummary, status);
         section('Запас готовых блюд');
@@ -2475,7 +2612,7 @@
         refreshStation = () => {
           const crew = C.campCrew(state);
           const cook = crew.find(person => person.task?.job === 'cook' && person.task.pos === target);
-          const diners = crew.filter(person => person.task?.job === 'eat' && person.task.pos === target && person.task.eating);
+          const diners = crew.filter(person => person.task?.job === 'eat' && !person.task.ground && person.task.pos === target && person.task.eating);
           const meals = C.mealCount(state);
           const goal = C.kitchenMealTarget(state, target, crew.length);
           const dried = C.driedStock(state);
@@ -2485,9 +2622,9 @@
           const meatList = Object.entries(meat).map(([key, amount]) => C.meats[key].name + ' · ' + amount).join(', ');
           const next = diners.length ? 'За столом: ' + diners.map(person => person.name).join(', ') + '.' :
             !goal ? 'Готовка приостановлена.' :
-            cook ? cook.name + (cook.task.path.length ? ' идёт к столу.' : ' готовит.') :
+            cook ? cook.name + ' · ' + taskLabel(cook.task) :
             meals >= goal ? 'Запас готовых блюд собран.' :
-            !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт свободного повара.';
+            !state.stock.food ? 'Ждёт сырую еду.' : 'Ждёт повара или прохода к продуктам.';
           if (supplies.textContent !== counts) supplies.textContent = counts;
           meatSummary.hidden = !meatList;
           if (meatSummary.textContent !== meatList) meatSummary.textContent = meatList;
@@ -2606,12 +2743,28 @@
       put(care);
       const work = action('Назначить работы', '', () => openWork(c.id));
       const gear = action('Снаряжение', 'Нет надетого снаряжения', () => openGear(c.id));
+      const routeEnd = () => c.task?.path.at(-1);
+      const destination = action('Показать, куда идёт', '', () => {
+        const pos = routeEnd();
+        if (pos === undefined) return;
+        view.follow = null;
+        recenter(pos);
+        close();
+      });
+      const bed = action('Показать спальное место', '', () => {
+        const pos = C.assignedBed(state, c.id);
+        if (pos === undefined) return;
+        view.follow = null;
+        recenter(pos);
+        target = pos;
+        open('tile');
+      });
       const follow = action('Следить за поселенцем', 'Камера будет двигаться вместе с ним', () => {
         view.follow = c.id;
         recenter(c.pos);
         close();
       });
-      put(work, gear, follow);
+      put(destination, work, gear, bed, follow);
       const stats = el('div', undefined, 'stats');
       const vitals = [];
       for (const [label, key, low] of [['Здоровье', 'hp', 55], ['Настроение', 'mood', 35], ['Силы', 'energy', 25], ['Голод', 'hunger', -1]]) {
@@ -2663,6 +2816,8 @@
         }
         work.hidden = c.dead || !!casualty || !!state.result;
         gear.hidden = c.dead || !!casualty || !!state.result;
+        destination.hidden = c.dead || !!casualty || !!trip || routeEnd() === undefined;
+        bed.hidden = c.dead || C.assignedBed(state, c.id) === undefined;
         const kit = c.gear === 'sling' && (c.drafted || c.task?.job === 'guard') ?
           C.equipment.sling.name + ' · точки на карте показывают свободную линию броска' : C.equipment[c.gear]?.name ?? 'Нет надетого снаряжения';
         if (gear.lastElementChild.textContent !== kit) gear.lastElementChild.textContent = kit;

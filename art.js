@@ -1021,7 +1021,7 @@
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') + (tile.buried ?? '-') +
-      status + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '');
+      status + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') + (tile.buildCost !== undefined ? 'D' + tile.delivered : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
   const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
@@ -1212,6 +1212,9 @@
         } else for (const pos of cells) {
           planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
             offset => neighboringWalls(s.tiles, index, offset, true, fenceType(blueprint)), tile.orderRotation);
+        }
+        if (tile.buildCost !== undefined && tile.delivered) {
+          drawCargo(ctx, s, { key: C.material(blueprint), amount: tile.delivered }, x + 17, y + 15, false, ink);
         }
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
       } else if (tile.order) {
@@ -1633,19 +1636,30 @@
     rect(g, '#43695d', 2, -9, 2, 4);
     g.restore();
   }
-  function drawDefensePlan(g, s, selected, scale) {
+  function drawSettlerRoute(g, s, person, blend, scale, color) {
+    const path = person?.task?.path;
+    if (!path?.length) return;
+    const stride = C.settlerStride(s, person, blend);
+    const x = (person.from % W * (1 - stride) + person.pos % W * stride) * T + 12;
+    const y = (Math.floor(person.from / W) * (1 - stride) + Math.floor(person.pos / W) * stride) * T + 12;
+    const unit = Math.max(1, .6 / scale);
+    g.save();
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.setLineDash([3 * unit, 4 * unit]);
+    g.beginPath(); g.moveTo(x, y);
+    if (stride < 1) g.lineTo(person.pos % W * T + 12, Math.floor(person.pos / W) * T + 12);
+    for (const pos of path) g.lineTo(pos % W * T + 12, Math.floor(pos / W) * T + 12);
+    g.strokeStyle = '#232e28d9'; g.lineWidth = 3.2 * unit; g.stroke();
+    g.strokeStyle = color; g.lineWidth = 1.35 * unit; g.stroke();
+    const end = path[path.length - 1];
+    const ex = end % W * T + 12, ey = Math.floor(end / W) * T + 12;
+    inkOval(g, '#232e28', ex, ey, 2.8 * unit, 2.8 * unit);
+    inkOval(g, color, ex, ey, 1.65 * unit, 1.65 * unit);
+    g.restore();
+  }
+  function drawDefensePlan(g, s, selected, scale, blend) {
     const defender = s.colonists.find(c => c.id === selected && c.task?.job === 'guard');
-    if (defender?.task.path.length) {
-      g.save();
-      g.strokeStyle = '#e7ecd6bc';
-      g.lineWidth = 1.4;
-      g.setLineDash([3, 3]);
-      g.beginPath();
-      g.moveTo(defender.pos % W * T + 12, Math.floor(defender.pos / W) * T + 12);
-      for (const pos of defender.task.path) g.lineTo(pos % W * T + 12, Math.floor(pos / W) * T + 12);
-      g.stroke();
-      g.restore();
-    }
+    drawSettlerRoute(g, s, defender, blend, scale, '#c6e8d7');
     if (selected !== undefined) for (const pos of C.plannedSlingCells(s, selected)) {
       inkOval(g, '#eed489ac', pos % W * T + 12, Math.floor(pos / W) * T + 12, 1.8, 1.8);
     }
@@ -1867,6 +1881,18 @@
       const label = String(item.amount);
       g.strokeText(label, 0, 9); g.fillText(label, 0, 9);
     }
+    g.restore();
+  }
+  function drawHeldCargo(g, s, c, x, y, facing, eating, timestamp, reduced, ink) {
+    if (!eating || c.carry.key !== 'meal') {
+      drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
+      return;
+    }
+    const bite = reduced || Math.floor(timestamp / 180) % 2 === 1;
+    g.save();
+    g.translate(x + facing * (bite ? 4 : 6), y - (bite ? 8 : 3));
+    g.scale(.67, .67);
+    drawCargo(g, s, c.carry, 0, 0, false, ink);
     g.restore();
   }
   function recoil(actor, pos, kind, effects, timestamp, reduced) {
@@ -2201,7 +2227,7 @@
     }
     const guard = Colony.guardStatus(s);
     if (guard) drawGuardPosts(g, guard, lowDetail, view.scale);
-    if (defense) drawDefensePlan(g, s, defense.selected, view.scale);
+    if (defense) drawDefensePlan(g, s, defense.selected, view.scale, blend);
     const breach = s.threats?.active?.breach;
     if (breach) {
       const x = breach.pos % W * T + 3, y = Math.floor(breach.pos / W) * T - 4;
@@ -2209,6 +2235,10 @@
       rect(g, '#f2a17e', x + 1, y + 1, 16 * breach.progress / breach.required, 1);
     }
     const animals = Colony.activeAnimals(s), crew = Colony.campCrew(s);
+    if (!defense && !placing && selected != null && !(group?.size > 1)) {
+      const person = crew.find(c => c.id === selected && !c.casualty);
+      drawSettlerRoute(g, s, person, blend, view.scale, '#f4d288');
+    }
     if (!lowDetail && !placing) {
       const shooter = crew.find(c => c.id === selected && c.gear === 'sling' && (c.drafted || c.task?.job === 'guard'));
       if (shooter) for (const pos of C.slingCells(s, shooter)) {
@@ -2295,7 +2325,10 @@
         else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
         else if (c.gear === 'sling' && !armed) gearMark(g, c.gear, x - facing * 4, y - 3, .64);
         workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
-        if (c.carry) drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
+        if (c.carry) {
+          const eating = c.task?.job === 'eat' && c.task.eating && !c.task.path.length && (c.from === c.pos || stride > .9);
+          drawHeldCargo(g, s, c, x, y, facing, eating, timestamp, reduced, ink);
+        }
         if (c.task?.job === 'rescue' && c.task.carrying) {
           const patient = crew.find(person => person.id === c.task.patient && person.casualty);
           if (patient) {
