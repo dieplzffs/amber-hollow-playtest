@@ -262,6 +262,7 @@
       inkShape(g, inkShapes.field, type === 'plot' ? '#85674a' : '#8c644a');
       inkShape(g, inkShapes.furrows, null, '#4b3e34');
       const ripe = crop === 'ripe';
+      const plant = C.plantedCrop(tile);
       for (const dx of [-7, -2, 3, 7]) {
         if (crop === 'fallow') break;
         if (crop === 'seeded') {
@@ -272,8 +273,16 @@
         g.translate(dx, (index + dx) % 3 - 1);
         if (crop === 'sprout') { g.translate(0, 2); g.scale(.65, .53); }
         else if (!ripe) g.scale(.83, .81);
-        inkShape(g, inkShapes.wheatStalk, null, ripe ? '#b5a061' : '#819d5d');
-        if (crop !== 'sprout') inkShape(g, inkShapes.wheatHead, ripe ? (snow ? '#d9cdad' : '#e3bf75') : '#a9bc73', '#6f6145');
+        if (plant === 'grain') {
+          inkShape(g, inkShapes.wheatStalk, null, ripe ? '#b5a061' : '#819d5d');
+          if (crop !== 'sprout') inkShape(g, inkShapes.wheatHead, ripe ? (snow ? '#d9cdad' : '#e3bf75') : '#a9bc73', '#6f6145');
+        } else {
+          if (plant === 'roots' && ripe) inkOval(g, '#bb7455', 0, 3, 2.4, 2.05, true);
+          const tint = plant === 'greens' && ripe ? (snow ? '#b7cc8e' : '#a3b85e') : '#728c51';
+          inkOval(g, tint, -1.05, -1, 1.65, 2.7, true);
+          inkOval(g, tint, 1.05, -.6, 1.55, 2.24, true);
+          inkOval(g, '#c2ca83', 0, -1.8, .75, 1.8);
+        }
         g.restore();
       }
     } else if (type === 'herbs') {
@@ -1021,7 +1030,8 @@
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') + (tile.buried ?? '-') +
-      status + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') + (tile.buildCost !== undefined ? 'D' + tile.delivered : '');
+      status + (tile.plantedCrop ?? '') + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') +
+      (tile.buildCost !== undefined ? 'D' + tile.delivered : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
   const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
@@ -1388,6 +1398,7 @@
     timberCache: [['log', -7, 1], ['log', 9, 10], ['log', 10, -11]],
     basket: [['leaf', -8, -10], ['leaf', 8, -9], ['satchel', 0, 8]],
     seedbed: [['crop', 5, 8], ['satchel', -9, -9]],
+    seedPocket: [['satchel', -8, 2], ['leaf', 9, -6], ['star', 11, 12]],
     double: [['leaf', -9, 3], ['leaf', 9, -3], ['star', -15, -13]],
     rowHarvest: [['crop', 0, 7], ['leaf', -11, -5], ['leaf', 11, -10]],
     frugal: [['beam', -6, 8], ['beam', 8, -4], ['star', -13, -10]],
@@ -1406,6 +1417,7 @@
     patientLure: [['leaf', -7, 6], ['satchel', 7, 1]],
     familiarCall: [['wind', -7, -4], ['leaf', 8, 5]],
     milkWelcome: [['flask', 3, 4], ['star', -12, -8]],
+    sharedFeed: [['dish', -8, 5], ['dish', 9, 6], ['leaf', 0, -13]],
     hotKiln: [['sun', 4, -5], ['beam', -5, 10]],
     wideChisel: [['hammer', -7, -6], ['beam', 7, 11]],
     doubleCast: [['beam', -8, 4], ['beam', 8, -4], ['star', 14, 10]],
@@ -1664,6 +1676,15 @@
       inkOval(g, '#eed489ac', pos % W * T + 12, Math.floor(pos / W) * T + 12, 1.8, 1.8);
     }
     const markerScale = Math.max(1, .68 / scale);
+    const shelter = s.guardPlan?.shelter;
+    if (shelter !== undefined) {
+      g.save();
+      g.translate(shelter % W * T + 12, Math.floor(shelter / W) * T + 8);
+      g.scale(markerScale, markerScale);
+      inkOval(g, '#263d35', 0, 0, 7.5, 7.5);
+      poly(g, '#baddc4', 0, 0, [[-5,-1],[0,-5],[5,-1],[4,-1],[4,4],[1.2,4],[1.2,1],[-1.2,1],[-1.2,4],[-4,4],[-4,-1]]);
+      g.restore();
+    }
     for (const { id, pos } of C.guardPlanPosts(s)) {
       const person = s.colonists.find(c => c.id === id);
       if (!person || person.dead) continue;
@@ -1734,6 +1755,10 @@
     } else if (animal.order) {
       poly(g, '#323d30', x, y, [[-5,-18],[0,-23],[5,-18],[0,-13]]);
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
+    } else if (animal.behavior === 'hungry') {
+      inkOval(g, '#374031', x, y - 15, 4.3, 4.3);
+      rect(g, '#eed190', x -.65, y - 18, 1.3, 3.2);
+      rect(g, '#eed190', x -.65, y - 13.5, 1.3, 1.3);
     }
   }
   const researchNote = roundedPath(-3.2, -2.4, 6.4, 4.8, .65);
@@ -1779,8 +1804,11 @@
   const berryBasket = new Path2D('M-6-1H6L4 5H-4Z');
   const meatCut = new Path2D('M-7 .5Q-7-4-2-5Q.5-5.8 2-3.8Q4-2 6-2Q8-1 6.6 1.5L3.7 4.1Q.8 5.4-3 4Q-6.5 3.3-7 .5Z');
   const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
+  const milkPail = new Path2D('M-5-2L-3.8 4Q0 5.2 3.8 4L5-2Z');
+  const pailHandle = new Path2D('M-4.4-2Q-4.2-8 0-8Q4.2-8 4.4-2');
   const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
-    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad', clothing: '#b8a080' };
+    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad', clothing: '#b8a080',
+    grain: '#dab56c', greens: '#8fa65b', roots: '#b87154' };
   const pikeTip = new Path2D('M-2-2.4L4 0-2 2.4-1 0Z');
   const slingCords = new Path2D('M-6 2Q-4-6 4-3M-6 2Q-2 4 3 0');
   const slingPocket = new Path2D('M2-3Q5-5 7-2L6 .5Q3 1 2-3Z');
@@ -1862,6 +1890,10 @@
       inkOval(g, '#f0cb80', 0, -1.5, 6.7, 2.7);
       inkOval(g, '#6d894a', -1.5, -2, 1.1, .6);
       inkOval(g, '#cc7847', 2, -1, 1, .65);
+    } else if (item.key === 'milk') {
+      inkShape(g, pailHandle, null, '#b8aa89');
+      inkShape(g, milkPail, '#a78b63');
+      inkOval(g, '#ebe5c9', 0, -2, 4.9, 1.5, true);
     } else if (item.key === 'wood') {
       inkShape(g, logBundle, color);
       inkShape(g, logEnds, null, '#775439');

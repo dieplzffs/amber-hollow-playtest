@@ -61,7 +61,7 @@
     heal: { name: 'Медицина', detail: 'Спасение раненых, лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
     hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
-    tame: { name: 'Уход за животными', detail: 'Приручать коз, отводить в загоны и доить', icon: 'goat' },
+    tame: { name: 'Уход за животными', detail: 'Приручать коз, отводить в загоны, кормить и доить', icon: 'goat' },
     craft: { name: 'Ремесло', detail: 'Плавка, камнеобработка, снаряжение и исследования', icon: 'hammer' }
   };
   const workPriorities = { 1: 'Высокий', 2: 'Обычный', 3: 'Низкий', 0: 'Выключен' };
@@ -88,6 +88,7 @@
     ['logStacker', 'Укладка хлыстов', 'Редкая', 'С шансом 25% до 4 поленьев сразу укладываются в соседнюю ячейку склада.', 'wood'],
     ['basket', 'Полная корзина', 'Обычная', 'Каждый сбор даёт ещё 1 порцию еды.', 'farm'],
     ['seedbed', 'Рядок за рядком', 'Обычная', 'Первая горсть семян засевает половину поля, и первый урожай созревает раньше.', 'farm'],
+    ['seedPocket', 'Запас семян', 'Редкая', 'После сбора с шансом 30% сразу засеивает поле выбранной культурой.', 'farm'],
     ['double', 'Двойной урожай', 'Эпическая', '35% шанс удвоить базовый урожай.', 'farm'],
     ['rowHarvest', 'Урожайная волна', 'Редкая', 'При сборе с шансом 30% захватывает одну соседнюю спелую грядку.', 'farm'],
     ['frostHarvest', 'Тёплый ряд', 'Редкая', 'Грядки и поля при сборе в мороз дают обычный летний урожай.', 'farm'],
@@ -123,6 +124,7 @@
     ['familiarCall', 'Знакомый зов', 'Редкая', 'Приручение начинается с половины прогресса.', 'tame'],
     ['milkWelcome', 'Первое молоко', 'Эпическая', 'Приручённая коза сразу даёт молоко в лагере.', 'tame'],
     ['herdMilk', 'Стадный удой', 'Редкая', 'При дойке в загоне с двумя козами или больше получает ещё 2 порции молока.', 'tame'],
+    ['sharedFeed', 'Общее корыто', 'Редкая', 'Одна доставка корма с шансом 40% насыщает ещё одну голодную козу в том же загоне.', 'tame'],
     ['firstLunge', 'С наскока', 'Обычная', 'Первый удар по кабану наносит ещё 2 урона, а мелкая дичь быстрее сдаётся.', 'hunt'],
     ['cleanStrike', 'Точный удар', 'Редкая', 'По кабану с шансом 25% проходит двойной урон.', 'hunt'],
     ['fieldDress', 'Разделка на месте', 'Эпическая', 'После разделки добыча охотника даёт ещё 4 порции мяса.', 'hunt'],
@@ -223,11 +225,18 @@
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
   const modular = [...walls, 'fence', ...floors, ...furniture];
   const crops = ['plot', 'field'];
+  const fieldCrops = {
+    grain: { name: 'Зерно', units: 'зерна', ticks: 30, yield: 4, cold: 3, text: 'Средний срок и надёжный урожай' },
+    greens: { name: 'Зелень', units: 'зелени', ticks: 18, yield: 3, cold: 1, text: 'Созревает первой. В мороз даёт мало еды' },
+    roots: { name: 'Корнеплоды', units: 'корнеплодов', ticks: 42, yield: 6, cold: 6, text: 'Созревают долго. Мороз не уменьшает урожай' }
+  };
   const cropWeather = { clear: 10, rain: 12, fog: 8, cold: 7 };
   const growthRate = s => cropWeather[s.weather] ?? cropWeather.clear;
   const cropSoil = tile => ['meadow', 'springbank'].includes(tile.biome) ? 'rich' :
     ['slate', 'upland'].includes(tile.biome) ? 'poor' : 'normal';
   const cropNeedsSowing = tile => tile.cropNeed === undefined && tile.ready === undefined;
+  const fieldCrop = tile => Object.hasOwn(fieldCrops, tile.fieldCrop) ? tile.fieldCrop : 'grain';
+  const plantedCrop = tile => Object.hasOwn(fieldCrops, tile.plantedCrop) ? tile.plantedCrop : 'grain';
   function cropFraction(s, tile) {
     if (tile.cropNeed !== undefined) return clamp(((s.cropClock ?? 0) - tile.cropStart) / tile.cropNeed, 0, 1);
     if (tile.ready === undefined) return 0;
@@ -244,6 +253,7 @@
   }
   function plantCrop(s, tile, ticks) {
     const soil = cropSoil(tile);
+    if (tile.type === 'field' && fieldCrop(tile) !== 'grain') tile.plantedCrop = fieldCrop(tile);
     tile.cropStart = s.cropClock ?? 0;
     tile.cropNeed = ticks * (soil === 'rich' ? 9 : soil === 'poor' ? 11 : 10);
     delete tile.ready;
@@ -254,6 +264,7 @@
     delete tile.cropNeed;
     delete tile.ready;
     delete tile.wateredAt;
+    delete tile.plantedCrop;
   }
   const cisternCapacity = 8;
   const nearWater = (s, pos) => neighbors(pos).some(cell => ['water', 'pond', 'fishing'].includes(s.tiles[cell].type));
@@ -318,7 +329,7 @@
   };
   function workType(job, project) {
     if (job === 'patrol') return 'combat';
-    if (job === 'lead' || job === 'milk') return 'tame';
+    if (job === 'lead' || job === 'milk' || job === 'feed') return 'tame';
     if (job === 'clearPlants') return 'wood';
     if (job === 'butcher' || job === 'dryMeat') return 'cook';
     if (job === 'sow') return 'farm';
@@ -367,16 +378,18 @@
     [carcassKey(kind, dressed), { kind, food: species[kind].food + (dressed ? 4 : 0), name: 'туша ' + animal }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', berries: 'ягод', meds: 'лекарств', meal: 'порций готовой еды',
-    clothing: 'комплект одежды', jerky: 'сушёного мяса',
+    clothing: 'комплект одежды', jerky: 'сушёного мяса', milk: 'молока',
+    ...Object.fromEntries(Object.entries(fieldCrops).map(([key, crop]) => [key, crop.units])),
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
     ...Object.fromEntries(Object.entries(meats).map(([key, item]) => [key, item.units])),
     ...Object.fromEntries(Object.entries(equipmentItems).map(([key, kind]) => [key, equipment[kind].item])) };
   const isCarcass = key => Object.hasOwn(carcasses, key);
   const isMeat = key => Object.hasOwn(meats, key);
+  const rawFoodItems = new Set([...Object.keys(fieldCrops), 'berries', 'jerky', 'milk']);
   const cargoLabel = (s, key) => isBody(key) ? 'тело · ' + (bodyOwner(s, key)?.name ?? 'поселенец') : haulLabels[key];
   // Track edible portions together for rationing while keeping their item types in storage.
   const stockKey = key => key === 'meal' || key === 'clothing' || isCarcass(key) || isEquipment(key) || isBody(key) ? null :
-    isMeat(key) || key === 'berries' || key === 'jerky' ? 'food' : key;
+    isMeat(key) || rawFoodItems.has(key) ? 'food' : key;
   const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства',
     carcasses: 'Туши', gear: 'Снаряжение', bodies: 'Тела поселенцев',
     ingredients: 'Сырые продукты', meals: 'Готовые блюда', preserved: 'Сушёное мясо' };
@@ -400,6 +413,8 @@
     paused: { name: 'Готовка выключена', portions: 0 }
   };
   const tameCost = 4, milkAmount = 5, milkInterval = 42;
+  const fodderReserve = s => campCrew(s).length * 2;
+  const fodderKey = key => Object.hasOwn(fieldCrops, key) || key === 'berries' || key === 'food';
   const mealMood = 4, mealHunger = 28;
   const landmarks = [
     { id: 'meadow', x: 26, y: 5, name: 'Цветочный луг', text: 'Открытая поляна с ягодами и лечебными травами.' },
@@ -791,6 +806,7 @@
       const convert = pos => legacy ? original(pos % width, Math.floor(pos / width)) : at(pos % width, Math.floor(pos / width));
       if (s.guardPoint !== undefined) s.guardPoint = convert(s.guardPoint);
       for (const post of s.guardPlan?.posts ?? []) post.pos = convert(post.pos);
+      if (s.guardPlan?.shelter !== undefined) s.guardPlan.shelter = convert(s.guardPlan.shelter);
       for (const c of s.colonists) {
         const from = c.from ?? c.pos;
         c.pos = convert(c.pos);
@@ -1246,7 +1262,7 @@
     if (before === 'cistern') delete tile.storedWater;
     if (personalBed(before) && !personalBed(type)) delete tile.bedOwner;
     if (before === 'grass') delete tile.bareUntil;
-    if (before === 'field') delete tile.fieldZoneId;
+    if (before === 'field') { delete tile.fieldZoneId; delete tile.fieldCrop; }
     if (entrances.includes(before)) {
       delete tile.doorOpen;
       delete tile.doorHold;
@@ -1546,6 +1562,7 @@
     rooting: 'Роет землю в поисках корма', fleeing: 'Испугалось и убегает', guarding: 'Готовится отбиваться',
     stalking: 'Преследует поселенца', biting: 'Готовится к прыжку', roaming: 'Сторожит логово',
     led: 'Идёт на привязи', loose: 'Бродит без загона', waiting: 'Ещё не приблизилось к лагерю',
+    hungry: 'Не хватает корма', fed: 'Есть корм на сутки',
     raiding: 'Продвигается к лагерю', charging: 'Бросается в атаку', withdrawing: 'Отходит от лагеря',
     staggered: 'Сбит с шага', breaching: 'Выламывает вход', crossing: 'Перебирается через заслон'
   };
@@ -1604,8 +1621,29 @@
   function penInfo(s, pos) {
     const areas = pens(s), area = areas.get(pos);
     if (!area) return null;
-    const animals = activeAnimals(s).filter(animal => areas.get(animal.pen) === area);
-    return { ...area, animals };
+    const animals = pennedAnimals(s, areas, area);
+    const pasture = pastureSpaces(s, area);
+    const hungry = animals.slice(pasture).filter(animal => s.tick >= (animal.fedUntil ?? 0)).length;
+    return { ...area, animals, pasture, hungry };
+  }
+  const pennedAnimals = (s, areas, area) => activeAnimals(s).filter(animal => areas.get(animal.pen) === area)
+    .sort((a, b) => a.id - b.id);
+  function pastureSpaces(s, area) {
+    if (!area?.capacity || s.weather === 'cold') return 0;
+    let grass = 0;
+    for (const pos of area.cells) {
+      const tile = s.tiles[pos];
+      if (tile.type === 'grass' && !tile.floor && !tile.order) grass++;
+    }
+    return Math.floor(grass / 2);
+  }
+  function livestockFeeding(s, animal) {
+    const areas = pens(s), area = areas.get(animal.pen);
+    if (!area?.capacity || !area.cells.has(animal.pos)) return null;
+    const index = pennedAnimals(s, areas, area).indexOf(animal);
+    const grazes = index >= 0 && index < pastureSpaces(s, area);
+    const fed = Math.max(0, (animal.fedUntil ?? 0) - s.tick);
+    return { grazes, fed, hungry: !grazes && !fed, reserve: fodderReserve(s) };
   }
   function penFor(s, animal, reachable) {
     const areas = pens(s), reserved = campCrew(s).map(person => person.task)
@@ -1639,6 +1677,7 @@
     if (order === null) {
       if (!animal.order) return false;
       delete animal.order;
+      delete animal.foodHunt;
       for (const c of s.colonists) if (c.task?.animal === id) c.task = null;
       return true;
     }
@@ -1646,10 +1685,50 @@
     animal.order = order;
     return true;
   }
+  function setFoodHunt(s, enabled) {
+    if (s.result || typeof enabled !== 'boolean' || !!s.foodHunt === enabled) return false;
+    s.foodHunt = enabled;
+    if (!enabled) for (const animal of s.animals) if (animal.foodHunt) orderAnimal(s, animal.id, null);
+    return true;
+  }
+  const foodHuntRadius = 16;
+  function foodHuntStatus(s) {
+    if (!s.foodHunt || s.result) return 'off';
+    if (guardingThreat(s)) return 'danger';
+    if (!buildings(s, 'butcherTable')) return 'butcher';
+    const crew = campCrew(s), workers = crew.filter(c => !c.casualty && !c.drafted);
+    if (!workers.some(c => workPriority(c, 'hunt'))) return 'hunter';
+    if (!workers.some(c => workPriority(c, 'cook'))) return 'cook';
+    if (activeAnimals(s).some(animal => animal.order === 'hunt') || carcassCount(s)) return 'processing';
+    const camp = campPosition(s), reserve = s.stock.food + mealCount(s);
+    if (reserve >= crew.length * 2) return 'covered';
+    const nearby = s.piles.reduce((total, pile) => total +
+      (stockKey(pile.key) === 'food' && distance(camp, pile.pos) <= foodHuntRadius ? pile.amount : 0), 0);
+    if (reserve + nearby >= crew.length * 2) return 'covered';
+    return s.tick < (s.foodHuntAt ?? 0) ? 'rest' : 'looking';
+  }
+  function scheduleFoodHunt(s) {
+    if (!s.foodHunt || s.result) return;
+    const status = foodHuntStatus(s);
+    if (status === 'danger') for (const animal of s.animals) if (animal.foodHunt) orderAnimal(s, animal.id, null);
+    if (status !== 'looking') return;
+    const camp = campPosition(s), field = paths(s, camp), animals = activeAnimals(s);
+    if (![...tilePositions(s, 'butcherTable')].some(pos => !s.tiles[pos].order &&
+      routeEnd(field, pos, outsideBuilding(buildingCells(s, pos))) !== undefined)) return;
+    const danger = animals.filter(activeHostile);
+    const prey = animals.filter(animal => ['rabbit', 'deer'].includes(animal.kind) && !animal.order && !animal.threat &&
+      !domesticated(animal) && distance(camp, animal.pos) <= foodHuntRadius && !danger.some(enemy => distance(enemy.pos, animal.pos) < 5))
+      .sort((a, b) => distance(camp, a.pos) - distance(camp, b.pos) || a.id - b.id);
+    const animal = prey.find(candidate => orderAnimal(s, candidate.id, 'hunt'));
+    if (!animal) return;
+    animal.foodHunt = true;
+    s.foodHuntAt = s.tick + DAY;
+    note(s, 'Запас пищи мал. Отмечена охота рядом с лагерем.', 'story', 'trails');
+  }
   function milkReady(s, animal) {
     if (animal.kind !== 'goat' || animal.pen === undefined || s.tick < (animal.milkAt ?? 0) || s.stock.food >= protectedFood(s)) return false;
-    const area = pens(s).get(animal.pen);
-    return !!area?.capacity && area.cells.has(animal.pos);
+    const feed = livestockFeeding(s, animal);
+    return !!feed && !feed.hungry;
   }
   function moveLivestock(s, animal, occupied, led, milker) {
     animal.domestic = true;
@@ -1660,7 +1739,8 @@
       delete animal.pen;
       note(s, 'Домашняя коза осталась без закрытого загона.', 'bad', 'people');
     }
-    animal.behavior = contained ? 'grazing' : 'loose';
+    const feed = contained ? livestockFeeding(s, animal) : null;
+    animal.behavior = !feed ? 'loose' : feed.grazes ? 'grazing' : feed.hungry ? 'hungry' : 'fed';
     if (contained && milker && distance(milker.pos, animal.pos) <= 1) return;
     if ((s.tick + animal.id) % 3) return;
     const nearby = neighbors(animal.pos).filter(pos => {
@@ -1876,6 +1956,91 @@
     return released;
   }
   const guardPlanPosts = s => s.guardPlan?.posts ?? [];
+  const shelterGround = (s, pos, indoors) => {
+    const tile = s.tiles[pos];
+    return indoors[pos] && (guardGround(tile) || personalBed(tile.type) && !tile.order);
+  };
+  function raidShelterRestriction(s, pos) {
+    if (s.result || !Number.isInteger(pos) || !shelterGround(s, pos, indoorTiles(s)))
+      return 'Выберите свободную клетку в закрытой комнате.';
+    if (!findPath(s, campGround(s), pos)) return 'В убежище нужен доступный вход.';
+    return '';
+  }
+  function raidShelterCells(s, anchor) {
+    const indoors = indoorTiles(s);
+    if (!shelterGround(s, anchor, indoors)) return [];
+    const queue = [anchor], seen = new Set(queue);
+    for (let i = 0; i < queue.length; i++) for (const pos of neighbors(queue[i])) {
+      if (!seen.has(pos) && indoors[pos] && passable(s.tiles[pos])) {
+        queue.push(pos);
+        seen.add(pos);
+      }
+    }
+    return queue.filter(pos => shelterGround(s, pos, indoors));
+  }
+  function setRaidShelter(s, pos) {
+    if (s.result || (pos === null ? s.guardPlan?.shelter === undefined : raidShelterRestriction(s, pos))) return false;
+    const plan = s.guardPlan ??= { posts: [], auto: false };
+    if (pos === null) delete plan.shelter;
+    else plan.shelter = pos;
+    for (const person of campCrew(s)) if (person.task?.job === 'hide') person.task = null;
+    return true;
+  }
+  function raidShelterStatus(s) {
+    const pos = s.guardPlan?.shelter;
+    if (pos === undefined) return null;
+    const refugees = campCrew(s).filter(person => person.task?.job === 'hide');
+    const sheltered = refugees.filter(person => person.task.pos === person.pos).length;
+    return { pos, slots: raidShelterCells(s, pos).length, sheltered, moving: refugees.length - sheltered };
+  }
+  function routeCivilians(s, crew) {
+    const anchor = s.guardPlan?.shelter;
+    if (anchor === undefined) return;
+    const threat = guardingThreat(s) ? s.threats.active : null;
+    const cells = threat ? raidShelterCells(s, anchor) : [];
+    const warning = threat?.phase === 'warning' ? threat.until - s.tick : 0;
+    const planned = new Set(guardPlanPosts(s).map(post => post.id));
+    const holdsPost = person => person.hp >= 27 && person.energy >= 14 && workPriority(person, 'combat') && !person.task?.withdrew &&
+      (planned.has(person.id) || person.task?.job === 'guard');
+    const unsafe = cells.length ? rescueHazards(s) : null;
+    const available = new Set(cells.filter(pos => !unsafe.has(pos)));
+    for (const person of crew) if (person.drafted || person.casualty || holdsPost(person)) {
+      available.delete(person.task?.pos);
+      available.delete(person.pos);
+    }
+    for (const person of crew) if (person.task?.job === 'convalesce' || person.task?.job === 'rescue' && person.task.carrying) {
+      available.delete(person.task.pos);
+    }
+    for (const person of crew) {
+      const task = person.task;
+      if (task?.job !== 'hide') continue;
+      if (holdsPost(person) || !available.has(task.pos) || task.path.some(pos => unsafe.has(pos) || !passable(s.tiles[pos]))) {
+        person.task = null;
+      } else available.delete(task.pos);
+    }
+    if (!available.size) return;
+    for (const person of crew) {
+      if (person.drafted || person.casualty || holdsPost(person) || person.patrol !== undefined || journeyOf(s, person)) continue;
+      const withdrew = planned.has(person.id) || person.task?.job === 'guard';
+      if (person.task?.job === 'guard') person.task = null;
+      if (rescueProtectedJobs.has(person.task?.job) || person.task?.job === 'hide' || person.task?.job === 'shelter' ||
+          person.task?.job === 'move') continue;
+      for (const pos of available) {
+        if (!mayUseBed(s, pos, person)) continue;
+        let path = findPath(s, person.pos, pos);
+        if (path?.some(cell => unsafe.has(cell))) {
+          const routes = paths(s, person.pos, unsafe, undefined, undefined, 64);
+          path = route(routes, person.pos, pos, false);
+        }
+        if (!path) continue;
+        if (warning > path.length + 4) break;
+        person.task = { job: 'hide', pos, path, ...(withdrew ? { withdrew } : {}) };
+        available.delete(pos);
+        break;
+      }
+      if (!available.size) break;
+    }
+  }
   function guardPostRestriction(s, id, pos) {
     if (s.result || !living(s).some(c => c.id === id)) return 'Этот поселенец недоступен.';
     if (!Number.isInteger(pos) || !s.tiles[pos] || !guardGround(s.tiles[pos])) return 'Выберите свободную клетку или мостки.';
@@ -2058,6 +2223,7 @@
     }
   }
   function defendAgainstHostiles(s, c, hostiles) {
+    if (c.task?.job === 'hide' && c.task.path.length) { delete c.defense; return false; }
     const allies = c.gear === 'sling' && holdsPosition(c) && hostiles.length ? alliesInLine(s, c) : null;
     const near = hostiles.filter(animal => canStrikeHostile(s, c, animal, allies)).sort((a, b) => distance(c.pos, a.pos) - distance(c.pos, b.pos));
     if (!near.length || c.task?.job === 'retreat') { delete c.defense; return false; }
@@ -2850,20 +3016,19 @@
     return true;
   }
   function placementNearCamp(s, type) {
-    const before = paths(s, campPosition(s));
-    const people = campCrew(s).map(person => person.pos);
-    const landmarks = (s.trails?.locations ?? []).map(entry => entry.pos);
-    const preserve = new Set([...people, ...landmarks].filter(pos => before[pos] >= 0));
-    const terrain = s.tiles.flatMap((tile, pos) =>
-      before[pos] >= 0 && ['grass', 'stump'].includes(tile.type) && !tile.order && !linkedPart(tile) && !preserve.has(pos) ? [pos] : []);
-    const ordered = terrain.sort((a, b) => distance(a, campPosition(s)) - distance(b, campPosition(s)) ||
-      (s.tiles[a].variant === 5 ? 1 : 0) - (s.tiles[b].variant === 5 ? 1 : 0) || a - b);
-    return ordered.find(pos => {
-      if (!neighbors(pos).some(n => before[n] >= 0)) return false;
-      if (crops.includes(type) || type === 'herbs') return true;
-      const after = paths(s, campPosition(s), pos);
-      return [...preserve].every(check => after[check] >= 0);
-    });
+    const camp = campPosition(s), reachable = paths(s, camp, -1, undefined, navigationGrid(s, !largeMap));
+    const occupied = new Set([...campCrew(s), ...(s.trails?.locations ?? [])].map(entry => entry.pos));
+    let best, lowest = Infinity;
+    for (let pos = 0; pos < s.tiles.length; pos++) {
+      const tile = s.tiles[pos];
+      if (reachable[pos] < 0 || !bareGround(tile) || tile.type === 'path' || tile.order || linkedPart(tile) || occupied.has(pos)) continue;
+      const score = distance(camp, pos) * 2 + Number(tile.variant === 5);
+      if (score >= lowest || !neighbors(pos).some(neighbor => reachable[neighbor] >= 0)) continue;
+      if (type === 'field' && (tile.stockpile || !canPlace(s, pos, type))) continue;
+      best = pos;
+      lowest = score;
+    }
+    return best;
   }
   function campSuggestion(s) {
     if (s.result) return null;
@@ -2882,7 +3047,8 @@
       }
     }
     if (report.fields < fieldTarget(s, report.occupied) && report.foodReserve < report.foodPerDay * 2) {
-      type = 'plot'; reason = 'Урожая будет больше к холодам.';
+      type = s.scenario === 'pioneers' || largeMap ? 'field' : 'plot';
+      reason = 'Урожая будет больше к холодам.';
     } else if (!report.herbBeds && s.stock.meds < 2) {
       type = 'herbs'; reason = 'Травы пополнят запас лекарств.';
     } else return null;
@@ -3115,7 +3281,7 @@
     delete tile.orderRotation;
     delete tile.urgent; delete tile.delivered; delete tile.buildWork; delete tile.buildCost;
     delete tile.fieldKeepsClearance;
-    if (tile.type !== 'field') delete tile.fieldZoneId;
+    if (tile.type !== 'field') { delete tile.fieldZoneId; delete tile.fieldCrop; }
   }
   function prioritizeOrder(s, pos) {
     pos = buildingAnchor(s, pos);
@@ -3245,7 +3411,7 @@
     if (placements.length && Object.hasOwn(zoneIds, type)) {
       if (zone) {
         zoneId = zone.id;
-        if (type === 'stockpile') settings = s.tiles[zoneCells(s, zone)[0]];
+        settings = s.tiles[zoneCells(s, zone)[0]];
       } else {
         const [, nextKey] = zoneIds[type];
         prepareZoneIds(s, type);
@@ -3287,9 +3453,13 @@
         if (tile.order && !queuedPlantClearance(tile)) {
           if (tile.afterCut) {
             tile.afterCut = type;
-            if (type === 'field') tile.fieldZoneId = zoneId;
+            if (type === 'field') {
+              tile.fieldZoneId = zoneId;
+              if (settings?.fieldCrop) tile.fieldCrop = settings.fieldCrop;
+            }
             else {
               delete tile.fieldZoneId;
+              delete tile.fieldCrop;
               delete tile.fieldKeepsClearance;
             }
             if (turn === undefined) delete tile.orderRotation;
@@ -3301,7 +3471,10 @@
         }
         if (type === 'field' && queuedPlantClearance(tile)) tile.fieldKeepsClearance = true;
         markProject(s, pos, type);
-        if (type === 'field') tile.fieldZoneId = zoneId;
+        if (type === 'field') {
+          tile.fieldZoneId = zoneId;
+          if (settings?.fieldCrop) tile.fieldCrop = settings.fieldCrop;
+        }
         if (Object.hasOwn(footprintSizes, type)) {
           reserveBuilding(s, pos, type, turn);
           if (type === 'sleepSpot' && tile.order === type && footprintReady(s, pos)) placeSleepingSpot(s, pos);
@@ -3440,6 +3613,37 @@
     const zone = zoneAt(s, pos);
     return zone?.type === 'stockpile' ? zoneCells(s, zone) : [];
   }
+  function setFieldCrop(s, pos, crop) {
+    const zone = zoneAt(s, pos);
+    if (s.result || zone?.type !== 'field' || !Object.hasOwn(fieldCrops, crop)) return false;
+    for (const cell of zoneCells(s, zone)) {
+      if (crop === 'grain') delete s.tiles[cell].fieldCrop;
+      else s.tiles[cell].fieldCrop = crop;
+    }
+    return true;
+  }
+  function fieldDirectory(s) {
+    const zones = new Map();
+    for (const pos of new Set([...tilePositions(s, 'field'), ...orderedPositions(s)])) {
+      const tile = s.tiles[pos], id = tile.fieldZoneId;
+      if (id === undefined) continue;
+      let zone = zones.get(id);
+      if (!zone) {
+        zone = { id, pos, crop: fieldCrop(tile), cells: 0, queued: 0, ripe: 0, empty: 0, next: null, nextCrop: null };
+        zones.set(id, zone);
+      }
+      zone.cells++;
+      if (tile.type !== 'field') { zone.queued++; continue; }
+      const growing = cropStatus(s, tile);
+      if (growing.stage === 'ripe') zone.ripe++;
+      else if (growing.stage === 'fallow') zone.empty++;
+      else if (zone.next === null || growing.remaining < zone.next) {
+        zone.next = growing.remaining;
+        zone.nextCrop = plantedCrop(tile);
+      }
+    }
+    return [...zones.values()].sort((a, b) => a.id - b.id);
+  }
   function renameStockpile(s, pos, label) {
     const zone = zoneAt(s, pos);
     if (s.result || zone?.type !== 'stockpile' || typeof label !== 'string') return false;
@@ -3514,6 +3718,7 @@
           for (const c of s.colonists) if (c.task?.pos === pos && ['farm', 'sow'].includes(c.task.job)) c.task = null;
         }
         delete tile.fieldZoneId;
+        delete tile.fieldCrop;
       }
     }
     if (removed.length && zone.type === 'stockpile') pruneStockpileNames(s);
@@ -3749,7 +3954,8 @@
   }
   const foodJob = job => job === 'cook' || job === 'dryMeat';
   function findRecipeInput(s, c, task, previous) {
-    const drying = task.job === 'dryMeat';
+    const drying = task.job === 'dryMeat', feeding = task.job === 'feed';
+    if (feeding && s.stock.food <= fodderReserve(s)) return null;
     const limit = drying ? Math.min(2, dryingRoom(s)) : 1;
     if (limit <= 0) return null;
     let best = null, bestScore = Infinity;
@@ -3757,7 +3963,8 @@
       const stored = items === s.stacks;
       for (const item of items) {
         const gap = distance(item.pos, task.pos);
-        if (drying ? !isMeat(item.key) : stockKey(item.key) !== 'food' || !stored && gap > 6) continue;
+        const acceptable = drying ? isMeat(item.key) : feeding ? fodderKey(item.key) : stockKey(item.key) === 'food';
+        if (!acceptable || !stored && gap > 6) continue;
         const amount = Math.min(limit, item.amount - inputReserved(s, item, stored, c));
         if (amount <= 0) continue;
         const pickup = routeEnd(previous, item.pos, !passable(s.tiles[item.pos]));
@@ -3780,17 +3987,18 @@
   const inputSource = (s, input) => input.stored ? stackAt(s, input.source) : pileAt(s, input.source, input.key);
   function recipeInputReady(s, c, task) {
     const { input, job } = task;
-    if (!input) return job === 'cook' ? s.stock.food > 0 : canDryMeat(s);
+    if (!input) return job === 'cook' ? s.stock.food > 0 : job === 'dryMeat' && canDryMeat(s);
+    if (job === 'feed' && (input.virtual || input.source !== undefined) && s.stock.food <= fodderReserve(s)) return false;
     if (input.virtual) return unplacedStock(s, 'food') >= input.amount;
-    if (input.source === undefined) return c.carry?.key === input.key && (job === 'cook' || driedSpace(s) > 0);
+    if (input.source === undefined) return c.carry?.key === input.key && (job !== 'dryMeat' || driedSpace(s) > 0);
     const item = inputSource(s, input);
-    return item?.key === input.key && item.amount > 0 && (job === 'cook' || dryingRoom(s) > 0);
+    return item?.key === input.key && item.amount > 0 && (job !== 'dryMeat' || dryingRoom(s) > 0);
   }
   function pickWorkInput(s, c, task) {
     const { input } = task;
     const items = input.stored ? s.stacks : s.piles;
     const item = inputSource(s, input);
-    const path = task.job === 'build' ? findPath(s, c.pos, task.supplyEnd) :
+    const path = task.supplyEnd !== undefined ? findPath(s, c.pos, task.supplyEnd) :
       route(paths(s, c.pos), c.pos, task.pos, outsideBuilding(buildingCells(s, task.pos)));
     const amount = Math.min(input.amount, item?.amount ?? 0, task.job === 'dryMeat' ? dryingRoom(s) : input.amount);
     if (!path || item?.key !== input.key || amount <= 0 || c.carry) { c.task = null; return; }
@@ -3870,6 +4078,12 @@
     c.pos = task.path.shift();
   }
   const berryStock = s => s.stacks.reduce((total, stack) => total + (stack.key === 'berries' ? stack.amount : 0), 0);
+  const milkStock = s => s.stacks.reduce((total, stack) => total + (stack.key === 'milk' ? stack.amount : 0), 0);
+  function cropStock(s) {
+    const stored = {};
+    for (const { key, amount } of s.stacks) if (Object.hasOwn(fieldCrops, key)) stored[key] = (stored[key] ?? 0) + amount;
+    return stored;
+  }
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
     const policy = s.tiles[buildingAnchor(s, pos)]?.mealPolicy ?? 'daily';
     return (mealPolicies[policy]?.portions ?? 1) * people;
@@ -3938,6 +4152,32 @@
       if (!stack.amount) s.stacks.splice(i, 1);
       else i++;
     }
+  }
+  const spoilable = item => stockKey(item.key) === 'food' && item.key !== 'jerky';
+  function roofedFood(s) {
+    if (!s.stacks.length) return 0;
+    const indoors = indoorTiles(s);
+    return s.stacks.reduce((amount, item) => amount + (indoors[item.pos] && spoilable(item) ? item.amount : 0), 0);
+  }
+  function spoilFood(s) {
+    const indoors = indoorTiles(s), exposed = [];
+    let surplus = Math.max(0, unplacedStock(s, 'food')) - protectedFood(s);
+    const shelfLife = key => key === 'milk' ? 0 : isMeat(key) || key === 'berries' || key === 'greens' ? 1 : 2;
+    for (const items of [s.piles, s.stacks]) for (const item of items) {
+      if (indoors[item.pos] || !spoilable(item)) continue;
+      surplus += item.amount;
+      exposed.push({ item, items, life: shelfLife(item.key) });
+    }
+    if (surplus <= 8) return;
+    const spoiled = Math.ceil(surplus / 5);
+    let remaining = spoiled;
+    exposed.sort((a, b) => a.life - b.life);
+    for (const { item, items } of exposed) {
+      remaining -= withdrawCargo(s, items, item, remaining);
+      if (!remaining) break;
+    }
+    s.stock.food -= remaining;
+    note(s, 'Часть открытых припасов испортилась: ' + spoiled + ' пищи.', 'bad');
   }
   function emptyStorage(s, pos) {
     const stack = stackAt(s, pos);
@@ -4085,6 +4325,7 @@
     addPile(s, animal.pos, carcassKey(animal.kind, has(c, 'fieldDress')), 1);
     animal.returnAt = s.tick + DAY * 2;
     delete animal.order;
+    delete animal.foodHunt;
     note(s, `${c.name} заканчивает охоту. Тушу можно разделать на мясо.`, 'good', 'trails');
   }
   function fightBoar(s, c, task, animal) {
@@ -4196,7 +4437,7 @@
   }
   const recoveryNeeded = c => c.hp < 78 || c.sick > 0;
   const isRecovering = c => c.recovery === 'requested' || c.recovery === 'auto';
-  const mayFinishFirst = new Set(['heal', 'rescue', 'recover', 'eat', 'clearSite', 'retreat']);
+  const mayFinishFirst = new Set(['heal', 'rescue', 'recover', 'eat', 'clearSite', 'retreat', 'hide']);
   const rescueProtectedJobs = new Set(['heal', 'eat', 'recover', 'convalesce', 'guard', 'retreat', 'lead', 'clearSite', 'rescue']);
   const bedReservations = new Set(['rest', 'shelter', 'recover', 'convalesce', 'heal']);
   const reservesRestSpot = task => bedReservations.has(task?.job) || task?.job === 'rescue' && task.carrying;
@@ -4412,7 +4653,7 @@
   function seekShelter(s, c, indoors) {
     const task = c.task;
     if (!indoors.length || c.drafted || c.patrol !== undefined || indoors[task?.pos] ||
-        ['guard', 'shelter', 'convalesce', 'heal', 'rescue', 'recover', 'eat', 'clearSite'].includes(task?.job)) return;
+        ['guard', 'shelter', 'convalesce', 'heal', 'rescue', 'recover', 'eat', 'clearSite', 'hide'].includes(task?.job)) return;
     const urgentFood = s.stock.food <= campCrew(s).length * 2 && c.hp >= 64 && (task?.path?.length ?? Infinity) <= 3 &&
       (['farm', 'forage', 'butcher'].includes(task.job) || task.job === 'deliver' && stockKey(c.carry?.key) === 'food');
     if (urgentFood) return;
@@ -4526,7 +4767,7 @@
       suppliesReachable ??= paths(s, camp);
       if (!(adjacent ? neighbors(pile.pos) : [pile.pos]).some(pos => suppliesReachable[pos] >= 0)) continue;
       const end = routeEnd(previous, pile.pos, adjacent);
-      const urgentPickup = urgentFood && !relocate && stockKey(pile.key) === 'food';
+      const urgentPickup = urgentFood && !relocate && (pile.key === 'meal' || stockKey(pile.key) === 'food');
       if (end !== undefined) candidates.push({ job: 'haul', key: pile.key, pos: pile.pos, end, ...(relocate ? { relocate } : {}),
         score: (pile.urgent ? 47 : relocate ? 4 : pile.key === 'wood' && spareWood ? 8 : 34) +
           (urgentPickup ? 18 : 0) - previous.steps[end] * .5 });
@@ -4543,16 +4784,28 @@
         return sum + (material(plan) === 'blocks' ? queuedSupply(tile, plan) : 0);
       }, 0) > s.stock.blocks;
     for (const animal of activeAnimals(s)) {
-      const job = !domesticated(animal) ? animal.order : animal.pen === undefined ? 'lead' : milkReady(s, animal) ? 'milk' : null;
+      const needsFeed = domesticated(animal) && animal.pen !== undefined && livestockFeeding(s, animal)?.hungry;
+      const job = !domesticated(animal) ? animal.order : animal.pen === undefined ? 'lead' : needsFeed ? 'feed' : milkReady(s, animal) ? 'milk' : null;
       if (!job || !workPriority(c, workType(job)) || others.some(other => other.task.animal === animal.id)) continue;
       if (animal.kind === 'boar' && c.hp <= 27) continue;
       if (job === 'tame' && s.stock.food < foodToTame(c)) continue;
-      const end = routeEnd(previous, animal.pos, true);
+      const pos = job === 'feed' ? animal.pen : animal.pos;
+      const end = routeEnd(previous, pos, job !== 'feed');
       if (end === undefined) continue;
       const pen = job === 'lead' ? penFor(s, animal, previous) : null;
       if (job === 'lead' && !pen) continue;
-      candidates.push({ job, animal: animal.id, pos: animal.pos, end, work: 0, ...(pen ? { pen: pen.marker } : {}),
-        score: (pen ? 40 : job === 'milk' ? 28 : 33) + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 });
+      const task = { job, animal: animal.id, pos, end, work: 0, ...(pen ? { pen: pen.marker } : {}),
+        score: (pen ? 40 : job === 'milk' ? 28 : 33) + (c.job === 'forage' ? 6 : 0) + (s.focus === 'farm' ? 6 : 0) - previous.steps[end] * .9 };
+      if (job === 'feed') {
+        const input = findRecipeInput(s, c, task, previous);
+        if (!input) continue;
+        task.input = input.input;
+        if (input.pickup !== undefined) {
+          task.supplyPickup = input.pickup;
+          task.score -= Math.max(0, previous.steps[input.pickup] + input.gap - previous.steps[end]) * .55;
+        }
+      }
+      candidates.push(task);
     }
     for (const pos of live.sites) {
       const tile = s.tiles[pos];
@@ -4634,7 +4887,12 @@
       if (job === 'makeGear') task.gear = gearKind;
       candidates.push(task);
     }
-    const priority = task => task.job === 'equip' || bodyJobs.includes(task.job) ? 1 : workPriority(c, workType(task.job, task.project));
+    const priority = task => {
+      if (task.job === 'equip' || bodyJobs.includes(task.job)) return 1;
+      const level = workPriority(c, workType(task.job, task.project));
+      const mealPickup = task.job === 'haul' && !task.relocate && (task.key === 'meal' || stockKey(task.key) === 'food');
+      return urgentFood && mealPickup && level === 2 ? 1 : level;
+    };
     candidates.sort((a, b) => priority(a) - priority(b) || b.score - a.score);
     let task = null;
     for (const candidate of candidates) {
@@ -4829,7 +5087,8 @@
       path: route(previous, c.pos, source === undefined ? seat.seat : pickup, false) };
   }
   function beginMeal(s, c) {
-    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) || ['eat', 'heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'guard', 'shelter'].includes(c.task?.job)) return false;
+    if (c.drafted || c.patrol !== undefined || journeyOf(s, c) ||
+        ['eat', 'heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'guard', 'shelter', 'hide'].includes(c.task?.job)) return false;
     if (c.carry && c.task?.input && c.hunger < 48) return false;
     if (c.task?.job === 'convalesce' && s.stock.food) return false;
     const task = mealTask(s, c);
@@ -4838,8 +5097,28 @@
     c.task = task;
     return true;
   }
+  function nearbyRation(s, c) {
+    if (c.carry?.key === 'meal') {
+      if (--c.carry.amount === 0) delete c.carry;
+      return 'meal';
+    }
+    const accessible = localDistances(s, c.pos, 2);
+    for (const items of [s.stacks, s.piles]) {
+      const item = items.find(item => item.key === 'meal' && accessible.has(item.pos) && item.amount > mealsReserved(s, item.pos, c));
+      if (item && withdrawCargo(s, items, item, 1)) return item.key;
+    }
+    const raw = s.piles.find(item => stockKey(item.key) === 'food' && accessible.has(item.pos) &&
+      item.amount > inputReserved(s, item, false, c));
+    return raw && withdrawCargo(s, s.piles, raw, 1) ? raw.key : null;
+  }
   function eatRaw(s, c, warmMeal) {
     if (!s.stock.food) {
+      const ration = nearbyRation(s, c);
+      if (ration) {
+        c.hunger = Math.max(0, c.hunger - (ration === 'meal' ? mealHunger : 22));
+        if (ration === 'meal') effect(s, c.pos, 'bowl', null);
+        return true;
+      }
       c.hunger = clamp(c.hunger + (c.trait === 'composed' ? 22 : 27));
       return false;
     }
@@ -4882,12 +5161,18 @@
     }
   }
   function harvestPlot(s, pos, amount) {
-    s.stock.food += amount;
-    clearCrop(s.tiles[pos]);
+    const tile = s.tiles[pos];
+    const key = tile.type === 'field' && tile.fieldZoneId !== undefined ? plantedCrop(tile) : null;
+    if (key) addPile(s, pos, key, amount, s.stock.food < campCrew(s).length * 2);
+    else s.stock.food += amount;
+    clearCrop(tile);
+    return key ? '+' + amount + ' ' + haulLabels[key] : null;
   }
   function cropYield(s, tile, c) {
     const cold = s.weather === 'cold' && !has(c, 'frostHarvest');
-    return tile.type === 'field' ? (cold ? 3 : 4) : (cold ? 4 : 7);
+    if (tile.type !== 'field') return cold ? 4 : 7;
+    const crop = fieldCrops[plantedCrop(tile)];
+    return cold ? crop.cold : crop.yield;
   }
   function extract(s, pos, resource, amount) {
     changeTile(s, pos, 'grass');
@@ -4924,7 +5209,7 @@
     animal.behavior = 'grazing';
     animal.milkAt = s.tick + milkInterval;
     if (animal.firstMilk) {
-      s.stock.food += milkAmount;
+      addPile(s, animal.pos, 'milk', milkAmount);
       effect(s, animal.pos, 'bonus', '+' + milkAmount + ' · Первое молоко');
       delete animal.firstMilk;
     }
@@ -4952,6 +5237,11 @@
     if (!task) { c.energy = clamp(c.energy + 1.8); return; }
     const { job } = task;
     if (job === 'rescue') { rescueWork(s, c, task); return; }
+    if (job === 'hide') {
+      if (task.path.length) c.pos = task.path.shift();
+      else c.energy = clamp(c.energy + 1.5);
+      return;
+    }
     if (job === 'shelter' && (!shelterHours(s) || !indoorTiles(s)[task.pos] || !passable(s.tiles[task.pos]))) { c.task = null; return; }
     if (job === 'convalesce' && (!passable(s.tiles[task.pos]) || task.covered && !indoorTiles(s)[task.pos])) { c.task = null; return; }
     if (job === 'guard') {
@@ -4965,7 +5255,11 @@
     if (job === 'eat') { eatWork(s, c, task); return; }
     const animal = task.animal === undefined ? null : s.animals.find(entry => entry.id === task.animal);
     if (job === 'lead') { leadLivestock(s, c, task, animal); return; }
-    if (task.animal !== undefined) {
+    if (job === 'feed') {
+      if (!animal || animal.pen !== task.pos || !livestockFeeding(s, animal)?.hungry || !recipeInputReady(s, c, task)) {
+        c.task = null; return;
+      }
+    } else if (task.animal !== undefined) {
       if (!animal || (job === 'milk' ? !milkReady(s, animal) : animal.order !== job) || (job === 'tame' && s.stock.food < foodToTame(c))) {
         c.task = null; return;
       }
@@ -5028,6 +5322,21 @@
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     if (task.input?.source !== undefined) { pickWorkInput(s, c, task); return; }
+    if (job === 'feed') {
+      if (task.input.virtual) s.stock.food--;
+      else delete c.carry;
+      const extra = has(c, 'sharedFeed') && penInfo(s, animal.pen).animals.find(other => other !== animal &&
+        livestockFeeding(s, other)?.hungry && !campCrew(s).some(person => person.task?.job === 'feed' && person.task.animal === other.id));
+      const served = extra && proc(s, c, 'sharedFeed', .4) ? [animal, extra] : [animal];
+      for (const goat of served) {
+        goat.fedUntil = s.tick + DAY;
+        goat.behavior = 'fed';
+      }
+      effect(s, pos, 'harvest', served.length > 1 ? 'Корм на двоих!' : 'Корм для козы', served.map(goat => goat.pos));
+      award(s, c, 'tame', 1);
+      c.task = null;
+      return;
+    }
     if (deceased) { finishBodyWork(s, c, task, deceased); return; }
     if (job === 'equip') {
       if (takeItem(s, pos, task.key)) {
@@ -5118,7 +5427,7 @@
       if (job === 'milk') {
         const bonus = has(c, 'herdMilk') && penInfo(s, animal.pen).animals.length >= 2;
         const amount = milkAmount + (bonus ? 2 : 0);
-        s.stock.food += amount;
+        addPile(s, animal.pos, 'milk', amount, s.stock.food < fodderReserve(s));
         animal.milkAt = s.tick + milkInterval;
         effect(s, animal.pos, 'harvest', (bonus ? 'Стадный удой · +' : '+') + amount + ' молока');
       } else if (job === 'hunt') {
@@ -5229,19 +5538,23 @@
       if (!resource.stock) setTileOrder(s, pos);
       if (resource.log) note(s, c.name + ' ' + resource.log, 'journey', 'trails');
     } else if (job === 'sow') {
-      plantCrop(s, tile, tile.type === 'field' ? 30 : 26);
+      plantCrop(s, tile, tile.type === 'field' ? fieldCrops[fieldCrop(tile)].ticks : 26);
       effect(s, pos, 'harvest', null);
     } else if (job === 'farm' || job === 'forage') {
       if (job === 'farm') {
         const doubled = proc(s, c, 'double', .35);
         const basket = Number(has(c, 'basket'));
-        harvestPlot(s, pos, cropYield(s, tile, c) * (doubled ? 2 : 1) + basket);
-        effect(s, pos, 'harvest', doubled ? 'Двойной урожай!' : s.weather === 'cold' && has(c, 'frostHarvest') ? 'Тёплый ряд!' : null);
+        const yieldLabel = harvestPlot(s, pos, cropYield(s, tile, c) * (doubled ? 2 : 1) + basket);
+        effect(s, pos, 'harvest', doubled ? 'Двойной урожай!' : s.weather === 'cold' && has(c, 'frostHarvest') ? 'Тёплый ряд!' : yieldLabel);
         const adjacent = neighbors(pos).find(near => crops.includes(s.tiles[near].type) && !s.tiles[near].order &&
           cropFraction(s, s.tiles[near]) >= 1 && !s.colonists.some(person => person.task?.job === 'farm' && person.task.pos === near));
         if (adjacent !== undefined && proc(s, c, 'rowHarvest', .30)) {
           harvestPlot(s, adjacent, cropYield(s, s.tiles[adjacent], c) + basket);
           effect(s, pos, 'harvest', 'Урожайная волна!', [adjacent]);
+        }
+        if (tile.type === 'field' && proc(s, c, 'seedPocket', .30)) {
+          plantCrop(s, tile, fieldCrops[fieldCrop(tile)].ticks);
+          effect(s, pos, 'bonus', 'Посеяно сразу!');
         }
       } else {
         const amount = 3 + Number(c.job === 'forage') + (has(c, 'satchel') ? 2 : 0);
@@ -5329,7 +5642,11 @@
         }
       }
       if (modular.includes(order)) effect(s, pos, 'hammer', null);
-      if (crops.includes(tile.type)) plantCrop(s, tile, tile.type === 'field' ? (has(c, 'seedbed') ? 17 : 23) : 18);
+      if (crops.includes(tile.type)) {
+        const firstSowing = tile.type === 'field' ?
+          Math.round(fieldCrops[fieldCrop(tile)].ticks * (has(c, 'seedbed') ? 17 : 23) / fieldCrops.grain.ticks) : 18;
+        plantCrop(s, tile, firstSowing);
+      }
       if (tile.type === 'herbs') tile.ready = s.tick + 28;
       if (!modular.includes(order)) note(s, restoring ? restoring.restored :
         `Постройка «${project(order).name}» завершена.`, 'construction');
@@ -5539,12 +5856,7 @@
     if (s.tick % DAY === 0) {
       const today = day(s), phase = seasonDay(today);
       s.weather = scheduledWeather(profile, today) ?? sample(s, ['clear', 'clear', 'rain', 'fog']);
-      const surplus = s.stock.food - driedStock(s) - protectedFood(s);
-      if (today >= 5 && s.weather !== 'cold' && surplus > 8) {
-        const spoiled = Math.ceil(surplus / 5);
-        spendStock(s, 'food', spoiled, 'jerky');
-        note(s, 'Часть открытых припасов испортилась: ' + spoiled + ' пищи.', 'bad');
-      }
+      if (today >= 5 && s.weather !== 'cold') spoilFood(s);
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
       if (phase === WINTER_DAYS + 1) note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
     }
@@ -5558,6 +5870,7 @@
     }
     moveAnimals(s);
     moveThreats(s, group);
+    scheduleFoodHunt(s);
     const hostiles = activeAnimals(s).filter(activeHostile);
     const cold = frostHours(s);
     const climate = cold ? roomClimate(s) : null;
@@ -5571,6 +5884,7 @@
     const warmMeal = mealtime && !rationedMeal && indoorFurniture(s, 'table').length > 0;
     assignRescues(s, group);
     dispatchGuardPlan(s);
+    routeCivilians(s, group);
     for (const c of group) c.from = c.pos;
     for (const [i, c] of group.entries()) {
       if (c.casualty) {
@@ -5674,17 +5988,19 @@
     traits, perks, perkRarityWeights, unlocks, builds, weather, ailments, focusLabels,
     emptyMeta, create, advance, pick, chooseEvent, describeStory, describeIncident, bond, bondLabel, setOrder, unlock, finish, day, living, shelters, xpTarget,
     prepareTrails, campCrew, away, journeyOf, journeyQuote, sendJourney, recallJourney, describeJourney,
-    buildings, protectedFood, floodLoss, hasLens, buildRestriction, buildingSupply, constructionQueue, signalStatus, lightSignal, evacuate,
+    buildings, protectedFood, roofedFood, floodLoss, hasLens, buildRestriction, buildingSupply, constructionQueue, signalStatus, lightSignal, evacuate,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, tickDuration, project, settlementReport, foodOutlook, campSuggestion, rations, setRations,
     modular, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings, assignedBed, bedOwner, setBedOwner,
     footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
-    plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus, cisternStatus,
+    plantJob, berryBush, berriesReady, berryStock, crops, fieldCrops, fieldCrop, plantedCrop, setFieldCrop, fieldDirectory, cropStock,
+    cropStage, cropStatus, cisternStatus,
     technologies, researchByBuild, researchStatus, setResearch, driedStock, driedReserve,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
     recipes, smeltable, setSmelt, setCut, equipment, equipmentItems, setEquipmentOrder, unequip, gearStatus, gearBenchPlanned,
-    species, activeAnimals, domesticated, penInfo, animalName, animalRestriction, orderAnimal,
+    species, activeAnimals, domesticated, penInfo, livestockFeeding, milkStock, animalName, animalRestriction, orderAnimal,
+    setFoodHunt, foodHuntStatus,
     tameCost, milkAmount, takeEffects, landingPlan, pioneerKits, haulLabels, prioritizePile, stockpileFilters, stockpileCells, setStockpileRules,
     renameStockpile, stockpileDirectory,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
@@ -5692,6 +6008,7 @@
     accessibleDeposits, distance, findPath: (s, start, goal, adjacent) => findPath(s, start, goal, adjacent, undefined, true),
     assignPatrol, recallPatrol, setDraft, orderMove, availableGuards, orderGuard, releaseGuard: recallGuardLine, guardStatus, slingCells,
     guardPlanPosts, guardPlanEntry, guardPostRestriction, setGuardPost, removeGuardPost, recallGuardPost,
+    raidShelterStatus, raidShelterRestriction, setRaidShelter,
     setGuardPlanAuto, deployGuardPlan, plannedSlingCells,
     recoveryNeeded, isRecovering, canRecover, setRecovery, casualtyStatus, prioritizeRescue,
     stackAt, stackLimit, mealCount, carcasses, carcassCount, isBody, bodyKey, bodyOwner, bodyLocation, setBodyOrder, hasOpenGrave, cargoLabel };
