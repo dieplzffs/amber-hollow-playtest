@@ -1892,6 +1892,7 @@
     const empty = el('p', 'На карте пока нет чертежей.');
     const list = el('div', undefined, 'construction-entries');
     const rows = new Map();
+    let order;
     const inspect = pos => {
       target = pos;
       view.follow = null;
@@ -1901,23 +1902,34 @@
     put(empty, list);
     updatePanel = () => {
       const entries = C.constructionQueue(state);
-      const active = new Set(entries.map(entry => entry.pos));
-      for (const [pos, row] of rows) if (!active.has(pos)) { row.remove(); rows.delete(pos); }
-      empty.hidden = entries.length > 0;
-      list.hidden = !entries.length;
+      const positions = entries.map(entry => entry.pos).join(',');
+      const reordered = positions !== order;
+      if (reordered) {
+        order = positions;
+        const active = new Set(entries.map(entry => entry.pos));
+        for (const [pos, row] of rows) if (!active.has(pos)) { row.button.remove(); rows.delete(pos); }
+        empty.hidden = entries.length > 0;
+        list.hidden = !entries.length;
+      }
       entries.forEach(({ pos, type, urgent, clearing, progress, supply }, i) => {
-        const label = C.project(type).name;
-        const status = clearing ? 'Нужна расчистка' : [
-          supply?.received ? supplyProgress(type, supply) : '', progress ? progress + '% готово' : ''
-        ].filter(Boolean).join(' · ') || 'Чертёж';
-        const detail = urgent ? 'Срочно · ' + status : status;
-        let button = rows.get(pos);
-        if (!button) { button = action(label, detail, () => inspect(pos)); rows.set(pos, button); }
-        else {
-          if (button.firstElementChild.textContent !== label) button.firstElementChild.textContent = label;
-          if (button.lastElementChild.textContent !== detail) button.lastElementChild.textContent = detail;
+        let row = rows.get(pos);
+        const received = supply?.received ?? 0, required = supply?.required ?? 0;
+        if (!row || row.type !== type || row.urgent !== urgent || row.clearing !== clearing || row.progress !== progress ||
+            row.received !== received || row.required !== required) {
+          const status = clearing ? 'Нужна расчистка' : [
+            received ? supplyProgress(type, supply) : '', progress ? progress + '% готово' : ''
+          ].filter(Boolean).join(' · ') || 'Чертёж';
+          const detail = urgent ? 'Срочно · ' + status : status;
+          if (!row) {
+            row = { button: action(C.project(type).name, detail, () => inspect(pos)) };
+            rows.set(pos, row);
+          } else {
+            if (row.type !== type) row.button.firstElementChild.textContent = C.project(type).name;
+            if (row.detail !== detail) row.button.lastElementChild.textContent = detail;
+          }
+          Object.assign(row, { type, urgent, clearing, progress, received, required, detail });
         }
-        if (list.children[i] !== button) list.insertBefore(button, list.children[i] ?? null);
+        if (reordered && list.children[i] !== row.button) list.insertBefore(row.button, list.children[i] ?? null);
       });
     };
     updatePanel();
