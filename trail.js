@@ -35,7 +35,8 @@
   };
   const plans = {
     quick: { name: 'Налегке', food: 0, steps: 0, safety: 0 },
-    careful: { name: 'С запасом', food: 2, steps: 8, safety: .25 }
+    careful: { name: 'С запасом', food: 2, steps: 8, safety: .25 },
+    survey: { name: 'С разметкой тропы', food: 1, steps: 4, returnPace: .6, safety: .12 }
   };
   const itemNames = { wood: 'древесины', food: 'пищи', meds: 'лекарств' };
   const supplies = stock => Object.entries(stock).map(([item, value]) => value + ' ' + itemNames[item]).join(' · ');
@@ -45,7 +46,8 @@
   function travelTime(route, plan, guide) {
     const info = routes[route];
     const pace = guide.perks.includes('trailmark') ? .8 : 1;
-    return { outbound: Math.ceil((info.outbound + plans[plan].steps) * pace), inbound: Math.ceil(info.inbound * pace) };
+    return { outbound: Math.ceil((info.outbound + plans[plan].steps) * pace),
+      inbound: Math.ceil(info.inbound * pace * (plans[plan].returnPace ?? 1)) };
   }
   function spoils(choice, guide) {
     const stock = { ...choice.stock };

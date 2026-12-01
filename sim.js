@@ -57,12 +57,12 @@
     mine: { name: 'Добыча', detail: 'Камень, медная и железная руда', icon: 'stone' },
     build: { name: 'Строительство', detail: 'Постройка, ремонт и разборка', icon: 'hammer' },
     haul: { name: 'Перенос', detail: 'Доставка припасов на склад', icon: 'stockpile' },
-    cook: { name: 'Готовка', detail: 'Разделка туш и приготовление блюд', icon: 'food' },
+    cook: { name: 'Готовка', detail: 'Разделка, приготовление блюд и сушка мяса', icon: 'food' },
     heal: { name: 'Медицина', detail: 'Спасение раненых, лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
     hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
     tame: { name: 'Уход за животными', detail: 'Приручать коз, отводить в загоны и доить', icon: 'goat' },
-    craft: { name: 'Ремесло', detail: 'Плавка руды, обработка камня и изготовление снаряжения', icon: 'hammer' }
+    craft: { name: 'Ремесло', detail: 'Плавка, камнеобработка, снаряжение и исследования', icon: 'hammer' }
   };
   const workPriorities = { 1: 'Высокий', 2: 'Обычный', 3: 'Низкий', 0: 'Выключен' };
   const traits = {
@@ -199,17 +199,27 @@
     lamp: { name: 'Медный светильник', cost: 1, material: 'copper', time: 3, text: 'Освещает участок после заката' },
     stonecutter: { name: 'Камнерезный стол', cost: 8, time: 8, text: 'Превращает 2 камня в 3 блока для стройки' },
     gearBench: { name: 'Верстак снаряжения', cost: 7, time: 7, text: 'Ремесленник изготовит щиты, пики и пращи для выбранных поселенцев' },
+    researchBench: { name: 'Стол исследователя', cost: 6, time: 6, text: 'Ремесленники изучают выбранный проект' },
+    dryingRack: { name: 'Сушилка для мяса', cost: 4, time: 5, text: 'Перерабатывает сырое мясо со склада в припасы, которые не портятся' },
+    cistern: { name: 'Бочка для полива', cost: 5, time: 5, text: 'Собирает дождь под открытым небом или наполняется рядом с водой. Поливает посевы в трёх клетках' },
     grave: { name: 'Могила', cost: 0, time: 4, text: 'Место для погребения одного поселенца' },
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
     tileFloor: { name: 'Плиточный пол', cost: 1, material: 'blocks', time: 2, text: 'Тёсаная плитка для комнат и проходов' }
   };
+  const technologies = {
+    preservation: { name: 'Сухие припасы', work: 24, unlock: 'dryingRack', text: 'Сушёное мясо хранится без потерь и остаётся обычной едой.' },
+    irrigation: { name: 'Полив полей', work: 30, unlock: 'cistern', text: 'Бочка подаёт воду к ближайшим растущим посевам и ускоряет созревание.' },
+    trailcraft: { name: 'Разметка троп', work: 32, plan: 'survey', text: 'Путник оставляет метки по дороге. Выход занимает больше времени, обратный путь короче, а риск травмы снижается.' }
+  };
+  const researchByBuild = Object.fromEntries(Object.entries(technologies).filter(([, tech]) => tech.unlock)
+    .map(([id, tech]) => [tech.unlock, id]));
   const legacyBuildings = ['hut', 'pantry', 'infirmary'];
   const walls = ['wall', 'stoneWall', 'ironWall', 'blockWall'];
   const entrances = ['door', 'fenceGate'];
   const floors = ['floor', 'stoneFloor', 'tileFloor'];
-  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp', 'grave', 'barricade'];
+  const furniture = [...entrances, 'pen', 'sleepSpot', 'bed', 'table', 'stove', 'shelf', 'hospitalBed', 'lamp', 'grave', 'barricade', 'cistern'];
   const footprintSizes = { sleepSpot: [1, 2], bed: [1, 2], hospitalBed: [1, 2], table: [1, 2],
-    shelf: [2, 1], kitchen: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1], gearBench: [3, 1] };
+    shelf: [2, 1], kitchen: [2, 1], researchBench: [2, 1], dryingRack: [2, 1], butcherTable: [3, 1], stonecutter: [3, 1], smelter: [3, 1], gearBench: [3, 1] };
   const rotatableBuilds = [...entrances, ...Object.keys(footprintSizes)];
   const modular = [...walls, 'fence', ...floors, ...furniture];
   const crops = ['plot', 'field'];
@@ -230,18 +240,54 @@
     const fraction = cropFraction(s, tile), stage = cropPhase(tile, fraction);
     const remaining = stage === 'fallow' ? null : tile.cropNeed === undefined ? Math.max(0, tile.ready - s.tick) :
       Math.ceil(Math.max(0, tile.cropStart + tile.cropNeed - (s.cropClock ?? 0)) / growthRate(s));
-    return { stage, progress: Math.floor(fraction * 100), remaining, soil: cropSoil(tile) };
+    return { stage, progress: Math.floor(fraction * 100), remaining, soil: cropSoil(tile), watered: s.tick - (tile.wateredAt ?? -Infinity) < 8 };
   }
   function plantCrop(s, tile, ticks) {
     const soil = cropSoil(tile);
     tile.cropStart = s.cropClock ?? 0;
     tile.cropNeed = ticks * (soil === 'rich' ? 9 : soil === 'poor' ? 11 : 10);
     delete tile.ready;
+    delete tile.wateredAt;
   }
   function clearCrop(tile) {
     delete tile.cropStart;
     delete tile.cropNeed;
     delete tile.ready;
+    delete tile.wateredAt;
+  }
+  const cisternCapacity = 8;
+  const nearWater = (s, pos) => neighbors(pos).some(cell => ['water', 'pond', 'fishing'].includes(s.tiles[cell].type));
+  function cisternStatus(s, pos) {
+    if (s.tiles[pos]?.type !== 'cistern') return null;
+    const source = nearWater(s, pos) ? 'water' : indoorTiles(s)[pos] ? 'indoors' : 'rain';
+    return { water: s.tiles[pos].storedWater ?? 0, capacity: cisternCapacity, source, frozen: s.weather === 'cold' };
+  }
+  function irrigate(s) {
+    if (s.tick % 4 || s.weather === 'cold') return;
+    for (const pos of tilePositions(s, 'cistern')) {
+      const barrel = s.tiles[pos];
+      if (barrel.order) continue;
+      const refill = nearWater(s, pos) ? 2 : s.weather === 'rain' && !indoorTiles(s)[pos] ? 3 : 0;
+      if (refill) barrel.storedWater = Math.min(cisternCapacity, (barrel.storedWater ?? 0) + refill);
+      if (!barrel.storedWater) continue;
+      let target, oldest = Infinity, closest = Infinity;
+      for (const [cell, steps] of localDistances(s, pos, 3, true)) {
+        const tile = s.tiles[cell], last = tile.wateredAt ?? -Infinity;
+        if (!crops.includes(tile.type) || tile.order || cropNeedsSowing(tile) || cropFraction(s, tile) >= 1 || s.tick - last < 8) continue;
+        if (last < oldest || last === oldest && steps < closest) {
+          target = cell;
+          oldest = last;
+          closest = steps;
+        }
+      }
+      if (target === undefined) continue;
+      const crop = s.tiles[target];
+      if (crop.cropNeed !== undefined) crop.cropStart -= 24;
+      else crop.ready = Math.max(s.tick, crop.ready - 3);
+      crop.wateredAt = s.tick;
+      barrel.storedWater--;
+      effect(s, target, 'irrigate', null);
+    }
   }
   const zoneIds = { stockpile: ['stockpileId', 'nextStockpileId'], field: ['fieldZoneId', 'nextFieldZoneId'] };
   const repairs = {
@@ -274,11 +320,11 @@
     if (job === 'patrol') return 'combat';
     if (job === 'lead' || job === 'milk') return 'tame';
     if (job === 'clearPlants') return 'wood';
-    if (job === 'butcher') return 'cook';
+    if (job === 'butcher' || job === 'dryMeat') return 'cook';
     if (job === 'sow') return 'farm';
     if (job === 'build' && project === 'field') return 'farm';
     if (Object.hasOwn(gathering, job)) return gathering[job].skill;
-    if (job === 'smelt' || job === 'cutStone' || job === 'makeGear') return 'craft';
+    if (job === 'smelt' || job === 'cutStone' || job === 'makeGear' || job === 'research') return 'craft';
     if (job === 'herbs' || job === 'rescue') return 'heal';
     if (job === 'deliver' || bodyJobs.includes(job)) return 'haul';
     return Object.hasOwn(workTypes, job) ? job : null;
@@ -321,7 +367,7 @@
     [carcassKey(kind, dressed), { kind, food: species[kind].food + (dressed ? 4 : 0), name: 'туша ' + animal }])));
   const haulLabels = { wood: 'древесины', stone: 'камня', copperOre: 'медной руды', ironOre: 'железной руды',
     copper: 'меди', iron: 'железа', blocks: 'блоков', food: 'пищи', berries: 'ягод', meds: 'лекарств', meal: 'порций готовой еды',
-    clothing: 'комплект одежды',
+    clothing: 'комплект одежды', jerky: 'сушёного мяса',
     ...Object.fromEntries(Object.entries(carcasses).map(([key, item]) => [key, item.name])),
     ...Object.fromEntries(Object.entries(meats).map(([key, item]) => [key, item.units])),
     ...Object.fromEntries(Object.entries(equipmentItems).map(([key, kind]) => [key, equipment[kind].item])) };
@@ -330,7 +376,7 @@
   const cargoLabel = (s, key) => isBody(key) ? 'тело · ' + (bodyOwner(s, key)?.name ?? 'поселенец') : haulLabels[key];
   // Track edible portions together for rationing while keeping their item types in storage.
   const stockKey = key => key === 'meal' || key === 'clothing' || isCarcass(key) || isEquipment(key) || isBody(key) ? null :
-    isMeat(key) || key === 'berries' ? 'food' : key;
+    isMeat(key) || key === 'berries' || key === 'jerky' ? 'food' : key;
   const stockpileFilters = { all: 'Любые припасы', food: 'Еда и блюда', materials: 'Материалы', meds: 'Лекарства',
     carcasses: 'Туши', gear: 'Снаряжение', bodies: 'Тела поселенцев' };
   function stockpileAccepts(tile, key) {
@@ -1188,6 +1234,7 @@
     if (before === type) return;
     tile.type = type;
     if (crops.includes(before)) clearCrop(tile);
+    if (before === 'cistern') delete tile.storedWater;
     if (before === 'grass') delete tile.bareUntil;
     if (before === 'field') delete tile.fieldZoneId;
     if (entrances.includes(before)) {
@@ -1899,7 +1946,7 @@
   }
   function assignRangedGuardPosts(s, center, threat, stations, fighters, manualPosts) {
     const x = center % W, y = Math.floor(center / W);
-    const routeToCamp = threatField(s, center, 30), approachRoute = [];
+    const routeToCamp = localDistances(s, center, 30), approachRoute = [];
     let step = threat;
     while (routeToCamp.has(step) && routeToCamp.get(step) > 2) {
       if (routeToCamp.get(step) <= 7) approachRoute.push(step);
@@ -1951,7 +1998,7 @@
     const fighters = availableGuards(s);
     if (!fighters.length || !Number.isInteger(pos) || !tile || !guardGround(tile)) return 0;
     const manualPosts = manualGuardCells(s);
-    const stations = [...threatField(s, pos, 2).keys()].filter(cell => !manualPosts.has(cell) && guardGround(s.tiles[cell]));
+    const stations = [...localDistances(s, pos, 2).keys()].filter(cell => !manualPosts.has(cell) && guardGround(s.tiles[cell]));
     const routes = paths(s, pos, -1, undefined, navigationGrid(s, true));
     const reachable = fighters.filter(c => routes[c.pos] >= 0);
     const threat = threatStatus(s)?.pos;
@@ -2117,7 +2164,7 @@
     raider.color ??= raidCoats[variant % raidCoats.length];
     raider.appearance ??= settlerAppearance(s.seed ^ 0xa871e990, index);
   }
-  function threatField(s, start, reach, throughDoors = false) {
+  function localDistances(s, start, reach, throughDoors = false) {
     const steps = new Map([[start, 0]]), queue = [start];
     for (let i = 0; i < queue.length; i++) {
       const pos = queue[i], step = steps.get(pos) + 1;
@@ -2139,7 +2186,7 @@
   }
   function startThreat(s, crew) {
     const clock = s.threats, camp = campGround(s);
-    const shelter = threatField(s, camp, 22, true);
+    const shelter = localDistances(s, camp, 22, true);
     const wild = activeAnimals(s);
     const local = wild.filter(animal => animal.kind === 'boar' && !domesticated(animal) && shelter.has(animal.pos));
     const types = ['raid', 'pack', ...(local.length ? ['frenzy'] : [])].filter(kind => kind !== clock.last);
@@ -2307,7 +2354,7 @@
     const occupied = new Set([...animals, ...crew].map(actor => actor.pos));
     const fields = new Map();
     const field = pos => {
-      if (!fields.has(pos)) fields.set(pos, threatField(s, pos, 32));
+      if (!fields.has(pos)) fields.set(pos, localDistances(s, pos, 32));
       return fields.get(pos);
     };
     const retreat = threat.phase === 'retreat';
@@ -2426,6 +2473,7 @@
     const walk = findPath(s, person.pos, location.pos);
     let reason = '';
     if (s.result) reason = 'Экспедиция завершена.';
+    else if (plan === technologies.trailcraft.plan && !discovered(s, 'trailcraft')) reason = 'Нужно исследование «Разметка троп».';
     else if (signalPending(s)) reason = 'Лагерь ждёт эвакуации.';
     else if (s.trails.active) reason = 'Кто-то уже в пути.';
     else if (s.trails.completed.some(entry => entry.site === id)) reason = 'Место уже осмотрено.';
@@ -2438,7 +2486,7 @@
     else if (s.stock.food < food) reason = 'Мало пищи на дорогу.';
     const times = T.travelTime(id, plan, person);
     const steps = (walk?.length || 0) + times.outbound + times.inbound;
-    return { location, person, food, walk, steps, reason };
+    return { location, person, food, walk, steps, inbound: times.inbound, reason };
   }
   function sendJourney(s, id, guide, plan) {
     const quote = journeyQuote(s, id, guide, plan);
@@ -2701,9 +2749,23 @@
   const protectedFood = s => 30 + buildings(s, 'pantry') * 16 + indoorFurniture(s, 'shelf').length * 8;
   const floodLoss = s => buildings(s, 'pantry') || indoorFurniture(s, 'shelf').length ? 2 : 8;
   const hasLens = s => !!s.trails?.completed.some(entry => entry.site === 'ridge');
+  const discovered = (s, id) => s.research?.completed.includes(id) ?? false;
+  function researchStatus(s, id) {
+    return Object.hasOwn(technologies, id) ? { ...technologies[id], active: s.research?.active === id, completed: discovered(s, id),
+      progress: s.research?.progress[id] ?? 0 } : null;
+  }
+  function setResearch(s, id) {
+    if (s.result || id !== null && (!Object.hasOwn(technologies, id) || discovered(s, id)) || (s.research?.active ?? null) === id) return false;
+    const research = s.research ??= { active: null, progress: {}, completed: [] };
+    research.active = id;
+    for (const c of s.colonists) if (c.task?.job === 'research') c.task = null;
+    return true;
+  }
   function buildRestriction(s, type) {
     if (s.result) return 'Экспедиция завершена.';
     if (legacyBuildings.includes(type)) return 'Эта постройка встречается в старых сохранениях.';
+    const topic = researchByBuild[type];
+    if (topic && !discovered(s, topic)) return 'Нужно исследование «' + technologies[topic].name + '».';
     if (type !== 'beacon') return '';
     if (!hasLens(s)) return 'Нужна линза из сторожки на гребне.';
     if (s.tiles.some(t => t.type === 'beacon' || t.order === 'beacon')) return 'Одной башни достаточно.';
@@ -3579,6 +3641,22 @@
     for (const { key, amount } of s.stacks) if (isMeat(key)) totals[key] = (totals[key] ?? 0) + amount;
     return totals;
   }
+  const driedCount = items => items.reduce((total, item) => total + (item.key === 'jerky' ? item.amount : 0), 0);
+  const driedStock = s => driedCount(s.stacks);
+  const driedReserve = 8;
+  const dryingRoom = s => Math.min(s.stock.food - campCrew(s).length * 2,
+    driedReserve - driedStock(s) - driedCount(s.piles) - driedCount(living(s).flatMap(c => c.carry ? [c.carry] : [])));
+  const canDryMeat = s => dryingRoom(s) > 0 && s.stacks.some(stack => isMeat(stack.key) && stack.amount > 0);
+  function finishDrying(s, c, pos) {
+    const raw = s.stacks.find(stack => isMeat(stack.key) && stack.amount > 0);
+    const amount = Math.min(2, raw?.amount ?? 0, dryingRoom(s));
+    if (amount <= 0) return;
+    raw.amount -= amount;
+    s.stock.food -= amount;
+    if (!raw.amount) s.stacks.splice(s.stacks.indexOf(raw), 1);
+    addPile(s, c.pos, 'jerky', amount);
+    effect(s, pos, 'harvest', '+' + amount + ' сушёного мяса');
+  }
   const berryStock = s => s.stacks.reduce((total, stack) => total + (stack.key === 'berries' ? stack.amount : 0), 0);
   function kitchenMealTarget(s, pos, people = campCrew(s).length) {
     const policy = s.tiles[buildingAnchor(s, pos)]?.mealPolicy ?? 'daily';
@@ -3636,11 +3714,12 @@
     const resource = stockKey(key);
     if (resource) s.stock[resource] += amount;
   }
-  function spendStock(s, key, amount) {
+  function spendStock(s, key, amount, keep) {
+    if (key === 'food' && keep === undefined && s.stock.food - amount >= driedStock(s)) keep = 'jerky';
     s.stock[key] -= amount;
     for (let i = 0; amount > 0 && i < s.stacks.length;) {
       const stack = s.stacks[i];
-      if (stockKey(stack.key) !== key) { i++; continue; }
+      if (stockKey(stack.key) !== key || stack.key === keep) { i++; continue; }
       const spent = Math.min(amount, stack.amount);
       stack.amount -= spent;
       amount -= spent;
@@ -3833,7 +3912,7 @@
     c.task = retreat ? { job: 'retreat', pos: campPosition(s), path: retreat } : null;
     note(s, `${c.name} отступает от кабана. Охота остановлена.`, 'bad', 'people');
   }
-  const workSites = ['kitchen', 'smelter', 'stonecutter', 'gearBench', 'herbs', ...crops];
+  const workSites = ['kitchen', 'smelter', 'stonecutter', 'gearBench', 'researchBench', 'dryingRack', 'herbs', ...crops];
   const campWork = tile => tile.type === 'tree' || (tile.type === 'grass' && tile.variant === 5);
   function jobSites(s, camp, nav) {
     if (!largeMap) {
@@ -3912,7 +3991,7 @@
     const live = runtime.get(s);
     if (live?.rescueHazards) return live.rescueHazards;
     const unsafe = new Set(activeAnimals(s).filter(activeHostile)
-      .flatMap(animal => [...threatField(s, animal.pos, 2).keys()]));
+      .flatMap(animal => [...localDistances(s, animal.pos, 2).keys()]));
     if (live) live.rescueHazards = unsafe;
     return unsafe;
   }
@@ -4211,6 +4290,7 @@
     const gearDemand = workPriority(c, 'craft') && buildings(s, 'gearBench') ? outstandingGear(s) : {};
     const gearKind = Object.keys(gearDemand).find(kind => gearAffordable(s, kind) && gearDemand[kind] >
       others.filter(person => person.task.job === 'makeGear' && person.task.gear === kind).length);
+    const topic = s.research?.active;
     const blocksNeeded = s.stock.stone >= 2 && buildings(s, 'stonecutter') &&
       live.sites.reduce((sum, pos) => {
         const tile = s.tiles[pos];
@@ -4247,6 +4327,10 @@
         job = 'cutStone'; priority = tile.cutNow ? 26 : 21;
       } else if (tile.type === 'gearBench' && !tile.order && gearKind) {
         job = 'makeGear'; priority = 27;
+      } else if (tile.type === 'researchBench' && !tile.order && topic) {
+        job = 'research'; priority = urgentFood ? 6 : 19;
+      } else if (tile.type === 'dryingRack' && !tile.order && (live.canDry ??= canDryMeat(s))) {
+        job = 'dryMeat'; priority = lowFood ? 8 : 18;
       } else if (tile.type === 'kitchen' && !tile.order && s.stock.food > 0 && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
         job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
       } else if (crops.includes(tile.type) && cropNeedsSowing(tile)) {
@@ -4268,10 +4352,11 @@
       const urgent = tile.urgent || (linkedPart(tile) && s.tiles[buildingAnchor(s, pos)]?.urgent);
       if (urgent && ['build', 'wood', 'clearPlants'].includes(job)) priority += 12;
       const wall = job === 'build' && wallProject(tile.order);
-      const footprint = job === 'build' || ['smelt', 'cutStone', 'cook', 'makeGear'].includes(job) ? buildingCells(s, pos) : [pos];
+      const station = ['smelt', 'cutStone', 'cook', 'makeGear', 'research', 'dryMeat'].includes(job);
+      const footprint = job === 'build' || station ? buildingCells(s, pos) : [pos];
       const approaches = footprint.length > 1 ? outsideBuilding(footprint) : wall ? workNeighbors(pos) :
         job === 'build' && (floors.includes(tile.order) || furniture.includes(tile.order)) ? [...neighbors(pos), pos] :
-        ['wood', 'build', 'smelt', 'cutStone', 'cook', 'makeGear'].includes(job) || Object.hasOwn(gathering, job);
+        station || ['wood', 'build'].includes(job) || Object.hasOwn(gathering, job);
       const end = routeEnd(previous, pos, approaches);
       if (end === undefined) continue;
       if (branch === c.job || (job === 'forage' && c.job === 'farm')) priority += 6;
@@ -4279,6 +4364,7 @@
       const task = { job, pos, end, work: job === 'build' ? tile.buildWork ?? 0 : 0, score: priority - previous.steps[end] * .9 };
       if (job === 'build') task.project = tile.order;
       if (job === 'smelt') task.metal = metal;
+      if (job === 'research') task.topic = topic;
       if (job === 'makeGear') task.gear = gearKind;
       candidates.push(task);
     }
@@ -4620,6 +4706,8 @@
             person.task?.job === 'makeGear' && person.task.gear === task.gear).length)) ||
         (job === 'equip' && (!Object.hasOwn(equipment, c.gearOrder) || task.key !== gearKey(c.gearOrder))) ||
         (job === 'cook' && (tile.type !== 'kitchen' || tile.order || !s.stock.food || mealCount(s) >= kitchenMealTarget(s, pos))) ||
+        (job === 'research' && (tile.type !== 'researchBench' || tile.order || !task.topic || s.research?.active !== task.topic)) ||
+        (job === 'dryMeat' && (tile.type !== 'dryingRack' || tile.order || !canDryMeat(s))) ||
         (job === 'butcher' && (tile.type !== 'butcherTable' || tile.order || (task.source === undefined && !isCarcass(c.carry?.key)))) ||
         ((job === 'farm' || job === 'sow') && (!crops.includes(tile.type) || tile.order ||
           (job === 'farm' ? cropFraction(s, tile) < 1 : !cropNeedsSowing(tile)))) ||
@@ -4691,9 +4779,21 @@
     if (has(c, 'heart')) c.mood = clamp(c.mood + .65);
     c.energy = clamp(c.energy - (c.trait === 'hardy' ? 1.2 : 1.7) * (has(c, 'steady') ? .7 : 1) *
       (s.rations === 'light' ? 1.16 : 1) * skillEase(c, craft));
+    if (job === 'research') {
+      const tech = technologies[task.topic], { progress, completed } = s.research;
+      progress[task.topic] = Math.min(tech.work, (progress[task.topic] ?? 0) + speed);
+      if (progress[task.topic] >= tech.work) {
+        completed.push(task.topic);
+        setResearch(s, null);
+        award(s, c, 'craft', 7);
+        effect(s, pos, 'bonus', 'Открытие!');
+        note(s, 'Исследование завершено. ' + tech.name + '.', 'good', 'construction');
+      } else if (c.energy < 16) c.task = null;
+      return;
+    }
     const required = resource?.time ?? (job === 'milk' ? 3 : animal ? species[animal.kind].time : job === 'build' ? project(tile.order).time :
       job === 'wood' ? (s.mapVersion >= 2 ? 8 : 5) : job === 'makeGear' ? equipment[task.gear].time :
-      { clearPlants: 2, farm: 4, sow: 2, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3, butcher: 4 }[job]);
+      { clearPlants: 2, farm: 4, sow: 2, forage: 4, heal: 3, herbs: 5, smelt: 5, cutStone: 5, cook: 3, dryMeat: 5, butcher: 4 }[job]);
     if (job === 'wood') speed = axeStrike(s, c, task, speed, required);
     if (!task.work && craft === 'mine' && has(c, 'faultLine')) {
       speed += required / 3;
@@ -4789,6 +4889,8 @@
       finishPlantOrder(s, pos);
     } else if (job === 'cook') {
       finishCooking(s, c, pos);
+    } else if (job === 'dryMeat') {
+      finishDrying(s, c, pos);
     } else if (job === 'butcher') {
       const { kind, food } = carcasses[c.carry.key];
       const key = meatKey(kind);
@@ -5145,16 +5247,17 @@
     if (s.tick % DAY === 0) {
       const today = day(s), phase = seasonDay(today);
       s.weather = scheduledWeather(profile, today) ?? sample(s, ['clear', 'clear', 'rain', 'fog']);
-      const surplus = s.stock.food - protectedFood(s);
+      const surplus = s.stock.food - driedStock(s) - protectedFood(s);
       if (today >= 5 && s.weather !== 'cold' && surplus > 8) {
         const spoiled = Math.ceil(surplus / 5);
-        spendStock(s, 'food', spoiled);
+        spendStock(s, 'food', spoiled, 'jerky');
         note(s, 'Часть открытых припасов испортилась: ' + spoiled + ' пищи.', 'bad');
       }
       if (s.weather === 'cold') note(s, 'Холодная ночь. Укрытия особенно важны.', 'bad');
       if (phase === WINTER_DAYS + 1) note(s, 'Наступила оттепель. Лагерь может остаться в долине.', 'good');
     }
     s.cropClock = (s.cropClock ?? 0) + growthRate(s);
+    irrigate(s);
     const group = campCrew(s);
     for (const pos of [...tilePositions(s, 'stump')]) {
       const tile = s.tiles[pos];
@@ -5284,7 +5387,8 @@
     modular, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings,
     footprintSizes, buildingFootprint, buildingAnchor, buildingCells, buildRotation,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
-    plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus,
+    plantJob, berryBush, berriesReady, berryStock, crops, cropStage, cropStatus, cisternStatus,
+    technologies, researchByBuild, researchStatus, setResearch, driedStock, driedReserve,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
     walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride,
     recipes, smeltable, setSmelt, setCut, equipment, equipmentItems, setEquipmentOrder, unequip, gearStatus, gearBenchPlanned,

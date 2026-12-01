@@ -239,6 +239,7 @@
     const type = tile.type;
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
       drawProp(g, x, y, type, tick, tile.ready, tile.rotation);
+      if (type === 'cistern' && tile.storedWater) inkOval(g, '#79aab5', x + 12, y + 9.5, 6, 2);
       if (type === 'grave' && tile.buried !== undefined) {
         inkOval(g, '#9a936c', x + 12, y + 15, 2.2, 1.7, true);
         inkOval(g, '#d9c388', x + 11.5, y + 14.8, .9, .75);
@@ -411,6 +412,12 @@
     }
   }
   const props = {
+    cistern: [
+      ['#8d674a', 'M-9-5Q0-10 9-5L8 6Q0 11-8 6Z'],
+      ['#413f34', 'M-9-5Q0-10 9-5Q8 0 0 0Q-8 0-9-5Z'],
+      ['#776f5c', 'M-8 1Q0 5 8 1L8 4Q0 8-8 4Z'],
+      [null, 'M-5 0-4 3M5 0 4 3M0 5V8']
+    ],
     sleepSpot: [
       ['#6d5945', 'M-8-7-3-9 7-6 8 5 3 8-8 5Z'],
       ['#b49a66', 'M-6-4 5-5 6 4 2 6-6 4Z'],
@@ -608,6 +615,11 @@
   const benchSurface = roundedPath(-33, -8, 66, 16, 2);
   const benchLegs = new Path2D('M-31 3H31V11H27V7H-27V11H-31Z');
   const benchGrain = new Path2D('M-30-4H-12M12-4H30M-30 1H-13M13 1H30M-29 5H29');
+  const writingTop = roundedPath(-20, -8, 40, 16, 2);
+  const writingLegs = new Path2D('M-18 4H18V11H14V8H-14V11H-18Z');
+  const openNotes = new Path2D('M-13 3V-5Q-4-7 0-3Q5-6 10-4V3Q5 1 0 5Q-6 1-13 3Z');
+  const rackFrame = new Path2D('M-20 8V-8H20V8H17V-4H-17V8Z');
+  const jerkyStrip = new Path2D('M-3-3Q0-5 3-3L2 2 3 6-1 7-3 3Z');
   function drawSizedBuilding(g, x, y, type, rotation = 0) {
     if (type === 'kitchen') { drawWideKitchen(g, x, y, rotation); return; }
     const [width, height] = C.footprintSizes[type];
@@ -623,6 +635,23 @@
       inkShape(g, longQuilt, floorMat ? '#c7a66b' : medical ? '#a8bca3' : '#6f96a8');
       if (medical) inkShape(g, medicalCross, '#a6564c', null);
       else inkShape(g, quiltFold, null, '#d7caa277');
+    } else if (type === 'researchBench') {
+      inkOval(g, '#312b2a61', 0, 9, 20, 3.2);
+      inkShape(g, writingLegs, '#735844');
+      inkShape(g, writingTop, '#bc9464');
+      inkShape(g, openNotes, '#efd6a5');
+      rect(g, '#9d7657', -9, -1, 6, .7);
+      rect(g, '#9d7657', 3, 0, 4, .7);
+      inkOval(g, '#3f4a48', 15, 2, 2.7, 2.2, true);
+      poly(g, '#d6e0cb', 15, 0, [[-3,1],[0,-5],[3,-5],[1,-1]]);
+    } else if (type === 'dryingRack') {
+      inkOval(g, '#312b2a61', 0, 8, 20, 3);
+      inkShape(g, rackFrame, '#b08859');
+      for (const [i, offset] of [-12, -4, 4, 12].entries()) {
+        g.save(); g.translate(offset, i % 2 ? 1 : 0); g.rotate(i % 2 ? -.16 : .11);
+        inkShape(g, jerkyStrip, i % 2 ? '#ad6949' : '#9a4e42');
+        g.restore();
+      }
     } else if (width === 3) {
       const furnace = type === 'smelter';
       inkOval(g, '#312b2a61', 1, 8, 31, 4);
@@ -992,7 +1021,7 @@
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
       (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') + (tile.buried ?? '-') +
-      status + (s.tick < tile.bareUntil ? '-' : '');
+      status + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
   const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
@@ -1693,8 +1722,18 @@
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
     }
   }
+  const researchNote = roundedPath(-3.2, -2.4, 6.4, 4.8, .65);
   function workTool(g, c, x, y, phase, facing) {
     if (!c.task || c.task.path.length) return;
+    if (c.task.job === 'research') {
+      g.save();
+      g.translate(x + facing * 5, y - 4);
+      g.rotate((phase ? .15 : -.15) * facing);
+      inkShape(g, researchNote, '#edd8ab');
+      rect(g, '#977b57', -1.6, -.2, 3.2, .65);
+      g.restore();
+      return;
+    }
     const branch = Colony.workType(c.task.job, c.task.project);
     const butchering = c.task.job === 'butcher' && c.task.source === undefined;
     if (!butchering && c.task.job !== 'makeGear' && !['wood', 'mine', 'build'].includes(branch)) return;
@@ -1712,7 +1751,7 @@
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
     wood: '#bd9466', bowl: '#fff0bc', twoBowls: '#ffdc9d', ingredient: '#f5ca9d', aroma: '#efb18e',
-    harvest: '#cde48e', hammer: '#e8be89', barricade: '#f2ce8c', stone: '#d9d1b7', heal: '#b4e9cd', delivery: '#b3e4bb',
+    harvest: '#cde48e', irrigate: '#a3d8df', hammer: '#e8be89', barricade: '#f2ce8c', stone: '#d9d1b7', heal: '#b4e9cd', delivery: '#b3e4bb',
     windup: '#ffd290', meleeHit: '#fff3bf', counter: '#ff957e' };
   const bundleShape = roundedPath(-5, -4, 10.5, 6, 1.7);
   const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
@@ -1794,6 +1833,12 @@
       inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
       inkShape(g, meatCut, '#ad5e4b');
       inkShape(g, meatMarbling, null, '#eed1aa');
+    } else if (item.key === 'jerky') {
+      for (const offset of [-4, 0, 4]) {
+        g.save(); g.translate(offset, -1); g.scale(.65, .6); g.rotate(.5);
+        inkShape(g, jerkyStrip, offset ? '#a26347' : '#c08155');
+        g.restore();
+      }
     } else if (item.key === 'berries') {
       for (const [dx, dy] of [[-4, -1], [-1, -3], [2, -3], [4, -1]]) inkOval(g, '#b85c68', dx, dy, 1.8, 1.6, true);
       inkShape(g, berryBasket, '#b6905e');

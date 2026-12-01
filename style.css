@@ -234,6 +234,7 @@ dialog[data-panel=animal] p[hidden]{display:none}
 .sheet-body{display:grid;gap:8px;overflow:auto;overscroll-behavior:contain}.sheet-body p{color:#cdcebd;line-height:1.45}.sheet-body h3{margin:5px 0 0;font-size:13px;color:var(--gold)}
 .action{display:block;text-align:left;background:#2a3228;border:1px solid #444d3e;border-radius:9px;min-height:48px;padding:9px 11px;width:100%}
 .action b,.action small{display:block}.action small{color:#ccceba;margin-top:3px;line-height:1.33}.action.primary,.action.chosen{background:#3c3024;border-color:#715434;color:#f1bf88}
+.research-project .meter{height:4px;margin-top:7px}
 .action.gear-option{display:grid;grid-template-columns:32px 1fr;align-items:center;column-gap:9px}
 .gear-option i{width:26px;height:26px;grid-row:span 2;color:#e1bf8e}
 dialog[data-panel=perk]{background:radial-gradient(ellipse at 48% 0,#394032 0,#252c25 40%,#1d241f 85%);border-color:#66644e}
