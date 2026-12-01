@@ -4687,8 +4687,10 @@
     const others = nearby.filter(person => person !== c && person.task);
     const taken = new Set(others.filter(p => !['rest', 'heal', 'recover', 'clearSite', 'eat'].includes(p.task.job)).map(p => p.task.pos));
     const foodTarget = protectedFood(s) + (s.focus === 'farm' ? 32 : 0);
-    const urgentFood = s.stock.food <= nearby.length && s.stock.food + mealCount(s) <= nearby.length;
+    const meals = mealCount(s);
+    const urgentFood = s.stock.food <= nearby.length && s.stock.food + meals <= nearby.length;
     const lowFood = s.stock.food < nearby.length * 4;
+    const needsFirstMeal = !meals && s.stock.food >= nearby.length && !others.some(person => person.task.job === 'cook');
     const candidates = [];
     const butcher = butcherTask(s, c, previous);
     if (butcher) candidates.push({ ...butcher, score: butcher.score + (urgentFood ? 12 : 0) });
@@ -4830,8 +4832,8 @@
         job = 'research'; priority = urgentFood ? 6 : 19;
       } else if (tile.type === 'dryingRack' && !tile.order && (live.canDry ??= canDryMeat(s))) {
         job = 'dryMeat'; priority = lowFood ? 8 : 18;
-      } else if (tile.type === 'kitchen' && !tile.order && mealCount(s) < kitchenMealTarget(s, pos, nearby.length)) {
-        job = 'cook'; priority = c.skills.cook?.level > 1 ? 22 : 17;
+      } else if (tile.type === 'kitchen' && !tile.order && meals < kitchenMealTarget(s, pos, nearby.length)) {
+        job = 'cook'; priority = (c.skills.cook?.level > 1 ? 22 : 17) + (needsFirstMeal ? 24 : 0);
       } else if (crops.includes(tile.type) && cropNeedsSowing(tile)) {
         job = 'sow'; priority = lowFood ? 34 : 12;
       } else if (crops.includes(tile.type) && cropFraction(s, tile) >= 1 && s.stock.food < foodTarget) {
