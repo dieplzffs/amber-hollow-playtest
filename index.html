@@ -9,17 +9,20 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Янтарная долина</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=556df5e36adf">
-  <script defer src="trail.js?v=556df5e36adf"></script>
-  <script defer src="sim.js?v=556df5e36adf"></script>
-  <script defer src="art.js?v=556df5e36adf"></script>
-  <script defer src="audio.js?v=556df5e36adf"></script>
-  <script defer src="app.js?v=556df5e36adf"></script>
+  <link rel="stylesheet" href="style.css?v=5ed3aa0f4bce">
+  <script defer src="trail.js?v=5ed3aa0f4bce"></script>
+  <script defer src="sim.js?v=5ed3aa0f4bce"></script>
+  <script defer src="lighting.js?v=5ed3aa0f4bce"></script>
+  <script defer src="art.js?v=5ed3aa0f4bce"></script>
+  <script defer src="audio.js?v=5ed3aa0f4bce"></script>
+  <script defer src="app.js?v=5ed3aa0f4bce"></script>
 </head>
 <body>
   <main class="game" aria-label="Янтарная долина">
     <section class="map" aria-label="Карта поселения">
       <canvas width="432" height="360" id="world" aria-label="Карта долины"></canvas>
+      <canvas id="world-lighting" aria-hidden="true" hidden></canvas>
+      <div id="level-up-marker" class="level-up-marker" aria-hidden="true" hidden></div>
     </section>
     <div class="hud-top">
       <button class="time glass" id="mission" aria-label="Время и цель экспедиции">
@@ -43,11 +46,18 @@
     <button id="threat-alert" class="glass threat-alert" type="button" hidden>
       <i data-icon="danger" aria-hidden="true"></i><span><b id="threat-name"></b><small id="threat-phase"></small></span>
     </button>
+    <button id="health-alert" class="glass health-alert" type="button" hidden>
+      <i data-icon="meds" aria-hidden="true"></i><span aria-live="polite"><b id="health-person"></b><small id="health-reasons"></small></span>
+    </button>
     <div class="map-tools">
+      <button class="glass auto-colony" id="auto-colony" aria-label="Остановить автобота" type="button" hidden>Автобот</button>
+      <button class="icon-button glass" id="show-roofs" aria-label="Показать крыши" aria-keyshortcuts="V" aria-pressed="false" title="Показать крыши (V)" type="button"><i data-icon="roof"></i></button>
+      <button class="icon-button glass" id="show-stockpiles" aria-label="Показать складские зоны" aria-keyshortcuts="Z" aria-pressed="false" title="Показать складские зоны (Z)" type="button"><i data-icon="stockpile" aria-hidden="true"></i></button>
       <button class="icon-button glass" id="center" aria-label="Центрировать карту"><i data-icon="center"></i></button>
       <button class="icon-button glass" id="immersive" aria-label="Скрыть интерфейс" aria-pressed="false"><i data-icon="expand"></i></button>
     </div>
     <div class="tip glass" id="map-tip" hidden></div>
+    <div class="map-actions glass" id="map-actions" role="menu" aria-label="Действия на карте" hidden></div>
     <output class="glass" id="draft-total" aria-live="off" hidden></output>
     <div class="hud-bottom">
       <button class="arrival glass" id="arrival" hidden><i data-icon="camp"></i><span>Первый лагерь</span></button>
@@ -58,7 +68,8 @@
         <div class="people glass" id="people" aria-label="Поселенцы"></div>
         <div class="clock-controls glass">
           <button id="play" aria-label="Запустить время" aria-keyshortcuts="Space"><i data-icon="play"></i><span>Пуск</span></button>
-          <button id="speed" aria-label="Скорость 1×" aria-keyshortcuts="1 2 3 4 5 6 7">1×</button>
+          <button id="speed" aria-label="Скорость 1×" aria-keyshortcuts="1 2 3" title="Скорости 1×, 3× и 6×">1×</button>
+          <button id="result-summary" type="button" hidden><i data-icon="book" aria-hidden="true"></i><span>Итоги</span></button>
         </div>
       </div>
       <nav class="dock glass" aria-label="Разделы">
@@ -85,6 +96,7 @@
       <div class="handle" aria-hidden="true"></div>
       <header class="sheet-header"><h2 id="sheet-title"></h2><button class="icon-button" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></header>
       <div class="sheet-body" id="sheet-body"></div>
+      <footer id="perk-footer" class="perk-footer" hidden><button id="perk-defer" class="perk-defer" type="button">Выбрать позже</button></footer>
     </div>
   </dialog>
 </body>

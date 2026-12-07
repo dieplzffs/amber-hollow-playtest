@@ -38,8 +38,13 @@
     careful: { name: 'С запасом', food: 2, steps: 8, safety: .25 },
     survey: { name: 'С разметкой тропы', food: 1, steps: 4, returnPace: .6, safety: .12 }
   };
-  const itemNames = { wood: 'древесины', food: 'пищи', meds: 'лекарств' };
-  const supplies = stock => Object.entries(stock).map(([item, value]) => value + ' ' + itemNames[item]).join(' · ');
+  const itemNames = { wood: 'древесины', food: 'пищи', grain: 'порций зерна', jerky: 'порций сушёного мяса', meds: 'лекарств' };
+  const medication = new Intl.PluralRules('ru');
+  const medicationForms = { one: 'лекарство', few: 'лекарства' };
+  const supplies = stock => Object.entries(stock).map(([item, value]) => {
+    const form = item === 'meds' ? medicationForms[medication.select(value)] : null;
+    return value + ' ' + (form ?? itemNames[item]);
+  }).join(' · ');
   function provisions(route, plan, guide) {
     return Math.max(1, routes[route].food + plans[plan].food - (guide.perks.includes('pack') ? 1 : 0));
   }
@@ -52,6 +57,10 @@
   function spoils(choice, guide) {
     const stock = { ...choice.stock };
     if (guide.perks.includes('trailfood')) stock.food = (stock.food ?? 0) + 4;
+    if (choice.risk > 0 && guide.perks.includes('riskRunner')) {
+      stock.wood = (stock.wood ?? 0) + 5;
+      stock.food = (stock.food ?? 0) + 3;
+    }
     return stock;
   }
   function odds(choice, plan, guide) {

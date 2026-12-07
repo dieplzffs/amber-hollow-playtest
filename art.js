@@ -14,9 +14,15 @@
     chunkState = null;
     invalidateTerrain();
   }
-  const OVERHANG = 18, SIDE = 3;
+  const OVERHANG = 24, SIDE = 5;
   const ground = document.createElement('canvas');
   const ctx = ground.getContext('2d');
+  let activeTileset = 'story';
+  const classic = () => activeTileset === 'story';
+  const inkEdge = '#201c1c';
+  const contour = '#241b16';
+  const paperLight = '#efdcb0';
+  const castShadow = '#29243b42', contactShadow = '#251e245f';
   const rect = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
   const poly = (g, color, x, y, points) => {
     g.fillStyle = color; g.beginPath();
@@ -24,43 +30,42 @@
     g.closePath(); g.fill();
   };
   function noise(i) { return ((Math.imul(i ^ 24717, 1327217885) ^ (i << 16)) >>> 0) / 4294967296; }
-  const grass = ['#596b47', '#64784b', '#526641'];
-  const frostedGrass = ['#819383', '#a2b1a2', '#77887b'];
-  const paths = ['#a28760', '#af9569', '#987d56'];
-  const water = ['#3d676a', '#487877', '#315960'];
+  const grass = ['#7b8058', '#8e9066', '#6c7553'];
+  const frostedGrass = ['#a1aaa5', '#bbc2b3', '#879998'];
+  const paths = ['#a78660', '#bb9c70', '#917351'];
+  const water = ['#45696b', '#537b77', '#35565e'];
   const wet = type => type === 'water' || type === 'pond' || type === 'fishing' || type === 'bridge' || type === 'wreck';
   const track = type => type === 'path' || type === 'bridge' || type === 'wreck';
   const biomes = {
-    meadow: ['#6c7a48', '#73834d', '#687748'],
-    marsh: ['#536d55', '#5c7357', '#526b52'],
-    ridge: ['#766e59', '#716f5f', '#686954'],
-    heath: ['#727350', '#777854', '#6e7051'],
-    birch: ['#777c51', '#7f8254', '#73774e'],
-    amber: ['#8c7651', '#947d57', '#826e51'],
-    springbank: ['#547971', '#597e73', '#5b7568'],
-    slate: ['#676975', '#6a6d7a', '#747380'],
-    willow: ['#4f7770', '#587f73', '#608579'],
-    pinewood: ['#405b49', '#476451', '#486652'],
-    upland: ['#787d49', '#919052', '#6d7447']
+    meadow: ['#78885e', '#88966a', '#6e7c56'],
+    marsh: ['#607866', '#728471', '#566f62'],
+    ridge: ['#847c6b', '#989078', '#777460'],
+    heath: ['#7d7e59', '#8c8463', '#707657'],
+    birch: ['#808665', '#939074', '#747c62'],
+    amber: ['#96805b', '#a38b64', '#877454'],
+    springbank: ['#638479', '#78988c', '#607f77'],
+    slate: ['#727782', '#8a8a8d', '#7a7a86'],
+    willow: ['#628479', '#799386', '#6b8876'],
+    pinewood: ['#526856', '#667a62', '#57735d'],
+    upland: ['#83875b', '#969772', '#777f5c']
   };
   const valleyPalettes = { ...biomes, grass, frost: frostedGrass, path: paths, water };
-  const inkEdge = '#292321';
   const inkPalettes = {
-    grass: ['#73715c', '#76755e', '#7c785e'],
-    frost: ['#96948a', '#a49d8e', '#9c9f96'],
-    path: ['#ab885d', '#a18156', '#a68a67'],
-    water: ['#495856', '#4c5d5c', '#525f5c'],
-    birch: ['#81775d', '#898261', '#81765d'],
-    amber: ['#8d6b50', '#977a56', '#8b704a'],
-    ridge: ['#8a7c66', '#807463', '#7d7462'],
-    heath: ['#80705d', '#7a6b60', '#887561'],
-    meadow: ['#85805b', '#8d885d', '#909063'],
-    marsh: ['#646d59', '#6d725d', '#637262'],
-    springbank: ['#5f7a6e', '#657e71', '#6b8170'],
-    slate: ['#757386', '#696d7f', '#7d7b87'],
-    willow: ['#59726b', '#647d71', '#6d8277'],
-    pinewood: ['#505e50', '#536451', '#516653'],
-    upland: ['#9a895a', '#9b8f5b', '#a29262']
+    grass: ['#717a65', '#818976', '#62705e'],
+    frost: ['#a1aebc', '#b5c1ca', '#94a6b9'],
+    path: ['#a78673', '#91715f', '#b69481'],
+    water: ['#3a526a', '#4d6978', '#4a6276'],
+    birch: ['#84916f', '#949e72', '#849075'],
+    amber: ['#997f65', '#aa9273', '#978166'],
+    ridge: ['#938678', '#8d8376', '#847f75'],
+    heath: ['#938a72', '#88846e', '#8e8d75'],
+    meadow: ['#829464', '#929d70', '#8da47b'],
+    marsh: ['#688873', '#789478', '#6b887b'],
+    springbank: ['#68928e', '#719998', '#82a099'],
+    slate: ['#828499', '#7a8196', '#8d8a9c'],
+    willow: ['#639087', '#719d91', '#7b9d93'],
+    pinewood: ['#536f61', '#647d69', '#697f69'],
+    upland: ['#95a178', '#a2a780', '#9eaa85']
   };
   const shadeSteps = 24;
   const mix = (a, b, f) => a + (b - a) * f;
@@ -78,7 +83,90 @@
       })];
     }));
   }
-  const valleyRamps = shadeRamps(valleyPalettes), inkRamps = shadeRamps(inkPalettes);
+  const classicPalettes = {
+    grass: ['#6c6d51', '#7b7d5d', '#5e654c'],
+    frost: ['#9ca8ae', '#b1bbbe', '#8a99a1'],
+    path: ['#9d7c55', '#b29364', '#866649'],
+    water: ['#405b62', '#4a6b69', '#344c58'],
+    meadow: ['#777357', '#858161', '#68694d'],
+    marsh: ['#576e5e', '#677a67', '#506257'],
+    ridge: ['#796e5b', '#827864', '#686451'],
+    heath: ['#757259', '#827e64', '#66684e'],
+    birch: ['#7c7b5d', '#8a856a', '#6d7054'],
+    amber: ['#8c7351', '#a0815c', '#806748'],
+    springbank: ['#58766d', '#69847a', '#526c63'],
+    slate: ['#676875', '#797d88', '#6a6a7b'],
+    willow: ['#52746c', '#688071', '#556c60'],
+    pinewood: ['#526653', '#607360', '#485b4d'],
+    upland: ['#7e7b59', '#8a8764', '#6e7153']
+  };
+  const valleyRamps = shadeRamps(valleyPalettes), inkRamps = shadeRamps(inkPalettes), classicRamps = shadeRamps(classicPalettes);
+  const terrainRamps = ink => ink ? inkRamps : classic() ? classicRamps : valleyRamps;
+  const groundGrain = document.createElement('canvas');
+  groundGrain.width = groundGrain.height = 97;
+  const grainBrush = groundGrain.getContext('2d');
+  let grainSeed = 827021;
+  const grainSample = () => {
+    grainSeed = (Math.imul(grainSeed, 1664525) + 1013904223) >>> 0;
+    return grainSeed / 4294967296;
+  };
+  for (let i = 0; i < 1780; i++) {
+    const light = grainSample() > .54;
+    const x = grainSample() * groundGrain.width, y = grainSample() * groundGrain.height;
+    rect(grainBrush, light ? '#f5dcad38' : '#33261b34', x, y, .44 + grainSample() * .95, .35 + grainSample() * .65);
+  }
+  const groundHatch = document.createElement('canvas');
+  groundHatch.width = groundHatch.height = 144;
+  const groundPen = groundHatch.getContext('2d');
+  groundPen.lineCap = 'round';
+  groundPen.lineWidth = .58;
+  for (let i = 0; i < 29; i++) {
+    const x = 6 + grainSample() * 127, y = 6 + grainSample() * 126;
+    const length = 2 + grainSample() * 8;
+    groundPen.strokeStyle = i % 3 ? '#2b261c38' : '#e1c99a51';
+    groundPen.beginPath();
+    for (let j = 0; j < 2 + (i % 3); j++) {
+      groundPen.moveTo(x + j * 2.1, y + j * .7);
+      groundPen.quadraticCurveTo(x + j * 2.1 + length * .35, y - length * .12, x + j * 2.1 + length, y - length * .6);
+    }
+    groundPen.stroke();
+  }
+  const groundHatchPatterns = new WeakMap();
+  const grainPatterns = new WeakMap();
+  const waterPatterns = new WeakMap();
+  const waterTexture = document.createElement('canvas');
+  waterTexture.width = waterTexture.height = T * 8;
+  const waterBrush = waterTexture.getContext('2d');
+  const waterPixels = waterBrush.createImageData(waterTexture.width, waterTexture.height);
+  const reflectionColor = [166, 186, 168], depthColor = [26, 34, 48];
+  for (let y = 0; y < waterTexture.height; y++) for (let x = 0; x < waterTexture.width; x++) {
+    const u = x * 2 * Math.PI / waterTexture.width, v = y * 2 * Math.PI / waterTexture.height;
+    const wave = Math.sin(4 * u + 7 * v + 1.7 * Math.sin(3 * u - 2 * v));
+    const swell = Math.sin(2 * u - 3 * v + Math.cos(u + 3 * v));
+    const current = Math.cos(7 * u - 6 * v + 1.5 * Math.sin(5 * v + u));
+    const tone = .45 * swell + .3 * wave + .25 * current;
+    const reflection = Math.max(0, .35 - Math.abs(wave - current)) * Math.max(0, swell + .32);
+    const offset = (y * waterTexture.width + x) * 4;
+    waterPixels.data.set(tone > 0 ? reflectionColor : depthColor, offset);
+    waterPixels.data[offset + 3] = 55 * Math.abs(tone) + 50 * reflection;
+  }
+  waterBrush.putImageData(waterPixels, 0, 0);
+  function drawWaterTexture(g, x, y) {
+    let pattern = waterPatterns.get(g);
+    if (!pattern) {
+      pattern = g.createPattern(waterTexture, 'repeat');
+      waterPatterns.set(g, pattern);
+    }
+    if (pattern) rect(g, pattern, x, y, T, T);
+  }
+  function drawGroundGrain(g, x, y) {
+    let pattern = grainPatterns.get(g);
+    if (!pattern) {
+      pattern = g.createPattern(groundGrain, 'repeat');
+      grainPatterns.set(g, pattern);
+    }
+    if (pattern) rect(g, pattern, x, y, T, T);
+  }
   function groundShade(col, row, seed) {
     const spacing = 7, x = Math.floor(col / spacing), y = Math.floor(row / spacing);
     const smooth = f => f * f * (3 - 2 * f);
@@ -86,20 +174,46 @@
     const at = (dx, dy) => noise(seed ^ Math.imul(x + dx, 374761393) ^ Math.imul(y + dy, 668265263));
     return Math.round(mix(mix(at(0, 0), at(1, 0), fx), mix(at(0, 1), at(1, 1), fx), fy) * shadeSteps);
   }
-  function terrain(g, x, y, key, isWater, snow, biome, ink, shade) {
-    const ramps = ink ? inkRamps : valleyRamps;
-    const family = isWater ? 'water' : snow ? 'frost' : biome;
-    rect(g, (ramps[family] ?? ramps.grass)[shade], x, y, T, T);
-    if (noise(key + 241) > (isWater ? .75 : .64)) return;
-    g.lineWidth = .55;
+  const groundTuft = new Path2D('M-3 1Q-4-2-7-5Q-3-5-1 0Q-2-4-1-8Q1-6 1-1Q2-5 5-6Q5-3 2 1Q5-2 7-1Q5 1 3 2Z');
+  const tuftVeins = new Path2D('M-.5 1Q-1-3-.8-5M1.3 1 3.8-4M2 3l2.4-.7');
+  const groundFern = new Path2D('M-4 3Q-3-3 3-5M-3 0L-5-3M-3 0 1 0M-1-2V-5M-1-2 3-2M1-4 4-4');
+  const groundLitter = new Path2D('M-6 2Q-4-1-1 0L-3 2ZM0-2Q3-5 5-3L2-1ZM2 4 5 2 7 3Z');
+  function groundCover(g, x, y, key, biome, shade, ink) {
+    const roll = noise(key + 412);
+    if (roll > .38) return;
+    const px = x + 6 + noise(key + 413) * 12, py = y + 6 + noise(key + 419) * 12;
+    g.save();
+    g.translate(px, py);
+    g.rotate((noise(key + 431) - .5) * .53);
+    g.scale(noise(key + 429) < .5 ? -.87 : .87, .65 + noise(key + 428) * .46);
+    if (roll < .19) inkShape(g, groundLitter, shade < 10 ? '#52654445' : '#dbca8050', null);
+    else {
+      inkOval(g, '#3a372825', 0, 1, 4.2, 1.6);
+      if (biome === 'pinewood' || biome === 'willow') inkShape(g, groundFern, null, '#b9b38965');
+      else {
+        g.scale(.83, .78);
+        inkShape(g, groundTuft, shade > 12 ? '#c1c97292' : '#648754a0', '#536b505b');
+        inkShape(g, tuftVeins, null, '#d7d99878');
+      }
+    }
+    g.restore();
+  }
+  function terrainMarks(g, x, y, key, isWater, snow) {
+    if (!isWater) drawGroundGrain(g, x, y);
+    if (noise(key + 241) > (isWater ? .75 : .51)) return;
+    g.lineWidth = .6;
     g.lineCap = 'round';
-    g.strokeStyle = isWater ? '#c8ded435' : (snow ? '#dce4d566' : '#343b2637');
+    g.strokeStyle = isWater ? '#cad4bf64' : (snow ? '#f7eed484' : '#30251d59');
     g.beginPath();
     for (let i = 0; i < (isWater ? 3 : 4); i++) {
       const roll = key + i * 73;
       const px = x + 2 + noise(roll) * 17, py = y + 3 + noise(roll + 8) * 15;
       g.moveTo(px - (isWater ? 2 : 0), py);
-      g.quadraticCurveTo(px + 1, py - (isWater ? .8 : 1.7), px + (isWater ? 4 : 1.7), py - (isWater ? 0 : 2.8));
+      g.quadraticCurveTo(px + 1, py - (isWater ? 1.1 : 1.7), px + (isWater ? 4 : 2.1), py - (isWater ? .3 : 2.8));
+      if (!isWater && i < 2) {
+        g.moveTo(px + 1.7, py + .65);
+        g.lineTo(px + 4, py - 1.7);
+      }
     }
     g.stroke();
     if (!isWater && !snow && noise(key + 99) < .28) {
@@ -112,52 +226,38 @@
     }
   }
   const inkShapes = {
-    willow: new Path2D('M-12 5 Q-16 -4 -10 -10 Q-6 -18 0 -18 Q8 -19 13 -11 Q17 -3 12 6 L10 -2 L7 7 L6 -2 L2 3 L0 -3 L-4 7 L-5 -2 L-8 7 L-9 -3Z'),
     cliff: new Path2D('M-12 7 L-13 -1 L-9 -9 L-7 -17 L3 -13 L10 -15 L14 -5 L13 7 L5 9 L-5 8Z'),
     strata: new Path2D('M-12 2 L-8 -2 L6 -1 L12 -5 M-11 5 L-4 3 L5 4 L12 0 M-8 -7 L0 -10 L7 -7 L10 -10'),
-    spruce: new Path2D('M-2 -21 Q-5 -14 -10 -11 L-4 -11 Q-9 -6 -12 -4 L-5 -5 Q-7 -2 -13 1 Q-4 2 0 -1 Q5 2 13 -1 Q8 -2 5 -6 L10 -5 Q5 -10 3 -13 L6 -12 Q1 -16 -2 -21Z'),
-    brush: new Path2D('M-9 -3 Q-13 -8 -8 -11 Q-9 -14 -5 -16 Q-3 -21 1 -17 Q6 -19 8 -15 Q13 -12 10 -8 Q14 -4 8 -2 L0 -1Z'),
-    deadwood: new Path2D('M-4 8 Q-1 3 -1 -3 L-9 -8 L-6 -8 L-8 -14 L-6 -13 L-4 -9 L-1 -8 L-1 -13 L-3 -18 L-1 -22 L1 -15 L3 -13 L6 -16 L9 -17 L8 -15 L4 -11 L3 -6 L7 -7 L10 -11 L11 -11 L10 -7 L8 -5 L3 -3 Q1 3 4 7 L1 6Z'),
-    pine: new Path2D('M-1 -22 Q-4 -15 -7 -13 L-3 -13 Q-7 -8 -9 -6 L-4 -6 Q-8 -2 -11 1 Q-3 2 0 0 Q7 3 11 0 L5 -6 L9 -5 Q5 -10 3 -13 L6 -13 Q2 -17 -1 -22Z'),
-    needles: new Path2D('M-1-20Q-3-14-6-12L-1-13Q-5-8-8-6Q-3-7 1-9L-2-13 1-13ZM-2-5Q-4-2-9 0Q-4 0-1-2Q3 0 7-1L3-3 3-5Z'),
-    needleShade: new Path2D('M0-17Q3-13 5-12H2L7-7 3-8 9-1Q5 0 0-2L3-4 0-7 2-10Z'),
-    winterNeedles: new Path2D('M-1-20Q-2-16-6-13L-1-14 3-13 1-17ZM-2-10Q-5-7-7-6L-3-7 0-7 2-8 5-7 2-10ZM-3-4L-8-1Q-5-1-2-2Q3 0 7-1L3-3 1-2Z'),
-    broadLight: new Path2D('M-8-11Q-10-15-5-17Q-4-21 0-19Q5-23 8-17Q8-14 4-15Q1-10-1-12Q-5-9-8-11Z'),
-    broadShade: new Path2D('M-8-6Q-4-7-1-5Q3-7 5-6Q9-9 11-9Q12-6 8-4Q5-1 1-3Q-5-1-8-6Z'),
-    willowLines: new Path2D('M-8 2Q-9-7-5-10M-4 2Q-7-5-2-11M3-1Q2-8 0-12M7 2Q8-5 5-11M11 1Q13-4 8-10'),
-    barkLines: new Path2D('M-2 5Q0 1-2-4M-4-5L-2-3M0 3L1 5'),
-    birch: new Path2D('M-8 -3 Q-14 -8 -10 -13 Q-12 -18 -5 -19 Q-3 -23 2 -22 Q8 -25 10 -17 Q15 -16 12 -10 Q15 -7 8 -4 Q6 0 1 -2 Q-6 1 -8 -3Z'),
-    trunk: new Path2D('M-4 7 Q-1 -2 -4 -8 L-8 -14 L-3 -11 L-1 -7 Q1 -13 2 -17 L3 -16 Q4 -9 1 -5 L5 -8 L7 -8 L2 -2 Q1 2 3 7 L0 6 L-3 8Z'),
     rock: new Path2D('M-10 4 L-11 0 L-8 -7 L1 -10 L8 -6 L11 0 L7 5 L-5 7Z'),
     cracks: new Path2D('M-8 -6 L-3 -1 L2 -4 L4 -2 L8 -5 M-3 -1 L-5 6 M4 -2 L7 3 M-8 2 L-7 4'),
     rockLight: new Path2D('M-10-1-8-6 1-9 7-6 4-3 1-5-3-1-7-4Z'),
     rockShade: new Path2D('M-10 3-7 2-4 3-4 6ZM-4 6-2 1 4-2 7 1 10 0 7 4Z'),
-    oreVein: new Path2D('M-8-3-5-5-2-4-1-1 1 0 4-3 7-3 8-1 5 1 3 1 1 4-2 5-4 2-4-1-7-1Z'),
-    oreGlints: new Path2D('M-7-3-5-5-3-4-5-3ZM2 0 4-2 7-2 5-1ZM-3 2-2 0 0 2-1 3Z'),
-    cabin: new Path2D('M-9 -5 L9 -5 L10 7 L-10 7 Z M-11 -5 L-4 -15 L5 -14 L12 -4 L3 -6 Z'),
-    roofHatch: new Path2D('M-7 -6 L-1 -14 M-3 -6 L2 -14 M1 -5 L5 -12 M5 -5 L8 -8 M-8 -3 L8 -2 M-8 1 L8 2 M-8 5 L9 6'),
-    roof: new Path2D('M-12 -5 L-4 -16 L5 -15 L12 -5 L3 -6 Z'),
+    cabin: new Path2D('M-11-6 3-7 11-5 10 5 5 9-11 7-10 3Z'),
+    cabinSide: new Path2D('M4-6 11-5 10 5 5 9 4 4Z'),
+    roofHatch: new Path2D('M-11-7Q-3-7 3-8l7 2M-8-12Q-2-13 4-13l3 2M-5-17l8-.6M-10-8l5-5m0 5 4-4m2 3 3-4m3 2 3 4M-8-1l6 .5m8-1 3-.8M-8 4l4 .5m9 2 4-1.6'),
+    roof: new Path2D('M-15-4Q-9-12-6-20L2-21Q8-15 14-5L11-4 7-5 4-4 1-6-6-4-10-5Z'),
     roofBreak: new Path2D('M2 -14 L1 -11 L5 -10 L5 -6'),
-    field: new Path2D('M-10 6Q-12-1-9-6Q-1-8 9-6Q12 0 10 6Q0 8-10 6Z'),
-    furrows: new Path2D('M-7-4Q-4 1-7 5M-2-5Q1 1-2 6M3-5Q6 0 3 5M7-4Q9 0 8 4'),
+    field: new Path2D('M-11 5L-10 0-11-3-8-6-4-7-2-6 2-7 5-6 8-7 11-4 10-1 11 3 9 6 6 6 3 7-1 6-5 7-8 6Z'),
+    furrows: new Path2D('M-7-5Q-5-2-8 5m5-10q2 3-1 10m5-10q2 4-1 10m5-10q2 4-1 10m5-9q1 3-.8 7'),
+    turnedSoil: new Path2D('M-8-3l1-.8m-2 4 1-.7m-1 3 1-.7m4-6 1-1m-2 5 1-1m0 4 1-.7m4-8 .8-.4m-.9 4 1.1-.6m-2 4 1-.9m4-6 1-.5m-2 4 1-.4'),
     wheatStalk: new Path2D('M0 5Q0 0-1-5M0 3Q2 1 3 1M0 1Q-2 0-3-2'),
     wheatHead: new Path2D('M-1-1Q-4-3-2-6Q1-6 1-3Q0 0-1-1Z'),
-    goat: new Path2D('M-10-5-12-8-8-8Q-7-11 0-10L4-9 6-12 9-11 12-8 11-5 8-5 7-1 5-3Q1 1-7 0Z'),
-    goatCoat: new Path2D('M-9-5Q-7-9-2-9L2-8 5-9 7-7 6-5 3-7 2-5-1-6Q-6-4-9-5Z'),
-    boar: new Path2D('M-12-3Q-12-10-3-11Q4-12 7-7L12-7 13-4 11-1 7-1 5 1Q-4 2-9 0Z'),
+    goat: new Path2D('M-11-6-14-10-9-9Q-6-12 0-10L4-9 6-13 9-13 11-10 14-9 13-6 10-5 9-.5 7-3 5-2 2-1 0-2-4 0-7-.7-8-3Z'),
+    goatCoat: new Path2D('M-10-6Q-6-10-2-9L2-8 5-9 7-8 5-6 0-7-3-5-5-6-8-4Z'),
+    boar: new Path2D('M-13-3Q-14-8-9-11L-8-13-6-11-4-14-2-12 1-14 3-11 5-12 6-8 8-10 9-6 14-6 14-2 10 .2 6-.6 3 2-5 1-9 0Z'),
     boarCoat: new Path2D('M-9-6Q-8-10 0-10L4-7 3-5Q0-7-3-5L-5-6-7-4Z'),
-    wolf: new Path2D('M-16-1Q-15-5-10-7Q-7-11 0-9L4-10 6-14 8-10 11-13 11-8 15-5 12-2 6-3Q2 2-5 0L-10-2Q-13 1-16-1Z'),
-    wolfRuff: new Path2D('M-9-6Q-3-9 4-7L7-5 4-3 2-4-2-2Z'),
-    deer: new Path2D('M-10 -5 Q-12 -10 -4 -10 L3 -9 Q7 -12 6 -15 Q10 -17 11 -14 L15 -13 L13 -10 L10 -10 Q10 -5 6 -3 L-5 -1Z'),
+    wolf: new Path2D('M-17 1Q-13-1-12-5Q-9-10-4-9L-1-10 2-10 4-13 6-16 8-12 11-15 12-9 15-7 17-6 16-3 13-2 9-3 7 0 5-2 2 0-1-1-3 .2-6-1-9-1Q-14 4-17 1Z'),
+    wolfRuff: new Path2D('M-8-6Q-3-9 1-7L5-10 8-8 7-5 3-5 4-3 0-3-4-2Z'),
+    deer: new Path2D('M-11-6-13-10-9-9Q-7-12-2-10L3-9Q4-11 5-16L4-18 7-17 9-18 11-16 15-15 14-12 10-12Q10-6 6-2L-5-1-8-3Z'),
     deerBib: new Path2D('M5-9 7-13 9-12 8-8 8-5 5-4 3-4Q5-6 5-9Z'),
-    rabbit: new Path2D('M-8 1Q-12 0-9-3Q-8-4-6-5Q-3-9 1-6Q-1-13 2-14Q5-15 4-7Q9-7 8-1Q6 2 2 1Z'),
-    rabbitEar: new Path2D('M2-7Q1-11 2-13Q3-13 3-9Z')
+    rabbit: new Path2D('M-8 1Q-12 .5-10-2.7L-8-3.1Q-6-9.2-1-6.8L1-6Q-.8-14.3 1.8-16Q4-16.2 4-9.2Q5-15.5 7-15.9Q9-14.6 6.3-7.3Q10-6.5 10.1-3.5L8.7-2 8.9.9 5.2 1.8 2.2 .9Q-3.4 3.4-8 1Z'),
+    rabbitEar: new Path2D('M2-7.5Q.5-11.4 2.2-14.6Q3.4-14.6 3.2-10.2ZM5.2-8.8Q5.3-13 6.9-14.4Q7.1-12.7 5.2-8.8Z')
   };
-  function inkShape(g, path, fill, outline = inkEdge) {
+  function inkShape(g, path, fill, outline = contour) {
     if (fill) { g.fillStyle = fill; g.fill(path); }
     if (outline) {
       g.strokeStyle = outline;
-      g.lineWidth = 1.05;
+      g.lineWidth = 1.26;
       g.lineJoin = 'round';
       g.lineCap = 'round';
       g.stroke(path);
@@ -166,80 +266,345 @@
   function inkOval(g, fill, x, y, rx, ry, outline = false) {
     g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     g.fillStyle = fill; g.fill();
-    if (outline) { g.strokeStyle = inkEdge; g.lineWidth = .9; g.stroke(); }
+    if (outline) { g.strokeStyle = contour; g.lineWidth = .9; g.stroke(); }
+  }
+  const hatchPaper = document.createElement('canvas');
+  hatchPaper.width = hatchPaper.height = 15;
+  const hatchBrush = hatchPaper.getContext('2d');
+  hatchBrush.strokeStyle = '#241a185d'; hatchBrush.lineWidth = .6; hatchBrush.lineCap = 'round';
+  hatchBrush.stroke(new Path2D('M1 5l5-3m-4 5 5-2.6m-4 4.5 4-2.2m3-3.5 3-2.2m-5 10 5-3m-5 5 6-3M1 14l2-1m5-4 3 2.7m-1-3.4 3 2.1'));
+  const hatchPatterns = new WeakMap();
+  function inkMaterial(g, path, color, outline = contour) {
+    inkShape(g, path, color, null);
+    let pattern = hatchPatterns.get(g);
+    if (!pattern) {
+      pattern = g.createPattern(hatchPaper, 'repeat');
+      hatchPatterns.set(g, pattern);
+    }
+    if (pattern) { g.fillStyle = pattern; g.fill(path); }
+    if (outline) inkShape(g, path, null, outline);
+  }
+  function objectShadow(g, x, y, radius, depth) {
+    inkOval(g, castShadow, x + radius * .22, y + depth * .2, radius, depth);
+    inkOval(g, contactShadow, x, y, radius * .61, depth * .58);
   }
   function roundedPath(x, y, w, h, radius) {
     const p = new Path2D();
-    p.moveTo(x + radius, y); p.lineTo(x + w - radius, y);
-    p.quadraticCurveTo(x + w, y, x + w, y + radius); p.lineTo(x + w, y + h - radius);
-    p.quadraticCurveTo(x + w, y + h, x + w - radius, y + h); p.lineTo(x + radius, y + h);
-    p.quadraticCurveTo(x, y + h, x, y + h - radius); p.lineTo(x, y + radius);
-    p.quadraticCurveTo(x, y, x + radius, y); p.closePath();
+    p.moveTo(x + radius, y + radius * .15);
+    p.quadraticCurveTo(x + w * .41, y - radius * .3, x + w - radius * .79, y);
+    p.lineTo(x + w, y + radius * 1.1);
+    p.quadraticCurveTo(x + w - radius * .32, y + h * .58, x + w, y + h - radius * .75);
+    p.lineTo(x + w - radius * 1.2, y + h);
+    p.quadraticCurveTo(x + w * .33, y + h - radius * .18, x + radius * .64, y + h);
+    p.lineTo(x, y + h - radius);
+    p.quadraticCurveTo(x + radius * .22, y + h * .34, x, y + radius * 1.15);
+    p.closePath();
     return p;
   }
   const treeTones = {
-    amber: ['#ac7042', '#e6a958', '#794d42'],
-    birch: ['#819753', '#b2b96a', '#596e49'],
-    willow: ['#678c65', '#94ad71', '#456657'],
-    ink: ['#59674f', '#828a64', '#44483b'],
-    pine: ['#38634f', '#689369', '#284f42'],
-    spruce: ['#4e724d', '#7b9660', '#355740'],
-    winter: ['#617a6b', '#9cae9a', '#3e5d53']
+    maple: ['#ad734c', '#d2a364', '#695049'],
+    birch: ['#919565', '#c2bb79', '#596147'],
+    alder: ['#70815d', '#a4ac73', '#45584d'],
+    willow: ['#6c8363', '#a4af76', '#405a4c'],
+    pine: ['#526f61', '#95a679', '#324e48'],
+    spruce: ['#58725a', '#9fa87a', '#3c5347'],
+    youngFir: ['#697d61', '#adb284', '#465b4d'],
+    ink: ['#576c5e', '#919b78', '#394d47'],
+    winter: ['#60786c', '#bacaba', '#3d5451'],
   };
-  function drawTree(g, index, tile, snow, ink) {
-    g.scale(index % 2 ? 1 : -1, .81 + .26 * noise(index * 29));
-    g.rotate((noise(index * 43) - .5) * .24);
-    const broadleaf = tile.biome === 'amber' || tile.biome === 'birch' || tile.biome === 'willow';
-    const dead = !broadleaf && tile.variant === 4 && index % 3 === 0;
-    inkOval(g, '#25352766', 1, 8, 11.5, 3.1);
-    inkShape(g, dead ? inkShapes.deadwood : inkShapes.trunk, tile.biome === 'birch' ? '#c9bca1' : '#806047');
-    inkShape(g, inkShapes.barkLines, null, '#473a33a2');
-    if (dead) return;
-    const tones = snow ? treeTones.winter : broadleaf ? treeTones[tile.biome] : ink ? treeTones.ink :
-      tile.variant < 2 ? treeTones.spruce : treeTones.pine;
-    const [leaves, light, shade] = tones;
-    const willow = tile.biome === 'willow';
-    const crown = willow ? inkShapes.willow : broadleaf ? inkShapes.birch : tile.variant === 0 ? inkShapes.brush :
-      tile.variant < 3 ? inkShapes.spruce : inkShapes.pine;
-    g.save();
-    inkShape(g, crown, leaves, null);
-    g.clip(crown);
-    if (willow) inkShape(g, inkShapes.willowLines, null, light + 'a0');
-    else {
-      inkShape(g, broadleaf ? inkShapes.broadShade : inkShapes.needleShade, shade, null);
-      inkShape(g, broadleaf ? inkShapes.broadLight : inkShapes.needles, light, null);
+  const forkedTrunk = new Path2D('M-7 1Q-3.1-1.6-2.6-4Q-2.1-7.9-2.7-11Q-3.8-14.9-8.3-18.2L-7.4-20Q-2.8-17.5-.8-14.2Q2.7-18.8 2.8-23L4.6-23.4Q5.3-20 1.8-13.6Q5.4-14.9 8.6-18.3L10-16.7Q5.2-11.9 1.2-10.2Q.1-6.3 1-3.2Q2.2-1.6 6.1 1L2 1.1-.1-.15-2.8 1.8Z');
+  const forkedBark = new Path2D('M-5.3.8Q-1.4-1.8-1.35-6.3Q-.9-11.2-2.4-13.6Q-3.9-16.6-6.7-18.4Q-3.2-16.7-.7-12.5Q2.65-17 3.8-21.1Q3.5-17.7.5-11.3Q-.85-7.6-.4-4.1Q.1-1.7 2 .3L-.2-.75-2.8 1.45Z');
+  const forkGrain = new Path2D('M-2.65-3.6l-.6 2.25M.25-9.2Q-1.2-7.4-.7-5.1M1.5-12.1l3.2-2.2M-3.8-15.15l2.2 2.65');
+  const birchBars = new Path2D('M-2.4-6.1.25-6.8M-1.7-10.2.9-10.8M-3.2-13.6l1.5-.45M2.1-17.1l1.8-.9M-2.1-2.9l1.7.02');
+  const bareBirch = new Path2D('M-7.5-17.7-12.2-20.1M-7.7-18.4-9.8-23.6-9.7-26M3.3-21.4 2.25-25 3.3-30M3.5-21.6 7.3-26.2 9.5-26.9M8.8-17.25 12.35-18.3 14.15-20.2M8.8-17.25 10-21l-.15-2.7');
+  const coniferTrunk = new Path2D('M-5.9.9Q-2.7-1.65-2.25-4.4L-1.4-20.2 2-20.7.9-8.3 1.4-2.95 5.6.9 2.55 1.5-.3.1-3.1 1.6Z');
+  const coniferBark = new Path2D('M-4.6.7-1.8-2.8-.8-15.4.45-15.2-.3-7.35-.35-3.4.4-.25-2.6 1.2Z');
+  const coniferGrain = new Path2D('M-.1-5.8-.28-3.7.25-1.8M-2-2.6l-.65 1.25');
+  const willowCurtains = new Path2D('M-4-27Q-10-25-11.8-21.1Q-13.6-18.2-12.8-14L-13.4-10.5Q-11.8-10.4-10.6-12.7L-10.8-9.8Q-8.6-10.1-7.4-14.6Q-7.2-18.2-4.4-20.4ZM5.2-28Q11.4-25.9 13-21.4Q14.3-16.9 12-11.5L10.8-9.7 10.65-13Q9.85-11.7 8.25-11.3L8.7-15.6Q8.1-18.2 5-20.5Z');
+  const curtainStrands = new Path2D('M-10.35-21Q-12.25-18.3-11.75-14.6M-8.7-18.25Q-9.9-16.6-9.95-13.6M11.5-20.6Q13.25-17.4 11.6-14.1');
+  const bentWillow = new Path2D('M-6.9.9Q-2.1-1.6-3.4-6.1Q-5.8-10.15-4.25-13.4Q-4.1-16.3-8.7-20.05L-7.1-21.3Q-3.85-19.35-2.45-17.35Q.55-21.3.6-25.05L2.65-24.65Q3.1-21.85.2-17.3Q4.35-19.35 7.85-19.5L8.4-17.45Q2.45-16.35-.05-13.4Q-2.3-10.7-.85-6.6Q.85-1.2 3.7.65L.8 1.65-2.5.1-4.45 1.65Z');
+  const bentBark = new Path2D('M-5.5.7Q-1.8-1.3-2.4-6.3Q-4.9-10.1-2.85-13.6Q-.5-17.05 2.45-17.65Q-.2-15.55-1.45-12.8Q-3.05-9.2-1.85-6.7Q-.95-2.1.35.65L-2.15-.65Z');
+  const bentGrain = new Path2D('M-1.55-3.85l.25 2.3m-1.65-6.7q-.8-2.15.8-4.3m-.4-4.1-1.65-2.2');
+  const bentCurtain = new Path2D('M4.6-24.75Q13.1-24.9 14.1-19.2Q15.7-15.9 12.9-11.85L12.4-10.25 11.55-12.2 11.85-14.15Q10.4-12.5 9.6-12.5L9.95-15.45Q9.3-17.7 6.25-18.5Z');
+  const bentStrands = new Path2D('M11.15-21.25Q13.85-18.15 12.7-15.4m-2.9-4q1.35 1.2 1.35 3.25');
+  const treeCrowns = Object.fromEntries(Object.entries({
+    willow: [
+      'M-12.2-19.4Q-12.75-22.1-10.25-24L-10.9-24.65Q-8.85-27.1-6.3-26.9Q-6.1-29.1-2.2-29.6L-.85-30.5 1-29.8Q4.35-31.4 6.8-28.45Q10.4-28.2 11.6-25.4L11-25.05Q13.5-21.6 11.75-17.3L10.2-15.15 10.25-17.4Q9.2-15.45 7.35-15Q7.9-17 7.55-19.75Q6.3-18.15 4.9-18.65Q4.8-15.75 2.6-14.1L2.65-16.6 1.55-15.8Q.65-18.4 1.2-20.35Q-.45-18.55-2.3-19.85Q-3.45-17.7-3.95-14.3L-5.4-12.35-5.85-14.5Q-7.15-12.1-8.95-12.2Q-8.3-14.5-8.45-17.6L-10.65-15.45-10.35-18.35Z',
+      'M-12-19.7Q-8.9-18.85-6.55-23.1Q-7.35-19.65-6.35-18.5Q-4.4-19.3-2.2-22.75Q-1.25-20.6 1.4-21.6Q2.15-23.1 2.2-24.9Q4.1-21.9 3.55-19Q6.7-20.35 7.25-23.4Q8.35-21.95 8.1-19.4Q11.2-21.2 10.45-24.85Q14.7-21.55 11-13.8L7.1-14.15 3.9-17.1 2.35-13.1-1.55-17.3-3.75-13-9.7-11.5-9.15-16Z',
+      'M-10.25-22.7Q-8.65-25-6.45-24.65Q-5.75-27.5-2.75-27.8L-1.35-28.95.6-28.05Q-2.8-26.45-3.4-24.7L-4.75-25.1Q-7.55-22.85-8.2-20.9Q-8.25-22.2-7.7-23.45ZM1.85-28.65Q4.65-29.8 6.05-27.25Q8.55-27.1 9.55-24.8Q7.2-26 5.45-25.7Q4.35-27.8 1.85-28.65Z',
+      'M-8.8-23.2q-1.3 1.55-1.5 3.8m5.1-4.55q-1.75 2.95-1.7 5.55m-.45 1.45-.25 1.9m6.8-11.15q-1.6 1.6-1.85 3.25m5.65-4.35q1.5 1.45 1.75 3.55m.1 1.3-.35 1.6m3.45-5.15q1.9 1.1 2.15 3.65m.15 1.3-.5 1.75',
+    ],
+    bentWillow: [
+      'M-12.65-18.55Q-13-22.15-10.4-24.05L-10.95-24.65Q-8.8-26.8-6.15-26.2Q-4.45-29.1-1.65-28.2Q.25-30.5 3.65-28.4Q6.2-29.05 7.45-26.6Q10.85-27 12.1-24.3L11.15-24.2Q14.1-21.45 12.05-18.45L10-16.1 10.2-18.25Q8.95-16.7 7.45-16.75Q8.25-18.6 7.6-20.25Q6.6-18.65 4.65-19Q4.65-16.45 2.2-14.45L2-16.95.35-16.1Q-.4-18.45.15-20.75Q-1.3-19.05-3.1-20.05Q-3.55-18.15-5.55-17.15L-6.25-18.75Q-8.35-15.8-10.15-15.25L-9.8-18.1-11.65-17.05Z',
+      'M-13.3-20.65Q-11.15-19.35-8.5-23.05Q-9.8-20.2-8.3-19.65Q-6.6-19.85-4.2-22.85Q-3.15-21.95-1.6-22.2Q.65-23.1.9-25.35Q2.6-23.95 2.45-20.95Q5.25-21.2 6.55-24.1Q8.3-23.15 8.65-21.8Q10.65-22.15 10.7-24.3L13.5-22.25 12.75-16-2.8-13.45-11.5-14.25Z',
+      'M-10.75-22.2Q-9.5-24.9-6.4-24.4Q-5.2-27.05-2.1-26.95Q-4.95-25.55-5.3-23.35Q-8.3-23.9-10.75-22.2ZM-.3-26.95Q1.5-29.05 3.63-27.15Q6.25-27.5 6.65-25.3Q4.8-26.25 3.35-25.65Q1.9-27.5-.3-26.95Z',
+      'M-8.4-22.4q-1.6 1.2-1.9 3.1m3.35-2.55-1 1.7m5.05-5.3q-1.6 1.2-2.4 3.3m5.75-2.75q-1.3 1-1.7 2.25m5.35-3.1q1.25.65 1.65 2.05m.8 1.4-.25 1.5m2.8-3.05q1.45.9 1.9 2.35',
+    ],
+    alder: [
+      'M-11.6-15.75Q-13.6-18.6-10.35-20.35Q-11.05-24.4-6.6-24.8Q-5.45-28.45-2.2-27.25Q.25-30.15 3.1-27.45Q7.1-28.2 8.35-24.05Q12.75-23.75 12.15-20Q14.45-17.85 11.7-15.9Q10.85-12.7 7.1-13.65Q5.5-11.15 2.4-12.8Q.6-11.1-2.5-12.95Q-6.6-11.65-7.8-14Q-11.4-13.45-11.6-15.75Z',
+      'M-12.65-17.75Q-10.5-15.7-7.25-17.7Q-5.4-15.4-1.5-17.5Q.5-14.85 3.8-17.95Q6.65-17 7.25-20.9Q10.5-19.9 11.3-22L14.2-19.45 12.1-12.4-6.95-10.9Z',
+      'M-10.2-20.6Q-9.2-23.85-6.25-23.35Q-5.2-26.65-2.2-25.9Q.2-28.45 2.65-26.1Q5.55-26.55 6.5-23.95Q4.45-25.05 2.8-24.25Q.4-26.15-1.9-23.9Q-4.8-24.95-6.15-21.45Q-8.35-22.3-10.2-20.6Z',
+      'M-9.5-18.65l2.1-.8m1.15-2.3 2.6-1.05m.8 3.85 2.35-1m1.1-3.15 2.45-.3m1.75 1.85 2.2.55m.7 3.7 2.25-.8m-11.35 3.6 2.15-.2',
+    ],
+    birch: [
+      'M-10.3-15.35Q-12.55-18.6-9.1-20.2Q-9.5-24-5.55-24.3Q-7-28.55-3.15-29.3Q-2.9-33.55.35-34.25Q2.05-33.7 2.8-30.95Q6.7-30.95 5.7-26.55Q8.6-26.45 8.2-23.95Q11.6-23.55 10.65-20.3Q13-18.7 10.65-16.35Q9.65-14.4 6.15-15.45Q4.4-12.7 1.45-15.1Q-.8-12.7-3.8-15.75Q-7.4-13.6-10.3-15.35Z',
+      'M-11.65-16Q-8.3-15.9-6.8-19.65Q-4.25-17.8-2.3-20.2Q-.1-17.9 2.9-19.3Q5.65-18.85 6.2-22.05Q8.85-20.55 10.05-23.35L12.65-19.65 11.5-13.55-3.2-12Z',
+      'M-3.8-27.2Q-4.2-29.05-1.9-28.85Q-2.15-32.05.2-32.7Q1.5-32 1.65-29.65Q4.4-29.8 4.55-27.35Q2.65-28.45 1.15-27.6Q.15-30.55-1.15-28.5Q-1.45-26.45-3.8-27.2ZM-9.65-19.15Q-10.05-21.9-6.55-22.2Q-4.85-23.85-2.95-22.45Q-5.05-22.9-5.55-20.85Q-8.35-21.35-9.65-19.15Z',
+      'M-1.8-25.45l2.3-.7m1.05 2.3 1.85.45m3.8 1.55 1.75.75m-3.75 2-1.7-.65m-5.7 2.1-2.05-.85m-3.55 1.2 1.45-.55',
+    ],
+    maple: [
+      'M-13.1-17.9Q-14.3-20.9-11.25-22.1L-11.9-23.35-8-24.65Q-8.55-28.35-4.7-28.35L-4.3-30.15-1.55-29.5.25-31.4 2.8-29.25Q6.7-29.85 8.15-25.65L10.55-25.85 10.85-24.15Q14.7-23.6 13.15-20.55Q15.2-17.45 11.75-15.9L11.15-14.25 7.4-14.75Q5.7-12.05 2.75-13.1L.5-11.7-2.15-13.6Q-6.35-11.85-8.05-14.8Q-11.95-14.4-13.1-17.9Z',
+      'M-14.7-17.5Q-11.9-17.25-7.8-19.75Q-6.15-16.5-2.7-18.9Q-1.1-16.35 2.3-17.1Q3.25-18.9 3.05-21.65Q5.6-21.5 7.15-20.1Q9.8-20.85 10.4-24.25L14.8-20.55 14.55-13.5-10.45-11.4Z',
+      'M-11.45-20.55Q-11.05-22.8-7.1-23.4Q-7-26.7-4.1-26.75L-2.45-28.4-1.3-27.55 0-29.35 2.5-27.55Q5.2-28.05 6.2-25.25Q4.9-26.45 2.45-25.4L.35-27-1.5-25.5Q-4.85-25.7-5.35-22.95Q-9.35-22.75-11.45-20.55Z',
+      'M-9.2-20.45l2.45-.65m1.3-2.05 2.2-.95m1.1 3.95 2.3-.75m-.6-3.8 2.35.48m2.8 1.5 2.1.65m.8 4.15 2.3-1.05m-13.15 3.2 2.05.75',
+    ],
+    spruce: [
+      'M-1.9-38.4Q.85-31.9 5.35-29.45L2.45-29.2Q5.9-24.25 9.3-22.95L5.5-22.45Q8.45-17.5 11.95-15.8L8.6-15.55Q12.25-11.7 12.8-10.9Q8.45-9.2 4.4-11L3.7-9.75-.25-11.3-2.25-9.85-5.6-11.15Q-9.9-9.7-12.8-11Q-9.45-13.3-7.4-16.25L-10.75-16.1Q-7.1-18.6-5.05-23.35L-8-23.25Q-4.55-26.3-3.2-30.45L-5.5-30.2Q-2.25-33.85-1.9-38.4Z',
+      'M-1.65-35.3Q1.3-30.55 4.8-29.1L.1-29.8Q3.1-25.05 8.95-22.35L.1-23.75Q3.75-18.55 11.35-15.45L.55-17.3Q5.7-12.35 13.2-10.6L1.5-8.7-5-11.05Q-.75-12.3 1.5-14.1Q-2.9-13.75-5.95-15.3Q-1.2-16.3.4-19.95Q-2.3-19.5-4.8-21.35Q-1.4-22-.7-26.45Q-2-25.25-4-25.95Q-1.85-29.1-1.65-35.3Z',
+      'M-1.85-35.05Q-2.2-31.7-4.25-30.1Q-2.1-30.4-1.55-31.45L1.5-30.65ZM-2.35-27.25Q-4.1-24.1-6.55-23.55Q-3-23.05-.85-25.75ZM-4-21.4Q-5.3-18.25-8.85-16.6Q-5.15-16.65-1.75-19.75ZM-5.1-14.9Q-6.25-12.55-10.65-11.35Q-6.25-11.05-2.45-13.75Z',
+      'M-3-26.55l1.2-.8m-3.45 6.9 2.55-1.45m-3.95 7.5 3-1.35m6.1-4.05 2 .95m-3.6 4.9 2.6.9m2.7-.35 2.15 1.05',
+    ],
+    pine: [
+      'M1.8-36.5Q3.1-33 2.9-30.55Q7.5-30.75 7.2-27.4L8.75-26.15Q5.7-24.85 2.2-25.15Q3.8-22.2 8.25-21.65Q12.3-21.35 11.6-18.6L12.95-17.25Q8.05-15.2 2.85-17.05Q3.15-14.25 6.15-13.85L8.9-11.8Q5.15-9.95 1.3-11.35Q-.25-10.1-3.05-10.95Q-6.4-8.65-12.9-10.85L-11.55-12.4Q-12.05-14.65-7.45-15.7Q-4.3-16.1-2.5-18.7Q-6.25-18.15-9.05-19.55L-7.85-20.6Q-8.35-23.65-3.85-24.05Q-.6-25.35.1-27.05Q-3-26.4-5.45-27.85L-4.4-29.15Q-4.35-31.35-1.05-31.7Q.9-33.2 1.8-36.5Z',
+      'M-13.65-11.2Q-7.05-11.3-2.2-13.9Q.8-12.3 4.3-13.3L9.95-10.45 3.35-9.7ZM-10.45-20Q-3.35-19.55.4-23.4Q2.6-19.4 8.3-19.6Q11-19.4 11.75-20.15L13.45-17.15 7-15.9 2.75-17.15-.1-16.15ZM-6.8-28.25Q-.8-28.2 2.05-31.3Q3.75-28.1 7.1-28.05L9.45-25.85 2.95-24.65-4.55-26.15Z',
+      'M-4.2-29.75Q-.5-30.6 1.45-33.45Q1-31.05.35-30.1Q-1.8-28.95-4.2-29.75ZM-7.15-21.45Q-5.1-23.25-2.85-23.15L-.4-24.55Q-.75-21.95-3.75-21.45ZM4.05-22Q7.4-21.8 9.55-20.65Q6.8-20.05 4.05-22ZM-10.65-13.25Q-8.4-15.4-4.7-15.3Q-5.6-13.9-7.15-13.45Z',
+      'M-5.8-22.7l2.3-.55m7.1 3.75 2.25.65m1.65.2 1.95.05m-16.95 6 2.3-1.1m3.55 1.2 2.3.6m.1-15.7 2.4.15',
+    ],
+    youngFir: [
+      'M1.6-27.65Q2.45-24.4 5.55-21.9L3.6-21.8Q4.95-18.1 8.8-15.6L6.45-15.1Q8.25-11.1 10.9-9.8Q8.65-8.5 5.55-9.2L5.6-7.8 2.15-8.8.25-7.45-2.05-8.65Q-5.55-7.2-9.55-8.3Q-8.7-10.75-6.2-13.6L-8.05-13.55Q-5.35-15.25-3.4-19.15L-5.2-18.9Q-.7-22.35 1.6-27.65Z',
+      'M1.85-25.25Q3.65-20.35 5.25-20.55L.95-21.35Q1.95-17.75 8.15-15.2L1.35-15.95Q4.25-10.8 11.9-9.35L6.9-7.2-3.45-8.05Q-.1-9.65.65-12.1Q-1.55-11.5-4.55-12.95Q-1.15-14.75-.25-18.95Q-1.9-18.35-3.7-19.2Z',
+      'M.8-24.85Q-.4-22.25-2.3-20.75Q-.35-20.9 1.1-22.35ZM-2.15-17.65Q-3.55-15.55-5.65-14.45Q-2.65-14.4-.35-17.25ZM-3.75-12.5Q-5.85-10.1-7.9-9.35Q-4.15-9.25-1.9-11.7Z',
+      'M-2.4-18.55l1.25-1m-2.75 6.7 2.45-1.1m-4.35 4.2 2.75-.9m4.2-3.3 2.35 1m.55.65 2.15.85',
+    ],
+  }).map(([kind, shapes]) => [kind, shapes.map(shape => new Path2D(shape))]));
+  const cabinDoor = new Path2D('M-6 7L-6 1Q-6-2-3-2Q0-2 0 1L0 8Z');
+  const cabinWindow = new Path2D('M5-.4Q5.5-3 8-3L8.7 2 5.3 3Z');
+  const cabinTimber = new Path2D('M-9-3l1 9m7-10-1 10m3-8 1 5m-11 3 2-1m6 2 2-1m2-7 1.5.1m3.3-1.9.4 4.3m-1.5-1.6 2.8-.6');
+  const chimney = new Path2D('M6-12 6-21 8.7-22 11-21 10-12Z');
+  const roofFlashing = new Path2D('M-13-5Q-8-8-4-9L3-10l5 2 4 3-6-1-2 1-3-2-7 2-4-1Z');
+  const treeFootY = 21;
+  const conifers = ['spruce', 'pine', 'youngFir'];
+  const treeWidths = { spruce: 26, pine: 26, youngFir: 21, alder: 26, birch: 23, maple: 28, willow: 27, bentWillow: 29 };
+  const treePrints = new Map(), berryPrints = new Map();
+  function drawCachedSprite(g, prints, key, left, top, width, height, paint) {
+    let surface = prints.get(key);
+    if (!surface) {
+      const density = 3;
+      surface = document.createElement('canvas');
+      surface.width = width * density;
+      surface.height = height * density;
+      const brush = surface.getContext('2d');
+      brush.setTransform(density, 0, 0, density, -left * density, -top * density);
+      paint(brush);
+      prints.set(key, surface);
     }
-    if (snow) inkShape(g, broadleaf ? inkShapes.broadLight : inkShapes.winterNeedles, '#d3dbca', null);
-    g.restore();
-    inkShape(g, crown, null, ink ? '#302c27' : '#27392e');
+    g.drawImage(surface, left, top, width, height);
   }
-  function drawRock(g, type, biome, snow, index) {
+  function treeKind(index, tile) {
+    const { biome, variant = 0 } = tile;
+    if (biome === 'birch') return 'birch';
+    if (biome === 'amber') return 'maple';
+    if (biome === 'willow') return noise(index * 47 + 92) > .53 ? 'bentWillow' : 'willow';
+    if (biome === 'marsh' || biome === 'springbank' || biome === 'meadow' || biome === 'heath') {
+      return variant % 3 === 1 ? 'birch' : 'alder';
+    }
+    if (biome === 'ridge' || biome === 'slate') return 'pine';
+    return conifers[(variant + Math.floor(noise(index + 628) * 3)) % conifers.length];
+  }
+  function drawTree(g, index, tile, snow, ink, sway = 0) {
+    const kind = treeKind(index, tile);
+    const growth = noise(index * 53 + 113);
+    const width = .84 + growth * .23;
+    const height = .89 + noise(index * 29 + 121) * .23 + (kind === 'spruce' || kind === 'pine' ? .07 : 0);
+    const facing = noise(index * 83 + 309) > .5 ? 1 : -1;
+    g.translate((noise(index * 67 + 103) - .5) * 3, 0);
+    g.scale(width * facing, height);
+    g.rotate((noise(index * 43 + 241) - .5) * .12);
+    g.transform(1, 0, (sway + (growth - .5) * .15) * facing, 1, 0, 0);
+    drawCachedSprite(g, treePrints, kind + ':' + snow + ':' + ink, -18, -41, 36, 45,
+      brush => drawTreePlate(brush, kind, snow, ink));
+  }
+  function drawTreePlate(g, kind, snow, ink) {
+    const conifer = conifers.includes(kind), birch = kind === 'birch';
+    const bent = kind === 'bentWillow';
+    const tone = bent ? 'willow' : kind;
+    const [leaves, light, shade] = snow ? treeTones.winter : ink && conifer ? treeTones.ink : treeTones[tone];
+    if (kind === 'willow') {
+      inkMaterial(g, willowCurtains, shade, '#302d28');
+      inkShape(g, curtainStrands, null, leaves);
+    } else if (bent) {
+      inkMaterial(g, bentCurtain, shade, '#302d28');
+      inkShape(g, bentStrands, null, leaves);
+    }
+
+    if (snow && birch) {
+      g.lineWidth = 2.5;
+      g.lineJoin = g.lineCap = 'round';
+      g.strokeStyle = '#413632';
+      g.stroke(bareBirch);
+      g.lineWidth = 1.24;
+      g.strokeStyle = '#a69a87';
+      g.stroke(bareBirch);
+    }
+    const [trunk, bark, grain] = bent ? [bentWillow, bentBark, bentGrain] :
+      conifer ? [coniferTrunk, coniferBark, coniferGrain] : [forkedTrunk, forkedBark, forkGrain];
+    inkMaterial(g, trunk, birch ? '#bbb2a1' : '#906b52');
+    inkShape(g, bark, birch ? '#e5d7b6' : '#cb9f70', null);
+    inkShape(g, grain, null, '#604940');
+    if (birch) {
+      inkShape(g, birchBars, null, '#5e5147');
+      if (snow) return;
+    }
+
+    const [crown, shadows, highlights, marks] = treeCrowns[kind];
+    g.save();
+    inkMaterial(g, crown, leaves, null);
+    g.clip(crown);
+    inkShape(g, shadows, shade, null);
+    inkShape(g, highlights, snow ? '#d6daca' : light, null);
+    g.strokeStyle = light + 'a6';
+    g.lineWidth = .73;
+    g.lineCap = 'round';
+    g.stroke(marks);
+    g.restore();
+    inkShape(g, crown, null, '#292a23');
+  }
+  function drawRock(g, type, biome, snow, index, ink) {
     const cliff = type === 'rock' && biome === 'slate';
     const ore = type === 'ironVein' || type === 'copperVein';
     g.scale(index % 2 ? -1 : 1, 1);
-    if (type === 'rock' && !cliff) g.scale(.59 + .13 * noise(index), .58);
-    inkOval(g, '#252a2c66', 1, 7, 12.3, 3.2);
+    if (type === 'rock' && !cliff) g.scale(.69 + .13 * noise(index), .68);
+    objectShadow(g, 0, 7, 12.3, 3.2);
     const shape = cliff ? inkShapes.cliff : inkShapes.rock;
-    inkShape(g, shape, snow ? '#9ba4a0' : cliff ? '#7e798b' : '#827e71', null);
-    if (cliff) inkShape(g, inkShapes.strata, null, '#494656');
-    else {
-      inkShape(g, inkShapes.rockLight, snow ? '#d1d7cb' : '#aaa48f', null);
-      inkShape(g, inkShapes.rockShade, '#514f486f', null);
-      inkShape(g, inkShapes.cracks, null, '#453f3783');
+    {
+      inkMaterial(g, shape, snow ? '#bac2b6' : cliff ? '#777984' : '#8c8c85');
+      if (cliff) inkShape(g, inkShapes.strata, null, '#494656');
+      else {
+        inkShape(g, inkShapes.rockLight, snow ? '#d1d7cb' : '#aaa48f', null);
+        inkShape(g, inkShapes.rockShade, '#51475085', null);
+        inkShape(g, inkShapes.cracks, null, '#453f37b3');
+      }
     }
-    if (ore) {
-      const iron = type === 'ironVein';
-      inkShape(g, inkShapes.oreVein, iron ? '#7998a8' : '#c47f58', iron ? '#38535d' : '#6d493a');
-      inkShape(g, inkShapes.oreGlints, iron ? '#c3d9d9' : '#f4b07c', null);
-      if (!iron) inkOval(g, '#6a9f83', 4, 2, 1.7, .9);
-    }
-    inkShape(g, shape, null, '#373730');
+    if (ore) drawOreFace(g, type === 'ironVein');
+    inkShape(g, shape, null, inkEdge);
   }
-  function sprite(g, x, y, index, tile, tick, snow, ink, crop = 'ripe') {
+  const wallLeft = 1, wallRight = 2, wallUp = 4, wallDown = 8;
+  const veinTypes = new Set(['rock', 'boulder', 'ironVein', 'copperVein']);
+  const veinSides = [[-1, 0, wallLeft], [1, 0, wallRight], [0, -1, wallUp], [0, 1, wallDown]];
+  const veinCorners = [[1, -1, wallRight | wallUp], [1, 1, wallRight | wallDown],
+    [-1, 1, wallLeft | wallDown], [-1, -1, wallLeft | wallUp]];
+  function veinConnections(tiles, pos, type) {
+    const col = pos % W, row = Math.floor(pos / W);
+    return veinSides.reduce((mask, [dx, dy, bit]) => {
+      const adjacent = neighbor(tiles, col + dx, row + dy)?.type;
+      return mask | ((type ? adjacent === type : veinTypes.has(adjacent)) ? bit : 0);
+    }, 0);
+  }
+  const veinBodies = new Map();
+  function veinBody(mask) {
+    if (veinBodies.has(mask)) return veinBodies.get(mask);
+    const shape = new Path2D();
+    const top = mask & wallUp ? [[-6,-14],[6,-14]] : [[-5,-8],[2,-9],[6,-7]];
+    const right = mask & wallRight ? [[14,-6],[14,6]] : [[9,-4],[10,2],[8,6]];
+    const bottom = mask & wallDown ? [[6,14],[-6,14]] : [[5,8],[-1,9],[-6,7]];
+    const left = mask & wallLeft ? [[-14,6],[-14,-6]] : [[-8,5],[-10,1],[-8,-5]];
+    const sides = [top, right, bottom, left];
+    veinCorners.forEach(([dx, dy], i) => { if (mask & 16 << i) sides[i].push([14 * dx, 14 * dy]); });
+    sides.flat().forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
+    shape.closePath();
+    veinBodies.set(mask, shape);
+    return shape;
+  }
+  const veinFaces = new Path2D('M-14 2-9-3-7-2-4-5-1-4 3-8 7-6 14-10V-14H-14ZM-14 10-11 7-8 7-5 4-2 5 1 1 5 2 9-2 14-1V14H-14Z');
+  const veinShadows = new Path2D('M-14 12-7 8-4 10-1 8 2 8 5 5 8 6 11 4 14 3V14H-14ZM-7-2-1-8 5-9 7-6 4-5 2-7-1-4ZM5 4 9 2 14 2 9 6 8 5Z');
+  const veinHatching = new Path2D('M-12 0-7-3-3-2M-10 2-6 0M-8 5-4 3-1 3M-6 6-3 4M5-5 8-8M7-2 12-4M8 0 11-2M2 7 6 6M-2-8 1-10M-5-7l2-1m-2.8 2.4 1.5-.8m4 10 3-1.6m-2 3.2 2-1M8 9l2-1m-.5 2 3-1.4M-12 6l3-1m.2 5 2-1.2');
+  const ironSeam = new Path2D('M-7 1-3-6-.2-4.9-3.1 1.8ZM0 2 3.9-5.8 7-5 4.4.4 5.3 2.8 2.7 5.2Z');
+  const ironSeamGlint = new Path2D('M-6.3.8-3-5.4-1.6-4.9-4.2.3ZM1.2 1.9 4.1-5.1 5.7-4.8 3.5.8 2.6 3.7Z');
+  const copperSeam = new Path2D('M-7 1Q-7-1-4-1.5L-2-4.8Q.2-6 2-3.5L4-3 6-1Q8.3 2 5 3.2L2 3 0 5-3 4-4 2.5Z');
+  const copperSeamGlint = new Path2D('M-6 .1-3-1-1-4.1 0-4.2 1.1-2.7-1.5.4-4 1.7ZM1.8 1.2 4-1.4 5.1-.6 5.9 1.4 3.7 2Z');
+  function drawOreFace(g, iron) {
+    inkShape(g, iron ? ironSeam : copperSeam, iron ? '#829fac' : '#bc7850', iron ? '#3d5462' : '#714532');
+    inkShape(g, iron ? ironSeamGlint : copperSeamGlint, iron ? '#d2ded9' : '#f1b283', null);
+    if (!iron) {
+      inkOval(g, '#6d9c86', -2.2, 2.8, 1.5, .82);
+      inkOval(g, '#8aab8a', 4.3, -3.4, 1.35, .76);
+    }
+  }
+  const veinRimGlints = new Path2D('M-11-3-7-5-5-5M-4-7-2-8 1-7M3-6 7-7 10-5M-9 4-6 2-4 3M5 7 8 6 11 4');
+  const boulderCrest = new Path2D('M-8 2-5-4-1-6 5-5 8 .1 4 5-3 5Z');
+  const boulderPlanes = new Path2D('M-8 2-5-4-1-6 5-5 3.8-2-.7-1-3.1 3Z');
+  const herbLeaves = new Path2D('M0 4Q-4 2-4-1Q-1-1 0 1Q0-3 3-4Q4.5-1 1 1Z');
+  const herbStem = new Path2D('M0 4Q1 1 0-6');
+  function drawHerbSprig(g, x, y, snow) {
+    g.save();
+    g.translate(x, y);
+    inkShape(g, herbLeaves, snow ? '#9aab87' : '#829255', '#3b472d');
+    inkShape(g, herbStem, null, '#b8bc7e');
+    inkOval(g, '#a680a0', -1.35, -5.2, 1.5, 1.25, true);
+    inkOval(g, '#c6a0ad', .45, -6.3, 1.65, 1.38, true);
+    inkOval(g, '#dfc1af', .15, -6.65, .76, .64);
+    g.restore();
+  }
+  function drawConnectedVein(g, x, y, tiles, pos, mask, snow, ink) {
+    const col = pos % W, row = Math.floor(pos / W), tile = tiles[pos];
+    const corners = veinCorners.reduce((bits, [dx, dy, sides], i) => {
+      return (mask & sides) === sides && veinTypes.has(neighbor(tiles, col + dx, row + dy)?.type) ? bits | 16 << i : bits;
+    }, 0);
+    const shape = veinBody(mask | corners);
+    g.save();
+    g.beginPath(); g.rect(x, y, T, T); g.clip();
+    g.translate(x + 12, y + 12);
+    inkShape(g, shape, snow ? '#a4a8a4' : ink ? '#797478' : '#838182', inkEdge);
+    g.clip(shape);
+    g.save();
+    g.scale(pos % 2 ? -1 : 1, 1);
+    g.translate(0, noise(pos * 31 + 715) * 2 - 1);
+    inkShape(g, veinFaces, snow ? '#d3d9d280' : '#c2b9ae49', null);
+    inkShape(g, veinShadows, '#38323b63', null);
+    g.strokeStyle = '#4d43468d';
+    g.lineWidth = .55;
+    g.stroke(veinHatching);
+    g.strokeStyle = snow ? '#e5e3d1a5' : '#dac4a86b';
+    g.lineWidth = .62;
+    g.stroke(veinRimGlints);
+    g.restore();
+    if (tile.type === 'boulder') {
+      inkMaterial(g, boulderCrest, snow ? '#9a9fa1' : '#696b70', '#554d54');
+      inkShape(g, boulderPlanes, snow ? '#c1c7c0' : '#aca69e', null);
+    }
+    drawGroundGrain(g, -12, -12);
+    if (tile.type === 'ironVein' || tile.type === 'copperVein') {
+      const iron = tile.type === 'ironVein';
+      const oreMask = veinConnections(tiles, pos, tile.type);
+      const stripe = new Path2D('M-5 4-3 3-1-1 1.3-.1 3 .1 6-3');
+      for (const [sideX, sideY, bit] of veinSides) {
+        if (!(oreMask & bit)) continue;
+        const dx = sideX * 13, dy = sideY * 13;
+        stripe.moveTo(0, 0);
+        const offset = (noise(pos * 29 + bit * 17) - .5) * 3.2;
+        stripe.lineTo(dx * .38 + sideY * offset, dy * .38 + sideX * offset);
+        stripe.lineTo(dx * .69, dy * .69);
+        stripe.lineTo(dx, dy);
+      }
+      g.lineJoin = g.lineCap = 'round';
+      g.strokeStyle = iron ? '#435664' : '#764f3e';
+      g.lineWidth = 3.8; g.stroke(stripe);
+      g.strokeStyle = iron ? '#9eb6bd' : '#c78d65';
+      g.lineWidth = 1.9; g.stroke(stripe);
+      drawOreFace(g, iron);
+    }
+    g.restore();
+  }
+  function sprite(g, x, y, index, tile, snow, ink, crop = 'ripe') {
     const type = tile.type;
+    if (type === 'kitchen') { drawCookingStove(g, x, y, tile.rotation ?? 0, 1); return; }
     if (!['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
-      drawProp(g, x, y, type, tick, tile.ready, tile.rotation);
-      if (type === 'cistern' && tile.storedWater) inkOval(g, '#79aab5', x + 12, y + 9.5, 6, 2);
+      drawProp(g, x, y, type, tile.rotation, snow);
+      if (type === 'cistern' && tile.storedWater) {
+        const waterY = y + 9.5;
+        inkOval(g, '#6dabb8', x + 12, waterY, 6, 2);
+        inkOval(g, '#acd4ceaf', x + 10.1, waterY - .5, 2.4, .45);
+      }
       if (type === 'grave' && tile.buried !== undefined) {
         inkOval(g, '#9a936c', x + 12, y + 15, 2.2, 1.7, true);
         inkOval(g, '#d9c388', x + 11.5, y + 14.8, .9, .75);
@@ -249,18 +614,24 @@
     g.save();
     g.translate(x + 12, y + 14);
     if (type === 'tree') {
+      g.translate(0, treeFootY - 14);
       drawTree(g, index, tile, snow, ink);
     } else if (type === 'hut' || type === 'damagedHut') {
-      inkOval(g, '#291e255b', 1, 7, 13, 3);
-      inkShape(g, inkShapes.cabin, type === 'hut' ? '#b58561' : '#947153');
-      inkShape(g, inkShapes.roof, snow ? '#c2b9a2' : type === 'hut' ? '#a66449' : '#795346');
-      inkShape(g, inkShapes.roofHatch, null, '#503630ae');
-      inkOval(g, '#3a2b23', -2, 4, 2, 3);
-      inkShape(g, roundedPath(3, 0, 3.5, 3.5, .6), '#f2be79');
+      objectShadow(g, 0, 7, 13, 3);
+      g.scale(1.13, 1.14);
+      inkMaterial(g, inkShapes.cabin, type === 'hut' ? '#c39a69' : '#917960');
+      inkMaterial(g, inkShapes.cabinSide, '#775a51');
+      inkMaterial(g, chimney, type === 'hut' ? '#82756b' : '#64554b');
+      inkMaterial(g, inkShapes.roof, snow ? '#c7c6ae' : type === 'hut' ? '#a85640' : '#715044');
+      inkShape(g, roofFlashing, snow ? '#a9ada2' : '#532d2a', null);
+      inkShape(g, inkShapes.roofHatch, null, '#4f332bc9');
+      inkShape(g, cabinDoor, '#372822');
+      inkShape(g, cabinWindow, type === 'hut' ? '#f5cb83' : '#514739');
+      inkShape(g, cabinTimber, null, '#5b3e31b5');
+      inkOval(g, '#daa875', -1.5, 4, .45, .55);
       if (type === 'damagedHut') inkShape(g, inkShapes.roofBreak, null, '#3c2923');
     } else if (C.crops.includes(type)) {
-      inkShape(g, inkShapes.field, type === 'plot' ? '#85674a' : '#8c644a');
-      inkShape(g, inkShapes.furrows, null, '#4b3e34');
+      drawCropSoil(g, type === 'plot' ? '#8a634a' : '#936c4e');
       const ripe = crop === 'ripe';
       const plant = C.plantedCrop(tile);
       for (const dx of [-7, -2, 3, 7]) {
@@ -276,28 +647,38 @@
         if (plant === 'grain') {
           inkShape(g, inkShapes.wheatStalk, null, ripe ? '#b5a061' : '#819d5d');
           if (crop !== 'sprout') inkShape(g, inkShapes.wheatHead, ripe ? (snow ? '#d9cdad' : '#e3bf75') : '#a9bc73', '#6f6145');
+        } else if (plant === 'roots') {
+          inkShape(g, rootTops, ripe ? '#a7b675' : '#819954', '#49543a');
+          if (ripe) {
+            inkShape(g, rootBulb, '#c98057', '#674834');
+            inkShape(g, rootGlint, '#eca575', null);
+          }
         } else {
-          if (plant === 'roots' && ripe) inkOval(g, '#bb7455', 0, 3, 2.4, 2.05, true);
-          const tint = plant === 'greens' && ripe ? (snow ? '#b7cc8e' : '#a3b85e') : '#728c51';
-          inkOval(g, tint, -1.05, -1, 1.65, 2.7, true);
-          inkOval(g, tint, 1.05, -.6, 1.55, 2.24, true);
-          inkOval(g, '#c2ca83', 0, -1.8, .75, 1.8);
+          inkShape(g, greensCrown, ripe ? (snow ? '#c5d294' : '#a6b96b') : '#748b54', '#435439');
+          if (ripe) inkShape(g, greensRibs, null, '#d4d299');
         }
         g.restore();
       }
     } else if (type === 'herbs') {
-      inkOval(g, '#5a4337', 0, 2, 11, 8, true);
-      for (const dx of [-6, 0, 6]) {
-        inkOval(g, '#3a302a', dx, 4, 2.2, 1.1);
-        inkOval(g, snow ? '#b4ad83' : '#8f9b62', dx, 1, 2.7, 3.7, true);
-        inkOval(g, '#d4b7c3', dx + 1, -2, 1.35, 1.55);
-      }
+      drawCropSoil(g, '#8a6048');
+      for (const [dx, dy] of [[-6, 1], [0, -2], [6, 1]]) drawHerbSprig(g, dx, dy, snow);
     } else {
-      drawRock(g, type, tile.biome, snow, index);
+      drawRock(g, type, tile.biome, snow, index, ink);
     }
     g.restore();
   }
-  const wallLeft = 1, wallRight = 2, wallUp = 4, wallDown = 8;
+  const rootTops = new Path2D('M0 2Q-4-1-2.9-4Q-.9-3.6-.3-.8Q-.4-5.2 1.8-5.7L1.3-.7Q2.2-3 3.5-2.7Q3.1.1 0 2Z');
+  const rootBulb = new Path2D('M-2.5 1.5Q0-.4 2.8 1.8L1 4.3-.7 5-1.1 3.8Z');
+  const rootGlint = new Path2D('M-1.7 1.9Q-.5 1.1 1.1 1.5L-.4 3.2Z');
+  const greensCrown = new Path2D('M0 3Q-4.6 1.5-3.6-1.4L-1.4-.7Q-2.4-3.4.1-5.1Q2.6-3.8 1.6-.8L3.8-1.9Q4.3 1.2 0 3Z');
+  const greensRibs = new Path2D('M0 2V-2.7M-2-.2 0 1 2.3-.65');
+  const furrowRim = new Path2D('M-9-2-7-5-3-5-.8-5.5 2-5 5-5.6 8-5 9-3M-8 5-4 5.5 0 5 4 5.4 8 4.8');
+  function drawCropSoil(g, fill) {
+    inkShape(g, inkShapes.field, fill, '#5d4b42');
+    inkShape(g, inkShapes.furrows, null, '#614737');
+    inkShape(g, inkShapes.turnedSoil, null, '#c2976a95');
+    inkShape(g, furrowRim, null, '#c3946580');
+  }
   const shoreProfiles = [
     'M0 2.8Q5 1.4 11 3.9T24 2.8',
     'M0 2.8Q5 5 12 2.2T24 2.8',
@@ -322,15 +703,31 @@
       g.translate(x + dx, y + dy);
       g.rotate(angle);
       g.scale(1, 2.2);
-      inkShape(g, fill, snow ? '#a0b2a348' : '#79b0a368', null);
+      inkShape(g, fill, snow ? '#96b5bc68' : '#a9b48a51', null);
       g.scale(1, 1 / 2.2);
-      inkShape(g, fill, snow ? '#b4bfaf' : ink ? '#a39872' : '#9aa675', null);
-      inkShape(g, edge, null, snow ? '#ebede1a3' : '#dce0b077');
+      inkShape(g, fill, snow ? '#b4c5c6' : ink ? '#a49a81' : '#9d9770', null);
+      inkShape(g, edge, null, snow ? '#e7e9d8bd' : '#ddd3a399');
       g.restore();
     }
   }
-  function trackFootprint(mask, radius) {
+  function trackFootprint(mask, radius, bend) {
     const p = new Path2D(), half = T / 2;
+    if (mask === (wallLeft | wallRight) || mask === (wallUp | wallDown)) {
+      const start = half - radius, end = half + radius;
+      if (mask === (wallLeft | wallRight)) {
+        p.moveTo(0, start);
+        p.quadraticCurveTo(half, start + bend, T, start);
+        p.lineTo(T, end);
+        p.quadraticCurveTo(half, end + bend * .62, 0, end);
+      } else {
+        p.moveTo(start, 0);
+        p.quadraticCurveTo(start + bend, half, start, T);
+        p.lineTo(end, T);
+        p.quadraticCurveTo(end + bend * .62, half, end, 0);
+      }
+      p.closePath();
+      return p;
+    }
     p.ellipse(half, half, radius + 1.5, radius + 1, 0, 0, Math.PI * 2);
     if (mask & wallLeft) p.rect(0, half - radius, half, 2 * radius);
     if (mask & wallRight) p.rect(half, half - radius, half, 2 * radius);
@@ -338,94 +735,167 @@
     if (mask & wallDown) p.rect(half - radius, half, 2 * radius, half);
     return p;
   }
-  const trackArt = Array.from({ length: 16 }, (_, mask) => ({
-    verge: trackFootprint(mask, 8.5), soil: trackFootprint(mask, 6.4)
-  }));
+  const trackArt = Array.from({ length: 16 }, (_, mask) => [-2.7, .45, 2.5].map(bend => ({
+    verge: trackFootprint(mask, 8.5, bend), soil: trackFootprint(mask, 6.4, bend),
+    wear: trackFootprint(mask, 4.3, bend)
+  })));
   function drawTrack(g, x, y, col, row, tiles, variation, shade, ink) {
     const mask = (track(neighbor(tiles, col - 1, row)?.type) ? wallLeft : 0) |
       (track(neighbor(tiles, col + 1, row)?.type) ? wallRight : 0) |
       (track(neighbor(tiles, col, row - 1)?.type) ? wallUp : 0) |
       (track(neighbor(tiles, col, row + 1)?.type) ? wallDown : 0);
-    const { verge, soil } = trackArt[mask];
+    const { verge, soil, wear } = trackArt[mask][Math.floor(noise(variation + 84) * 3)];
     const offset = noise(variation + 44) * 5;
     g.save();
     g.translate(x, y);
-    inkShape(g, verge, ink ? '#ad8b635b' : '#c7af6c65', null);
-    inkShape(g, soil, (ink ? inkRamps : valleyRamps).path[shade], null);
+    inkShape(g, verge, ink ? '#97735466' : '#ae8b6059', null);
+    inkShape(g, soil, terrainRamps(ink).path[shade], null);
+    g.clip(soil);
+    inkShape(g, wear, '#ead0a129', null);
+    drawGroundGrain(g, 0, 0);
+    if (mask === (wallLeft | wallRight) || mask === (wallUp | wallDown)) {
+      const horizontal = mask === (wallLeft | wallRight);
+      g.beginPath();
+      for (const lane of [8.6, 15.4]) {
+        const wobble = offset * .5 - 1.4;
+        g.moveTo(horizontal ? 3 : lane, horizontal ? lane : 3);
+        g.quadraticCurveTo(horizontal ? T / 2 : lane + wobble, horizontal ? lane + wobble : T / 2,
+          horizontal ? T - 3 : lane, horizontal ? lane : T - 3);
+      }
+      g.strokeStyle = '#58473422';
+      g.lineWidth = 1.15;
+      g.stroke();
+    }
     g.strokeStyle = '#59463850';
     g.lineWidth = .62;
     g.beginPath();
     g.moveTo(7 + offset, 11); g.lineTo(9 + offset, 10.2);
     g.moveTo(11 + offset, 14); g.lineTo(13 + offset, 13.7);
     g.stroke();
+    for (let i = 0; i < 6; i++) {
+      const z = variation + i * 191;
+      const px = 3 + noise(z + 9) * 18, py = 3 + noise(z + 29) * 18;
+      const radius = .43 + noise(z + 43) * 1.15;
+      inkOval(g, i % 2 ? '#ead3a980' : '#6a513d72', px, py, radius, radius * .55);
+    }
     g.restore();
   }
-  function fadeEdge(g, x, y, [dx, dy, , dc, dr], depth, start, end) {
-    const innerX = x + dx - dc * depth, innerY = y + dy - dr * depth;
-    const gradient = g.createLinearGradient(x + dx, y + dy, innerX, innerY);
-    gradient.addColorStop(0, start);
-    gradient.addColorStop(1, end);
-    rect(g, gradient, Math.min(x + dx, innerX), Math.min(y + dy, innerY), dc ? depth : T, dc ? T : depth);
+  function groundBiome(tiles, col, row, tile) {
+    if (tile.type !== 'tree') return tile.biome;
+    const west = neighbor(tiles, col - 1, row);
+    if (!west || wet(west.type) || west.biome === tile.biome) return tile.biome;
+    const surrounding = west.biome;
+    return neighbor(tiles, col + 1, row)?.biome === surrounding &&
+      neighbor(tiles, col, row - 1)?.biome === surrounding &&
+      neighbor(tiles, col, row + 1)?.biome === surrounding ? surrounding : tile.biome;
   }
-  function biomeEdges(g, x, y, col, row, tiles, biome, shade, ink) {
-    const ramps = ink ? inkRamps : valleyRamps;
-    for (const edge of edges) {
-      const [, , , dc, dr] = edge;
-      const next = neighbor(tiles, col + dc, row + dr);
-      if (!next || wet(next.type) || next.biome === biome) continue;
-      const color = (ramps[next.biome] ?? ramps.grass)[shade].slice(4, -1);
-      fadeEdge(g, x, y, edge, 8, 'rgba(' + color + ',.48)', 'rgba(' + color + ',0)');
+  const groundWash = document.createElement('canvas');
+  const washBrush = groundWash.getContext('2d');
+  function paintGroundWash(g, s, visible, ink, snow) {
+    const ramps = terrainRamps(ink);
+    const first = visible[0], last = visible.at(-1);
+    const left = first % W - 1, right = last % W + 1;
+    const top = Math.floor(first / W) - 1, bottom = Math.floor(last / W) + 1;
+    groundWash.width = right - left + 1;
+    groundWash.height = bottom - top + 1;
+    // Sample one extra tile on each side so the interpolated ground matches across raster chunks.
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+      const col = Math.max(0, Math.min(W - 1, x)), row = Math.max(0, Math.min(H - 1, y));
+      const shade = groundShade(col, row, s.seed);
+      const family = snow ? 'frost' : groundBiome(s.tiles, col, row, s.tiles[row * W + col]);
+      const tone = snow ? 8 + Math.round(shade * .37) : shade;
+      rect(washBrush, (ramps[family] ?? ramps.grass)[tone], x - left, y - top, 1, 1);
     }
+    g.drawImage(groundWash, left * T, top * T, groundWash.width * T, groundWash.height * T);
+    let pattern = groundHatchPatterns.get(g);
+    if (!pattern) {
+      pattern = g.createPattern(groundHatch, 'repeat');
+      groundHatchPatterns.set(g, pattern);
+    }
+    if (pattern) rect(g, pattern, left * T, top * T, groundWash.width * T, groundWash.height * T);
   }
   const bridgeDeck = roundedPath(-.5, 6, 25, 13, 2);
-  const bridgeLines = new Path2D('M1 8H23M1 17H23M5 7V18M10 7V18M15 7V18M20 7V18');
+  const bridgeRim = roundedPath(-.5, 7.5, 25, 13.5, 2);
+  const bridgeLines = new Path2D('M5 7V18M10 7V18M15 7V18M20 7V18');
+  const bridgeHighlights = new Path2D('M.5 8H23.5M.5 17H23.5M1.5 11H3.5M6.5 13H8M11.5 10H13.5M16.5 14H18.5M21 11H22.8');
   const wreckDeck = new Path2D('M0 6H9L10 9 7 13 9 17H0ZM13 16L21 15 23 18 16 21Z');
   function drawBridge(g, x, y, type) {
     g.save();
     g.translate(x, y);
-    inkShape(g, type === 'bridge' ? bridgeDeck : wreckDeck, '#a3835f');
-    if (type === 'bridge') inkShape(g, bridgeLines, null, '#6f5741');
-    g.restore();
-  }
-  function groundSnow(g, x, y, key) {
-    const roll = noise(key + 29);
-    if (roll < .59) return;
-    const px = x + 7 + noise(key + 31) * 10;
-    const py = y + 5 + noise(key + 37) * 14;
-    inkOval(g, '#dce7d54c', px, py, 4 + roll * 3, 2 + roll);
-    inkOval(g, '#ecf0df68', px - .9, py - .75, 3.1 + roll * 2, 1.5);
-  }
-  const berryLeaves = new Path2D('M-6 1Q-8-2-4-3Q-3-6 0-4Q2-6 4-3Q8-3 6 1Q3 4-3 4Q-6 3-6 1Z');
-  const berryShine = new Path2D('M-5-1Q-3-3-1-2M1-3Q3-4 4-1M-2 1L0 0');
-  function berries(g, x, y, ripe, ink) {
-    g.save();
-    g.translate(x + 15, y + 15);
-    inkOval(g, '#29352740', 0, 3, 7, 2);
-    inkShape(g, berryLeaves, ink ? '#627158' : '#4f7750', '#354537');
-    inkShape(g, berryShine, null, '#b8c88a76');
-    if (ripe) {
-      inkOval(g, '#c97867', -3, -1.5, 1.25, 1.25);
-      inkOval(g, '#de8e76', 2, -1, 1.2, 1.2);
-      inkOval(g, '#ad645b', 0, 1.6, 1.15, 1.15);
+    if (type === 'bridge') {
+      inkShape(g, bridgeRim, '#624d48');
+      inkMaterial(g, bridgeDeck, '#bd9668');
+      inkShape(g, bridgeLines, null, '#81614a');
+      inkShape(g, bridgeHighlights, null, '#e1b781a4');
+    } else {
+      inkMaterial(g, wreckDeck, '#927556');
     }
     g.restore();
   }
+  const snowDrift = new Path2D('M-7 1Q-5-2-2-2Q.5-3 3-2L6.5-1Q8 .3 4 1.8Q1 2.8-2 2L-5 2.6Z');
+  const snowEdge = new Path2D('M-6 .1Q-3-2 0-1.6M1-1.5Q3-1.8 5-.7');
+  function groundSnow(g, x, y, key) {
+    const roll = noise(key + 29);
+    if (roll < .67) return;
+    const px = x + 7 + noise(key + 31) * 10;
+    const py = y + 5 + noise(key + 37) * 14;
+    g.save();
+    g.translate(px, py);
+    g.rotate((noise(key + 25) - .5) * .68);
+    g.scale(.58 + noise(key + 39) * .54, .58 + noise(key + 47) * .23);
+    inkShape(g, snowDrift, '#dce7d55f', null);
+    inkShape(g, snowEdge, null, '#ecf0df6e');
+    g.restore();
+  }
+  const berryLeaves = new Path2D('M-11 3-9 0-11-3-6-2-7-6-3-5-2-9 1-6 5-8 5-4 10-5 8-1 11 1 8 4 10 6 5 5 2 7-1 5-4 7-6 4Z');
+  const berryHighlights = new Path2D('M-8-2Q-4-3-3 1Q-7 1-8-2ZM-3-6Q.5-6 1-.5Q-2-.5-3-6ZM2 0Q3-4 7-3Q6 0 2 0ZM-7 3Q-4 1-1 3Q-5 5-7 3ZM2 4Q4 1 7 2Q6 5 2 4Z');
+  const berryBranches = new Path2D('M-6 2Q-4 4-1 5Q1 2 1-5M-1 3 6-1M-2 5.5 4 3M5-1l2-1.5');
+  function berries(g, x, y, key, ripe, ink, snow, sway = 0) {
+    g.save();
+    g.translate(x + 10 + noise(key + 35) * 5, y + 11 + noise(key + 53) * 5);
+    const direction = noise(key + 82) > .5 ? 1 : -1;
+    g.scale(direction * (.82 + noise(key + 41) * .22), .74 + noise(key + 55) * .28);
+    objectShadow(g, 0, 4, 8, 2.4);
+    const bend = sway * direction, compression = Math.abs(sway) * .14;
+    g.transform(1, 0, bend, 1 - compression, -5 * bend, 5 * compression);
+    drawCachedSprite(g, berryPrints, Number(ripe) + 2 * Number(ink) + 4 * Number(snow), -13, -11, 26, 20,
+      brush => drawBerryPlate(brush, ripe, ink, snow));
+    g.restore();
+  }
+  function drawBerryPlate(g, ripe, ink, snow) {
+    inkMaterial(g, berryLeaves, ink ? '#465d51' : '#4b6348');
+    inkShape(g, berryHighlights, snow ? '#bdcdb9' : '#9aab79', null);
+    inkShape(g, berryBranches, null, '#313b29');
+    if (ripe) {
+      for (const [px, py, size] of [[-5.5,-1.8,1.7], [-3,.6,2.1], [-.8,-4.7,2], [3.9,-1.3,2.1], [6.1,1.2,1.62], [1.4,3.2,1.85]]) {
+        inkOval(g, '#b34f51', px, py, size, size * 1.02, true);
+        inkOval(g, '#eda18b', px - .49, py - .52, .68, .57);
+      }
+    }
+  }
   function flowerPatch(g, x, y, variant, biome, shade) {
-    if (noise(variant + 28) > .22 + shade / (shadeSteps * 2.8)) return;
-    const px = x + 4 + noise(variant + 9) * 13, py = y + 4 + noise(variant + 3) * 13;
-    const petals = biome === 'heath' ? '#b58c9c' : biome === 'upland' ? '#e6c77c' : '#e6d7a8';
-    for (let i = 0; i < 3; i++) {
-      const dx = (i - 1) * 2.45, dy = noise(variant + i * 73) * 3;
-      inkOval(g, '#556f43', px + dx, py + dy + 1.5, .55, 1.65);
-      inkOval(g, petals, px + dx - .3, py + dy, i === 1 ? 1.15 : .8, .75);
+    const bloom = noise(variant + 28);
+    if (bloom > .13 + shade / (shadeSteps * 3.8)) return;
+    const px = x + 5 + noise(variant + 9) * 11, py = y + 5 + noise(variant + 3) * 11;
+    const petals = biome === 'heath' || bloom < .09 ? '#b2939f' : biome === 'upland' ? '#d4b674' : '#ddd3ac';
+    const count = 2 + Math.floor(noise(variant + 78) * 3);
+    for (let i = 0; i < count; i++) {
+      const dx = (i - (count - 1) / 2) * 2.5, dy = noise(variant + i * 73) * 4;
+      const tip = px + dx, base = py + dy;
+      g.beginPath();
+      g.moveTo(tip + .8, base + 3);
+      g.quadraticCurveTo(tip + .6, base + .9, tip - .3, base - .3);
+      g.strokeStyle = '#363b28b0'; g.lineWidth = .56; g.stroke();
+      inkOval(g, petals, tip - .3, base, .68 + noise(variant + 90 + i) * .58, .62);
     }
   }
   const props = {
     cistern: [
-      ['#8d674a', 'M-9-5Q0-10 9-5L8 6Q0 11-8 6Z'],
-      ['#413f34', 'M-9-5Q0-10 9-5Q8 0 0 0Q-8 0-9-5Z'],
-      ['#776f5c', 'M-8 1Q0 5 8 1L8 4Q0 8-8 4Z'],
-      [null, 'M-5 0-4 3M5 0 4 3M0 5V8']
+      ['#9e7b5d', 'M-10-5Q-4-10 3-9L9-6 10-2 8 6Q3 10-4 8L-8 6Z'],
+      ['#c5a77c', 'M-10-5Q-6-10 2-9.6Q7-9 9.5-5Q8.2-.8.5-.25Q-7-.45-10-5Z'],
+      ['#3d5051', 'M-8.5-5Q-4.9-8.7 2-8.3Q6.3-8 8-5.3Q6.9-2.4.4-2Q-5.5-2-8.5-5Z'],
+      ['#697d7d', 'M-9 1Q-1 4 9 0L8.7 3Q1 7.5-8.7 4Z'],
+      [null, 'M-5-1-4 2M5-1 4 2M-4 5l.5 2m4-1.6-.4 2.4m3.3-2.7-.5 2.2']
     ],
     sleepSpot: [
       ['#6d5945', 'M-8-7-3-9 7-6 8 5 3 8-8 5Z'],
@@ -439,21 +909,28 @@
       ['#d9ba83', 'M-8 6-7-5-5-7-4-4-5 6ZM4 5 5-5 7-7 8-4 7 5Z']
     ],
     infirmary: [
-      ['#c5bda7', 'M-10 7L-9-6 0-15 10-6 10 7Z'],
-      ['#778677', 'M-11-5 0-15 11-5 6-5 0-9-6-5Z'],
-      ['#a2584c', 'M-2-3H1V0H4V3H1V6H-2V3H-5V0H-2Z']
+      ['#c5bda7', 'M-11 7-10-5-4-12 0-16 10-7 11 5 6 8-4 7Z'],
+      ['#8b8b76', 'M6-6 10-7 11 5 6 8 5-1Z'],
+      ['#667865', 'M-13-4-4-13 0-17 7-12 12-6 8-4 2-9-3-9-8-4Z'],
+      ['#e5d6b7', 'M-8-2-1-4 5-2 4 6-2 5-8 7Z'],
+      ['#9a493d', 'M-3.1-1 0-1.3.2 1.1 2.4.7 2.4 3.2.3 3.5.1 5-2.1 5.2-2.2 3.8-4.9 4.1-5 1.9-2.8 1.6Z'],
+      [null, 'M-10 2l1-.8m4-10 3-1.7m2-2.2 3 2.2m4 10.1 1-1.3 1 .8-.3 2.8-1.7.7Z']
     ],
     pantry: [
-      ['#98734e', 'M-10 7V-6L-6-12H6L10-6V7Z'],
-      ['#b48755', 'M-11-5-6-12H6L11-5Z'],
-      ['#67513e', 'M-4 7V-3H4V7Z'],
-      [null, 'M-2-2L2 6M2-2L-2 6']
+      ['#675746', 'M-10 6-9.6-5-5.4-12 5.9-12.5 10.1-6 10 6.8 7 8-7 7.5Z'],
+      ['#788477', 'M-11-4.4-6.1-12.2 6-12.6 11-5.3 7.8-3.1-7.9-3.4Z'],
+      ['#bc9363', 'M-8.1-1.4-1-1.8-1 6-8 6.45ZM.4-.2 7.9-.5 8 6.3.8 6.8Z'],
+      [null, 'M-7.8 1.15-1.2.9M-7.8 3.8-1.3 3.6M.6 2 7.8 1.8M.8 4.55 7.9 4.4'],
+      [null, 'M-11-4.4-7.9-3.4 7.8-3.1 11-5.3M-6.2-10.2 6.6-10.6']
     ],
     beacon: [
-      ['#7d6151', 'M-8 8-4-21H4L8 8H4L1-17H-1L-4 8Z'],
-      [null, 'M-6-2L5-12M-5-12L6-2'],
-      ['#916847', 'M-7-23H7L5-18H-5Z'],
-      ['#ebbf79', 'M-4-23Q-5-26-1-27L1-31 3-27 5-23Z']
+      ['#946e49', 'M-10 8-6-13-5-23-1-22-2-10-6 8ZM5 8 1-21 5-22 8-4 9 7Z'],
+      ['#755b4c', 'M-6-3 5-15 6-12-5 .9ZM-5-16 6-5 6-2-6-13Z'],
+      ['#97745a', 'M-7 5-6 2 7 1 7 4Z'],
+      ['#a57144', 'M-9-24-4-25 2-24 8-25 6-20-4-18-7-20Z'],
+      ['#b8683e', 'M-5-24Q-7-29-2-29L0-33Q3-30 3-26L5-28 6-24Z'],
+      ['#efd093', 'M-2-24Q-3-27 0-28L2-31 2-26 3-24Z'],
+      [null, 'M-7 5l1-5m1-8 1-4m9-7 1 5m.9 16.7.8 2.4M-5-23h5m8-1-3 1']
     ],
     pen: [
       ['#7b6048', 'M-2-9H2V8H-2Z'],
@@ -461,29 +938,21 @@
       [null, 'M-4-9H4M-4-6H4M-2-10V-6M2-10V-6']
     ],
     smelter: [
-      ['#5d6461', 'M2-10V-18H8V-7Z'],
-      ['#8c9484', 'M1-19H9V-16H1Z'],
-      ['#6b746b', 'M-9 7V-5Q-9-12 0-13 8-13 10-5V7Z'],
-      ['#9ea18b', 'M-7-6Q-5-11 1-11Q5-11 7-8L4-7Z'],
-      ['#443b34', 'M-6 7V1Q-5-5 0-5 5-5 6 1V7Z'],
-      ['#e58952', 'M-4 6Q-4 3-1 1L0 3 2 0 4 6Z'],
-      ['#f7cf86', 'M-2 6L1 3 2 6Z'],
-      [null, 'M-8-4H8M-8 1H-6M6 1H9M-9 7H10']
-    ],
-    stonecutter: [
-      ['#715b48', 'M-10 0H10V8H7V5H-7V8H-10Z'],
-      ['#a68b6a', 'M-11 0-8-5H10L11 0V3H-11Z'],
-      ['#8b9da0', 'M-8-3-6-9-1-10 4-8 3-2-3 0Z'],
-      ['#bbc9c5', 'M-6-8-1-10 3-8-3-6Z'],
-      ['#597987', 'M4-1V-6H6V-2L10-3V0H7V2H4Z'],
-      [null, 'M1-5L-3-3M8-3V-7']
+      ['#646969', 'M2-9 1-18 7-19 8-16 9-8Z'],
+      ['#92958a', 'M.3-20 8.6-20.5 9-17 1-16.5Z'],
+      ['#74776e', 'M-10 7-9-4Q-9-11-2-13L3-12Q10-13 11-4L10 6 3 8Z'],
+      ['#a8a78d', 'M-8-5Q-5-11 .2-11Q5-11 8-8L4-7-2-8Z'],
+      ['#463b38', 'M-6 6-7 2Q-6-5 0-5L4-3 6 1 6 7Z'],
+      ['#9b4c39', 'M-5 6-4 3-1 3 1 4 3 2 5 5 4 6Z'],
+      ['#d58758', 'M-3.8 5-2.7 4.1-1 4.45-2 5.2ZM1.3 5.6 2.4 4.65 3.9 5.1 3 5.7Z'],
+      [null, 'M-8-4H8M-9 1l2-.5m13 1 3-.8M-9 7l7-.4m8 .4 4-.8M4-15l.3 2.3m2-2.5.6 3']
     ],
     gearBench: [
       ['#604a40', 'M-10 0H10V8H6V4H-6V8H-10Z'],
       ['#c5a176', 'M-11-1-8-6H9L11-1V2H-11Z'],
-      ['#574b42', 'M-2-3H3V-8L6-10 9-9 7-5H5V0H-2Z'],
-      ['#b1b9ad', 'M5-10H9L8-7 4-6 3-8Z'],
-      [null, 'M-8-3H-4M-8 0H-2']
+      ['#4c575c', 'M-8-10L-2-12H9L8-8 4-7 5-4 7-3H-4L-2-5-2-8Z'],
+      ['#b8c5bc', 'M-2-12H9L7-10H-5Z'],
+      [null, 'M-9-2L-5-1M-8 1H-2M3-6L4-4']
     ],
     grave: [
       ['#695846', 'M-9 2Q-8-3-1-4Q6-4 9 0L8 6Q2 9-7 6Z'],
@@ -491,44 +960,31 @@
       ['#888981', 'M-3 1V-6Q-3-9 0-9Q3-9 3-6V1Z'],
       [null, 'M0-7V-2M-1.5-5H1.5M-7 3L-4 4M5 3L7 2']
     ],
-    butcherTable: [
-      ['#694a3b', 'M-10-4H10V8H7V3H-7V8H-10Z'],
-      ['#b18763', 'M-11 0-9-7H9L11 0V3H-11Z'],
-      ['#e3b388', 'M-9-5H0L1 1H-10Z'],
-      ['#b96854', 'M-8-3Q-7-6-3-4Q1-5 0-1Q-4 1-8-1Z'],
-      ['#e29e82', 'M-8-3Q-5-4-3-2L-1-2Q-6 0-8-2Z'],
-      ['#bbcac0', 'M1-3L5-8H10L9-4 4-1Z'],
-      [null, 'M0 1L3-3M6-6L8-6']
-    ],
-    kitchen: [
-      ['#865b44', 'M-10 0H10V8H7V5H-7V8H-10Z'],
-      ['#bb8d5f', 'M-11 1-9-5H9L11 1V3H-11Z'],
-      ['#e3bb82', 'M-8-3H-2V0H-9Z'],
-      ['#8ba7a4', 'M1-6H9L8-2Q5 0 2-2Z'],
-      ['#ced8c3', 'M1-6Q1-9 5-9T9-6Q5-4 1-6Z'],
-      [null, 'M4-9V-11H6V-9M0-5H1M9-5H11']
-    ],
     stove: [
-      ['#a66348', 'M-9 2H9L5 7H-5Z'],
-      ['#8c5b49', 'M-10-4Q0-1 10-4L7 3Q0 7-7 3Z'],
-      ['#e6a85f', 'M-4-3Q-5-6-1-8L0-6 2-10Q5-5 4-3Z']
+      ['#785048', 'M-7 1-5 2-5 7-7 7ZM5 1 7 0 7 6 5 7ZM-1 4H1V8H-1Z'],
+      ['#af6f50', 'M-10-2Q0-6 10-2L7 3Q0 7-7 3Z'],
+      ['#d98d58', 'M-10-3Q-9-7 0-7Q9-7 10-3Q8 1 0 1Q-8 1-10-3Z'],
+      ['#4c3738', 'M-8-3Q-5-6 0-5.6Q5-6 8-3Q6-.6 0-.6Q-6-.6-8-3Z'],
+      ['#a05744', 'M-6.1-2.8-3.6-4.3-1.25-2.8.4-4.9 2.9-3.7 5.2-4.15 7-2.85 3.6-1.4-1.2-1.4Z'],
+      ['#dd9465', 'M-3.75-2.85-2.5-3.4-.7-2.8-1.9-2.15ZM.85-2.95 2.55-3.7 4.1-2.85 2.1-2.1Z'],
+      ['#efb17f', 'M-9-2Q-6 2-1 1L1 2Q5 1 8-1Q6 3 0 3Q-5 3-9-2Z']
     ],
     lamp: [
       ['#94734e', 'M-4 7H4L2 5 1-2H-1L-2 5Z'],
       ['#d4a965', 'M-5-5-3-10H3L5-5 3-1H-3Z'],
-      ['#fff1ba', 'M-1-2V-7Q1-8 2-5L1-2Z']
+      ['#835d46', 'M-1.2-2.1-1.05-5 1.65-4.7 1.45-2Z']
     ],
     shelf: [
-      ['#976c4b', 'M-10 8V-9H10V8H7V-6H-7V8Z'],
-      ['#64615a', 'M-7 5V-6H7V5Z'],
-      ['#c09c6b', 'M-6 3V-1H-1V3ZM1 3V-3H5V3Z'],
-      [null, 'M-8 5H8']
+      ['#9e7858', 'M-10.5 8-10.2-10-7.2-13 9.3-12.8 10.5-10 10.3 8 7.6 8.3 7.5-9-7.3-8.5-7.6 8.2Z'],
+      ['#5b594f', 'M-7.4 5.7-7.2-8.7 7.6-8.9 7.65 5.5Z'],
+      ['#a8a47f', 'M-6.1-2.7-6.5-6.9-2.2-7.2-1.55-2.8ZM1-2.8.8-5.8 5.9-6.1 5.55-2.8Z'],
+      ['#c5a374', 'M-5.9 5.7-6.45.95-1.25.65-1.6 5.6ZM.9 5.6.65 2.3 6.15 1.6 5.95 5.6Z'],
+      ['#ca9c6d', 'M-8.75-2.9 8.6-3.1 8.25-.8-8.45-.53ZM-8.55 5.45 8.45 5.2 8.5 7.2-8.7 7.55Z']
     ],
-    table: [
-      ['#795c46', 'M-8 7V3H8V7Z'],
-      ['#bb946c', 'M-10-6Q-10-8-7-8H7Q10-8 10-6V1H-10Z'],
-      ['#e6d9b0', 'M-7-6Q-5-8-3-6V-3H-7ZM3-6Q5-8 7-6V-3H3Z'],
-      [null, 'M-8 5H8']
+    bench: [
+      ['#795c46', 'M-8 1H8V7H6V4H-6V7H-8Z'],
+      ['#bf996d', 'M-9-3H9V2H-9Z'],
+      [null, 'M-7-1H7']
     ],
     stump: [
       ['#745540', 'M-7 6-5 1-4-2H4L5 1 7 5 3 4 2 7-1 6-4 7Z'],
@@ -536,12 +992,16 @@
       [null, 'M-2-1Q0-2 2-1']
     ],
     spring: [
-      ['#58857e', 'M-10 3Q-12-3-5-5 2-8 8-3Q13 3 8 7L-5 8Z'],
-      [null, 'M-7 2Q-3-2 1 0T7 1M-3 5Q1 2 5 4']
+      ['#777665', 'M-12 3-11-1-7-5 0-7 3-6 7-7 11-3 12 2 9 6 4 8-5 7-9 8Z'],
+      ['#577d76', 'M-10 1-7-3-2-4 4-5 8-3 10 1 6 5-2 6-8 4Z'],
+      ['#a3af93', 'M-10 2-7 4-5 5-9 6-12 4ZM5-5 9-5 11-2 8-1Z'],
+      [null, 'M-7 1Q-4-1 0 0T7 .5M-4 3Q.1 1 4 2.8M-9-2l.6-4m1.3 2.5 1.1-4M7 5l2-1.6']
     ],
     fishing: [
-      ['#c5d0ae', 'M-8 2Q-3-5 3 0L8-3V4L3 2Q-2 7-8 2Z'],
-      [null, 'M-10 7Q-5 5-2 7T6 7']
+      ['#a1825c', 'M-11-4-7-6-3-5-3-1-5 2-9 1-11 3Z'],
+      [null, 'M-9-5l.3 6m2-6.5-.3 6.7m2.3-6.3-.3 4.9m-4 1-.2 3'],
+      ['#aebca4', 'M-4 3Q1-2 5 .4L9-2 9 4 5 3.2Q2 6-4 3Z'],
+      [null, 'M-10 7Q-5 5-2 7T6 7M-2 3h.1m3-1 1 1.3']
     ],
     ruins: [
       ['#8d7968', 'M-11 5-9-7-5-10-2-5 2-5 5-9 9-7 11 7 2 8-2 4-5 7Z'],
@@ -573,24 +1033,38 @@
   };
   const propPaths = Object.fromEntries(Object.entries(props).map(([type, parts]) =>
     [type, parts.map(([fill, shape]) => [fill, new Path2D(shape)])]));
-  const wideKitchen = [
-    ['#865b44', 'M-20-2H20V8H16V5H-16V8H-20Z'],
-    ['#bb8d5f', 'M-22 0-19-7H19L22 0V3H-22Z'],
-    ['#e3bb82', 'M-18-5H-6V0H-19Z'],
-    ['#7a9c6a', 'M-17-3Q-13-5-9-3L-10-1H-16Z'],
-    ['#61918b', 'M5-6H18L17-2Q12 1 7-2Z'],
-    ['#b8c9a4', 'M5-6Q6-10 12-10T18-6Q12-4 5-6Z'],
-    ['#b26e51', 'M-3-2V-7Q1-9 4-7L3-2Z'],
-    [null, 'M11-10V-12H13V-10M4-5H6M17-5H19M-3 1V3M-18 5H-5M0 5H16'],
-    ['#dfb477', 'M-3-7Q1-9 4-7Q1-5-3-7Z']
-  ].map(([fill, shape]) => [fill, new Path2D(shape)]);
-  function drawWideKitchen(g, x, y, rotation = 0) {
+  const stoveOven = new Path2D('M-7 2V-.7Q-5-3 0-3.1Q5-3.1 7-.6V2.8L2 3.5Z');
+  const stovePot = new Path2D('M-7.5-6.5-6-7.7H6L7.8-6.5 6-4.9 5.2-.7Q0 2.4-5.3-.35L-6.1-4.9Z');
+  const stovePotShade = new Path2D('M-.2.5Q3.1-1 3.8-4.5L6-5.1 5.2-.7Q2.7 1.5-.2.5Z');
+  function drawCookingStove(g, x, y, rotation, cells) {
+    const [dx, dy] = tableAxis('kitchen', rotation);
+    const halfSpan = (cells - 1) * T / 2;
+    const { width, depth, front, surface, edge, glint } = tableArt[Number(dy !== 0)][cells - 1];
     g.save();
-    g.translate(x + T / 2, y + T / 2);
-    g.rotate(rotation * Math.PI / 2);
-    g.translate(T / 2, 0);
-    inkOval(g, '#291e254a', 0, 7, 21, 2.5);
-    for (const [fill, shape] of wideKitchen) inkShape(g, shape, fill);
+    g.translate(x + T / 2 + dx * halfSpan, y + T / 2 + dy * halfSpan);
+    objectShadow(g, 0, 2, width * .54, depth * .53);
+    inkMaterial(g, edge, '#534845');
+    inkMaterial(g, surface, '#697779');
+    inkShape(g, glint, null, '#c6c7ae');
+    g.save();
+    g.translate(0, front);
+    inkShape(g, stoveOven, '#292924', '#a28872');
+    inkOval(g, '#c6865b', 0, -.55, 2.9, .65);
+    g.restore();
+    g.translate(0, tableTopY);
+    if (cells > 1) {
+      const offset = (cells - 1) * 7 + 7;
+      for (const shift of [-offset, offset]) {
+        const burnerX = dy ? 0 : shift, burnerY = dy ? shift : 0;
+        inkOval(g, '#303e3e', burnerX, burnerY, 6, 2.85, true);
+        inkOval(g, '#9d9b80', burnerX, burnerY, 3.85, 1.43);
+      }
+    }
+    g.scale(1.15, 1.15);
+    inkMaterial(g, stovePot, '#ca855a');
+    inkShape(g, stovePotShade, '#915945', null);
+    inkOval(g, '#ecbf80', 0, -6.4, 5.8, 1.92, true);
+    inkOval(g, '#573e31', 0, -8.1, 1.75, .91, true);
     g.restore();
   }
   const bedShape = roundedPath(-7, -10, 14, 18, 2);
@@ -598,39 +1072,224 @@
   const quiltShape = roundedPath(-5, -3, 10, 9, 1.5);
   const quiltFold = new Path2D('M-4-1H4M-2-1V5M3-1V5');
   const medicalCross = new Path2D('M-1-1H1V1H3V3H1V5H-1V3H-3V1H-1Z');
-  function drawProp(g, x, y, type, tick, ready, rotation) {
+  const treatmentQuilt = new Path2D('M-1.6-2.7 1.4-2.9 1.55-.05 4.35.1 4.2 2.8 1.5 2.65 1.5 5.25-1.4 5.4-1.6 2.65-4.25 2.8-4.4.1-1.45-.05Z');
+  const medicalBadge = new Path2D('M0-5Q3-5 4-2L4 2Q3 4 0 5Q-4 4-4 1V-2Q-4-4 0-5Z');
+  function drawMedicalBadge(g, x, y, stable) {
+    g.save();
+    g.translate(x, y);
+    inkShape(g, medicalBadge, stable ? '#456654' : '#954b40');
+    g.translate(0, -2);
+    g.scale(.75, .75);
+    inkShape(g, medicalCross, paperLight, null);
+    g.restore();
+  }
+  const tableTypes = new Set(['table', 'researchBench', 'butcherTable', 'stonecutter']);
+  const worktops = {
+    table: ['#95684c', '#d9ad76', '#f8d3a9c5'],
+    researchBench: ['#5b635b', '#788374', '#bdc8ac'],
+    butcherTable: ['#79493e', '#a66e54', '#dfaa83'],
+    stonecutter: ['#535a60', '#7b8383', '#bac7bd'],
+    smelter: ['#5a4f49', '#79766a', '#b9aa89'],
+    gearBench: ['#665344', '#a3835f', '#ddbd88'],
+  };
+  const stumpSnow = new Path2D('M-5-2Q-4-5 0-5Q3-5.5 5-2L3-.6.7-1-2 .2-5-1Z');
+  function drawPropParts(g, art) {
+    for (const [i, [fill, shape]] of art.entries()) {
+      if (i === 0 && fill) inkMaterial(g, shape, fill);
+      else inkShape(g, shape, fill);
+    }
+  }
+  function drawProp(g, x, y, type, rotation, snow) {
+    if (Object.hasOwn(worktops, type)) {
+      drawTable(g, x, y, type, rotation, 1);
+      return;
+    }
     const art = propPaths[type], bed = type === 'bed' || type === 'hospitalBed';
-    if ((!art && !bed) || type === 'fishing' && tick < ready) return;
+    if (!art && !bed) return;
     g.save();
     g.translate(x + 12, y + 14);
     if (rotation) g.rotate(rotation * Math.PI / 2);
     if (bed) {
       const medical = type === 'hospitalBed';
-      inkOval(g, '#312b2a61', 1, 7, 7.5, 2.8);
-      inkShape(g, bedShape, '#a77755');
+      objectShadow(g, 0, 7, 7.5, 2.8);
+      inkMaterial(g, bedShape, '#a77755');
       inkShape(g, pillowShape, '#ede1c8');
-      inkShape(g, quiltShape, medical ? '#a8bca3' : '#6f96a8');
-      if (medical) inkShape(g, medicalCross, '#a6564c', null);
+      inkMaterial(g, quiltShape, medical ? '#c1cbb0' : '#6f96a8');
+      if (medical) inkShape(g, treatmentQuilt, '#9e4b45', null);
       else inkShape(g, quiltFold, null, '#b8ccd077');
     } else {
-      if (Object.hasOwn(C.builds, type) && type !== 'fishing') inkOval(g, '#312b2a58', 1, 7.3, 10, 2.7);
-      for (const [fill, shape] of art) inkShape(g, shape, fill);
+      if (Object.hasOwn(C.builds, type) && type !== 'fishing') objectShadow(g, 0, 7.3, 10, 2.7);
+      drawPropParts(g, art);
+      if (snow && type === 'stump') inkShape(g, stumpSnow, '#c6cbc1', '#675e53');
     }
     g.restore();
   }
   const longBed = roundedPath(-8, -20, 16, 40, 2);
   const longPillow = roundedPath(-5.5, -17, 11, 6, 1.7);
   const longQuilt = roundedPath(-6, -9, 12, 25, 2);
-  const benchSurface = roundedPath(-33, -8, 66, 16, 2);
-  const benchLegs = new Path2D('M-31 3H31V11H27V7H-27V11H-31Z');
-  const benchGrain = new Path2D('M-30-4H-12M12-4H30M-30 1H-13M13 1H30M-29 5H29');
-  const writingTop = roundedPath(-20, -8, 40, 16, 2);
-  const writingLegs = new Path2D('M-18 4H18V11H14V8H-14V11H-18Z');
-  const openNotes = new Path2D('M-13 3V-5Q-4-7 0-3Q5-6 10-4V3Q5 1 0 5Q-6 1-13 3Z');
+  const bookCover = new Path2D('M-12 3.3-10.4-6.5Q-5-7.8 0-4.1Q5-7.6 10.2-6.1L11.8 3.4Q5.5 2.9 0 6Q-5.1 2.9-12 3.3Z');
+  const openNotes = new Path2D('M-10.8 1.8-9.6-6.7Q-4.8-8 0-4.75Q4.6-8 9.25-6.6L10.6 1.9Q5.5 1.6 0 4.6Q-5.35 1.6-10.8 1.8Z');
+  const notesShadow = new Path2D('M0-4.75Q4.6-8 9.25-6.6L10.6 1.9Q5.5 1.6 0 4.6Z');
+  const notesLines = new Path2D('M0-4.4V4M-8-4.7Q-5.3-5.4-2.1-3.6M-8.3-1.2Q-5.5-1.9-2.3-.1M2-2.75Q5-4.9 7.8-4.6M2.4.4Q5.5-1.6 8.3-1.4');
+  const pageRibbon = new Path2D('M-.3 3.6 1.6 3.3 2.7 7 .9 6.5 .2 7.1Z');
+  const scrollCradle = new Path2D('M-5.5 2-5-4.4-3.5-6.5H3.7L5.5-4 5.3 2Z');
+  const scrolls = new Path2D('M-3.7-3.8-4.4-10.6Q-3.3-12.5-1.6-11L-1-4.2ZM.25-4.3.8-9.4Q3.1-10.9 3.7-9L3-4Z');
+  const cradleTrim = new Path2D('M-4.25-3.6Q0-3 4.3-3.7M-2.8-10.4-2.5-7.5M2.2-8.7l-.3 1.7');
+  const tableLeg = new Path2D('M-1.6-2H1.5L1.1 5-1.2 5.4Z');
+  const stonePier = new Path2D('M-3.15-1.9 2.5-2.1 3.1 4.55 .2 5.4-3.55 4.95Z');
+  const pierLight = new Path2D('M-2.5-.55-.5-.8-.4 3.9-2.6 4.1Z');
+  const butcherApron = new Path2D('M-5.2-1.5Q-1.2-1.05 5.1-1.75L4.6 2.4 4.95 6 1.7 5.15.3 6.9-4.8 5.65Z');
+  const apronCrease = new Path2D('M-3.4.05-3.6 4.65M2.95.1 2.8 2.8');
+  const choppingBlock = new Path2D('M-10-2-6.5-6.5 6.5-6.9 10-3.5 9.2 4.2-7.9 5.4-10 3Z');
+  const choppingFace = new Path2D('M-10-2-6.5-6.5 6.5-6.9 10-3.5 7.8 1.65-7.3 2.8Z');
+  const tableCleaver = new Path2D('M-7-3.9-4.2-5.1.5-5.6 1.7-.85 7.2-1.85 7.8 1.15 1.7 1.2 .9 2.35-6.6 2.7Q-8.6.1-7-3.9Z');
+  const cleaverEdge = new Path2D('M-7.1.6-.25-.55.55 1.7-6.2 2.1Z');
+  const tableStone = new Path2D('M-9 2-7.5-4-2.8-7.1 5.7-7.3 9-3.7 9 2.3 4.2 4.8-5.9 4.1Z');
+  const tableStoneFace = new Path2D('M-7.5-4-2.8-7.1 5.7-7.3 9-3.7 3.4-1-5.8-1.7Z');
+  const stoneGrooves = new Path2D('M-2.8-7.1-3.3-2.4-4.6.7M1.5-7.3 1.1-2 2 2.9M5.7-7.3 5.1-3.2 6.3.8');
+  const tableTopY = -5;
+  const tableAxes = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  function tableAxis(type, rotation = 0) {
+    // The dining table starts along the north–south axis.
+    return tableAxes[(rotation + Number(type === 'table')) & 3];
+  }
+  const tableArt = [false, true].map(vertical => [1, 2, 3].map(cells => {
+    const length = cells * T - (cells === 1 ? 5 : 8);
+    const width = vertical ? 18 : length, depth = vertical ? length : 16;
+    const left = -width / 2, top = tableTopY - depth / 2, front = top + depth;
+    const surface = roundedPath(left, top, width, depth, 1.8);
+    const edge = roundedPath(left + .6, front - 2, width - 1.2, 5.2, 1.25);
+    const apron = new Path2D();
+    apron.moveTo(left + 1.8, front + 1.5);
+    apron.lineTo(-left - 1.8, front + 1.5);
+    const boards = new Path2D();
+    for (const offset of [-2.7, 2.6]) {
+      if (vertical) {
+        boards.moveTo(offset, top + 1.8);
+        boards.quadraticCurveTo(offset - .7, tableTopY, offset + .3, front - 1.3);
+      } else {
+        boards.moveTo(left + 1.8, tableTopY + offset);
+        boards.quadraticCurveTo(0, tableTopY + offset - .85, -left - 1.7, tableTopY + offset + .15);
+      }
+    }
+    const glint = new Path2D();
+    glint.moveTo(left + 2.1, top + 3);
+    glint.quadraticCurveTo(left + 1.8, top + 1.2, left + 6, top + 1.35);
+    glint.lineTo(-left - 3, top + 1.2);
+    return { width, depth, front, surface, edge, apron, boards, glint };
+  }));
+  function drawTable(g, x, y, type, rotation, cells) {
+    const [dx, dy] = tableAxis(type, rotation);
+    const halfSpan = (cells - 1) * T / 2;
+    const deep = dy !== 0;
+    const { width, depth, front, surface, edge, apron, boards, glint } = tableArt[Number(deep)][cells - 1];
+    const [frame, top, light] = worktops[type];
+    g.save();
+    g.translate(x + T / 2 + dx * halfSpan, y + T / 2 + dy * halfSpan);
+    objectShadow(g, 0, 1.5, width * .53, depth * .53);
+    for (const sign of [-1, 1]) {
+      g.save();
+      g.translate(sign * (width / 2 - 3.7), front + 2);
+      if (type === 'stonecutter') {
+        inkMaterial(g, stonePier, '#636a70');
+        inkShape(g, pierLight, '#a4aaa2', null);
+      } else inkShape(g, tableLeg, sign < 0 ? top : frame);
+      g.restore();
+    }
+    inkMaterial(g, edge, frame);
+    inkShape(g, apron, null, top);
+    inkMaterial(g, surface, top);
+    inkShape(g, boards, null, frame);
+    inkShape(g, glint, null, light);
+    for (const sign of [-1, 1]) inkOval(g, '#8e6d59', sign * (width / 2 - 3.2), front - 2.5, .52, .45);
+    if (type === 'butcherTable') {
+      g.save();
+      g.translate(deep ? -1 : -9.9, front - .5);
+      inkMaterial(g, butcherApron, '#d7bf9c');
+      inkShape(g, apronCrease, null, '#a78c76');
+      g.restore();
+    }
+    g.translate(0, tableTopY);
+    if (type !== 'table') drawTableContents(g, type, dy !== 0, cells);
+    g.restore();
+  }
+  function drawTableContents(g, type, vertical, cells) {
+    const gap = cells > 1 ? 17 : 7;
+    if (type === 'researchBench') {
+      if (cells > 1) {
+        inkOval(g, '#333e3d', vertical ? 0 : gap, vertical ? gap : 0, 3.1, 2.7, true);
+        inkOval(g, '#a5b3a5', vertical ? 0 : gap, (vertical ? gap : 0) - 1.4, 1.57, .76);
+        g.save();
+        g.translate(vertical ? 0 : -gap - 1, vertical ? -gap : 0);
+        inkMaterial(g, scrollCradle, '#7e6550');
+        inkShape(g, scrolls, '#d6bb86');
+        inkShape(g, cradleTrim, null, '#9a8265');
+        g.restore();
+      }
+      if (cells === 1) g.scale(.8, .83);
+      inkMaterial(g, bookCover, '#76513d');
+      inkShape(g, openNotes, '#f3e0af');
+      inkShape(g, notesShadow, '#d4c098', null);
+      inkShape(g, notesLines, null, '#8a6c58');
+      inkShape(g, pageRibbon, '#a35348', null);
+    } else if (type === 'butcherTable') {
+      g.save();
+      g.translate(vertical ? 0 : -gap * .58, vertical ? -gap * .58 : 0);
+      if (cells === 1) g.scale(.66, .78);
+      inkMaterial(g, choppingBlock, '#986343');
+      inkMaterial(g, choppingFace, '#dfb084');
+      g.scale(.95, .82);
+      inkShape(g, meatCut, '#b25d53');
+      inkShape(g, meatMarbling, null, '#efcfb2');
+      g.restore();
+      g.translate(vertical ? 0 : gap * .67, vertical ? gap * .67 : 0);
+      g.rotate(-.43);
+      if (cells === 1) g.scale(.68, .68);
+      inkShape(g, tableCleaver, '#a7b7b5');
+      inkShape(g, cleaverEdge, '#d7dfcd', null);
+      inkOval(g, '#845a40', 4.3, -.15, 2.8, .8);
+    } else if (type === 'stonecutter') {
+      if (cells > 1) {
+        for (const offset of [-gap, gap]) {
+          g.save();
+          g.translate(vertical ? 0 : offset, vertical ? offset : 0);
+          g.scale(.49, .49);
+          inkMaterial(g, tableStone, '#777a72');
+          inkShape(g, tableStoneFace, '#aeb2a3', null);
+          g.restore();
+        }
+      }
+      inkMaterial(g, tableStone, '#626f72');
+      inkShape(g, tableStoneFace, '#c0c8b7');
+      inkShape(g, stoneGrooves, null, '#6d7f81');
+    } else if (type === 'gearBench') {
+      if (cells > 1) {
+        gearMark(g, 'buckler', vertical ? 0 : -gap - 5, vertical ? -gap - 5 : 0);
+        gearMark(g, 'pike', vertical ? 0 : gap + 5, vertical ? gap + 5 : 0, 1.12, vertical ? -1.28 : -.35);
+      }
+      g.translate(0, 2);
+      g.scale(cells > 1 ? 1.22 : .84, 1.15);
+      drawPropParts(g, propPaths.gearBench);
+    } else if (type === 'smelter') {
+      if (cells > 1) {
+        for (const offset of [-gap - 4, gap + 4]) {
+          g.save();
+          g.translate(vertical ? 0 : offset, vertical ? offset : 0);
+          inkOval(g, '#9d937d', 0, 0, 5.4, 3.1, true);
+          inkOval(g, '#5e564b', 0, -.55, 3.2, 1.75);
+          g.restore();
+        }
+      }
+      g.translate(0, 3.4);
+      g.scale(cells > 1 ? 1.22 : .85, 1.03);
+      drawPropParts(g, propPaths.smelter);
+    }
+  }
   const rackFrame = new Path2D('M-20 8V-8H20V8H17V-4H-17V8Z');
   const jerkyStrip = new Path2D('M-3-3Q0-5 3-3L2 2 3 6-1 7-3 3Z');
-  function drawSizedBuilding(g, x, y, type, rotation = 0) {
-    if (type === 'kitchen') { drawWideKitchen(g, x, y, rotation); return; }
+  function drawSizedBuilding(g, x, y, type, rotation = 0, cells, ink, snow) {
+    if (type === 'kitchen') { drawCookingStove(g, x, y, rotation, cells); return; }
+    if (Object.hasOwn(worktops, type)) { drawTable(g, x, y, type, rotation, cells); return; }
     const [width, height] = C.footprintSizes[type];
     g.save();
     g.translate(x + T / 2, y + T / 2);
@@ -641,18 +1300,9 @@
       inkOval(g, '#312b2a61', 1, 16, 8.5, 5);
       inkShape(g, longBed, floorMat ? '#987957' : '#a77755');
       inkShape(g, longPillow, floorMat ? '#c5a886' : '#ede1c8');
-      inkShape(g, longQuilt, floorMat ? '#c7a66b' : medical ? '#a8bca3' : '#6f96a8');
-      if (medical) inkShape(g, medicalCross, '#a6564c', null);
+      inkMaterial(g, longQuilt, floorMat ? '#c7a66b' : medical ? '#c1cbb0' : '#6f96a8');
+      if (medical) inkShape(g, treatmentQuilt, '#9e4b45', null);
       else inkShape(g, quiltFold, null, '#d7caa277');
-    } else if (type === 'researchBench') {
-      inkOval(g, '#312b2a61', 0, 9, 20, 3.2);
-      inkShape(g, writingLegs, '#735844');
-      inkShape(g, writingTop, '#bc9464');
-      inkShape(g, openNotes, '#efd6a5');
-      rect(g, '#9d7657', -9, -1, 6, .7);
-      rect(g, '#9d7657', 3, 0, 4, .7);
-      inkOval(g, '#3f4a48', 15, 2, 2.7, 2.2, true);
-      poly(g, '#d6e0cb', 15, 0, [[-3,1],[0,-5],[3,-5],[1,-1]]);
     } else if (type === 'dryingRack') {
       inkOval(g, '#312b2a61', 0, 8, 20, 3);
       inkShape(g, rackFrame, '#b08859');
@@ -661,28 +1311,12 @@
         inkShape(g, jerkyStrip, i % 2 ? '#ad6949' : '#9a4e42');
         g.restore();
       }
-    } else if (width === 3) {
-      const furnace = type === 'smelter';
-      inkOval(g, '#312b2a61', 1, 8, 31, 4);
-      inkShape(g, benchLegs, furnace ? '#565954' : '#715b48');
-      inkShape(g, benchSurface, furnace ? '#848575' : '#b38d67');
-      inkShape(g, benchGrain, null, '#5447388e');
-      drawProp(g, -12, -15, type, 0);
-      if (furnace || type === 'stonecutter') {
-        inkOval(g, '#a1a496', -22, -1, 6, 3, true);
-        inkOval(g, '#8c948a', 22, 1, 5, 3, true);
-      }
-      if (type === 'gearBench') {
-        gearMark(g, 'buckler', -21, -2, 1.1);
-        gearMark(g, 'pike', 20, -1, 1.25);
-        gearMark(g, 'sling', 10, 3, .62, .12);
-      }
     } else if (type === 'shelf') {
-      drawProp(g, -23, -13, type, 0);
-      drawProp(g, -1, -13, type, 0);
+      drawProp(g, -23, -13, type);
+      drawProp(g, -1, -13, type);
     } else {
       g.scale(1, 1.9);
-      drawProp(g, -12, -13, type, 0);
+      drawProp(g, -12, -13, type);
     }
     g.restore();
   }
@@ -711,8 +1345,9 @@
   function drawFence(g, x, y, mask) {
     g.save();
     g.translate(x + T / 2, y + T / 2);
-    inkShape(g, fenceRails[mask], '#b48d5e');
-    inkShape(g, fencePost, '#8d694b');
+    inkMaterial(g, fenceRails[mask], '#bd9365');
+    inkMaterial(g, fencePost, '#9a6e4c');
+    inkOval(g, '#d7ae7b', -.3, -3.4, 1.05, .6);
     g.restore();
   }
   function drawGateRails(g, open) {
@@ -741,8 +1376,6 @@
     door: ['#98714f', '#c6a17a', '#694836']
   };
   const doorFrame = roundedPath(-7.3, -5.1, 14.6, 10.2, 1.1);
-  const doorLeaf = roundedPath(-6.6, -4.4, 6.6, 8.8, .6);
-  const doorBoards = new Path2D('M-4.8-3V3M-2.9-3V3');
   const doorVertical = mask => Number(!!(mask & wallUp)) + Number(!!(mask & wallDown)) >
     Number(!!(mask & wallLeft)) + Number(!!(mask & wallRight));
   function drawWallRim(g, x, y, mask) {
@@ -752,18 +1385,32 @@
     g.fill(wallShapes[mask].rim);
     g.restore();
   }
-  function drawDoorLeaves(g, open) {
+  const oakDoorLeaf = new Path2D('M-8.6 3.8-8.1-9.7-3.1-10.4 8.4-10 8.6 3.1 3.8 4.3Z');
+  const oakDoorBoards = new Path2D('M-4.9-9.65-5 3.25M-.25-9.83-.05 3.15M4.3-9.75 4.05 3.3M-7.5 2.45 7 2.3');
+  const ironDoorBands = new Path2D('M-8-7.2 8-7.55 8.15-5.8-7.95-5.4ZM-8-1.6 8.15-1.85 8.15-.2-8 .25Z');
+  const stoneDoorJambs = new Path2D('M-11.75 4.35-11.7-12.5-9.65-13.45-7.8-12.2-7.75 4.2-9.05 5.2ZM7.9 4.5 7.85-12.25 9.55-13.15 11.6-12.25 11.55 4.1 9.8 5.05Z');
+  const doorLintel = new Path2D('M-12.35-14-11.8-16.85-5.4-17.3 2.8-17 11.95-17.4 12.2-14.05 7.65-13.5-4.8-13.85Z');
+  const doorJambGlint = new Path2D('M-10.65-11.6-10.8 2.4M8.8-11.6 8.75 2.45M-10.5-16.1 1.5-16.14 10.6-16.35');
+  function drawUprightDoor(g, rotation, open) {
     g.save();
-    g.clip(doorFrame);
-    for (const side of [1, -1]) {
-      g.save();
-      g.scale(side, 1);
-      g.translate(-5.4 * open, 0);
-      inkShape(g, doorLeaf, '#c19465');
-      inkShape(g, doorBoards, null, wallFinish.door[2]);
-      inkOval(g, '#ead39a', -1.4, .1, .64, .88, true);
-      g.restore();
+    if (rotation & 1) g.transform(.35, -.72, 0, 1, 0, 0);
+    rect(g, '#988571', -9, 3.2, 18, 2.1);
+    const leaf = 1 - .92 * open;
+    g.save();
+    g.translate(-8.5 * (1 - leaf), 0);
+    g.scale(leaf, 1);
+    inkMaterial(g, oakDoorLeaf, '#ae825a');
+    inkShape(g, oakDoorBoards, null, '#76563f');
+    inkShape(g, ironDoorBands, '#6d716c', '#403c38');
+    if (open < .7) {
+      inkOval(g, '#dab47a', 5.4, -.35, 1.15, 1.45, true);
+      inkOval(g, '#d3b39a', -5.95, -6.3, .68, .54);
+      inkOval(g, '#d3b39a', 5.9, -6.5, .68, .54);
     }
+    g.restore();
+    inkMaterial(g, stoneDoorJambs, '#7b6e61');
+    inkMaterial(g, doorLintel, '#a08c72');
+    inkShape(g, doorJambGlint, null, '#ceba97');
     g.restore();
   }
   function drawWallFace(g, type, x, y, mask, snow, rotation, leaves = true) {
@@ -773,14 +1420,28 @@
     g.fillStyle = face;
     g.fill(wallShapes[mask].face);
     if (type === 'door') {
-      g.rotate((rotation ?? Number(doorVertical(mask))) * Math.PI / 2);
-      inkShape(g, doorFrame, '#514438');
-      if (leaves) drawDoorLeaves(g, 0);
+      const turn = rotation ?? Number(doorVertical(mask));
+      if (leaves) drawUprightDoor(g, turn, 0);
+      else {
+        g.rotate(turn * Math.PI / 2);
+        inkShape(g, doorFrame, '#514438');
+      }
     } else {
       const horizontal = !mask || (mask & (wallLeft | wallRight)) !== 0;
       const vertical = mask & (wallUp | wallDown);
       const left = mask & wallLeft ? -T / 2 : -4, right = mask & wallRight ? T / 2 : 4;
       const top = mask & wallUp ? -T / 2 : -4, bottom = mask & wallDown ? T / 2 : 4;
+      g.save();
+      g.clip(wallShapes[mask].face);
+      if (horizontal) {
+        rect(g, '#efd1a52a', left - .75, -5.6, right - left + 1.5, 2.3);
+        rect(g, '#483c483a', left - .75, 4.2, right - left + 1.5, 1.4);
+      }
+      if (vertical) {
+        rect(g, '#efd1a529', -5.6, top - .75, 2.3, bottom - top + 1.5);
+        rect(g, '#483c483a', 4.2, top - .75, 1.4, bottom - top + 1.5);
+      }
+      g.restore();
       g.lineCap = 'butt';
       g.lineWidth = 1;
       g.strokeStyle = snow ? '#dbdfcb' : light;
@@ -792,6 +1453,15 @@
       g.beginPath();
       if (horizontal) { g.moveTo(left, 4); g.lineTo(right, 4); }
       if (vertical) { g.moveTo(4, top); g.lineTo(4, bottom); }
+      g.stroke();
+      g.lineWidth = .55;
+      g.beginPath();
+      if (horizontal) for (let x = left + 1; x < right - 1; x += 3) {
+        g.moveTo(x, 3.8); g.lineTo(x + 1.6, 2.2);
+      }
+      if (vertical) for (let y = top + 1; y < bottom - 1; y += 3) {
+        g.moveTo(3.8, y); g.lineTo(2.2, y + 1.6);
+      }
       g.stroke();
       if (type === 'ironWall') {
         inkOval(g, light, -2, 0, .75, .7);
@@ -814,48 +1484,85 @@
   }
   function paintFloor(g, x, y, index, type) {
     const tiled = type === 'tileFloor', stone = type === 'stoneFloor';
-    const spacing = tiled ? 6 : stone ? 8 : 5;
-    rect(g, tiled ? '#b6a48c' : stone ? '#8d9082' : '#a98762', x, y, T, T);
+    const spacing = stone ? 8 : 6;
+    rect(g, tiled ? '#c1ab96' : stone ? '#9097a2' : '#9d7c59', x, y, T, T);
     g.save();
     g.translate(x, y);
     if (!tiled && !stone) {
-      rect(g, '#ddb68a38', 0, 1, T, 4);
-      rect(g, '#684a3245', 0, 10, T, 4);
-      rect(g, '#ddb68a31', 0, 16, T, 4);
+      for (let row = 0; row < T; row += spacing) {
+        const phase = row * 2 + Math.floor(y / T) * 7;
+        const joint = ((phase - x) % 36 + 36) % 36;
+        const leftTone = noise(Math.floor((x - phase) / 36) + (y + row) * 173);
+        const rightTone = noise(Math.floor((x + joint - phase) / 36) + (y + row) * 173);
+        rect(g, leftTone > .51 ? '#f2cc9331' : '#55413b25', 0, row, Math.min(joint, T), spacing);
+        if (joint < T) rect(g, rightTone > .51 ? '#f2cc9331' : '#55413b25', joint, row, T - joint, spacing);
+        rect(g, '#f4d0a548', 0, row + .85, T, .56);
+        rect(g, '#5941393d', 0, row + 5.2, T, .65);
+      }
     }
     g.lineWidth = .65;
-    g.strokeStyle = tiled || stone ? '#51493e87' : '#72523b';
+    g.strokeStyle = tiled || stone ? '#62586b70' : '#75513e8a';
     g.beginPath();
     for (let row = 0; row < T; row += spacing) {
       g.moveTo(0, row + .4); g.lineTo(T, row + .4);
       if (tiled || stone) {
-        for (let column = (stone && row % 16 ? 4 : 0); column < T; column += spacing) {
+        for (let column = (stone && (y + row) % 16 ? 4 : 0); column < T; column += spacing) {
           g.moveTo(column + .3, row); g.lineTo(column + .3, row + spacing);
         }
       } else {
-        const start = 2 + (row + index) % 11;
-        g.moveTo(start, row + 2); g.quadraticCurveTo(start + 4, row + 2.5, start + 8, row + 2);
+        const joint = ((row * 2 + Math.floor(y / T) * 7 - x) % 36 + 36) % 36;
+        if (joint < T) { g.moveTo(joint + .4, row); g.lineTo(joint + .4, row + spacing); }
+        const start = 2 + Math.floor(noise(row + index) * 12);
+        g.moveTo(start, row + 3.2); g.quadraticCurveTo(start + 4, row + 2.3, start + 8, row + 3);
       }
     }
     g.stroke(); g.restore();
   }
-  function roomEdges(g, x, y, col, row, tiles) {
-    for (const edge of edges) {
-      const [, , , dc, dr] = edge;
-      if (wallType(neighbor(tiles, col + dc, row + dr)?.type)) {
-        fadeEdge(g, x, y, edge, 7, '#382d2596', '#382d2500');
+  const floorQuadrants = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  function floorUnderWall(g, x, y, col, row, tiles, indoors, ink) {
+    const half = T / 2;
+    const surface = (dx, dy) => {
+      const tile = neighbor(tiles, col + dx, row + dy);
+      if (!tile || wallType(tile.type)) return null;
+      if (tile.floor) return tile.floorKind ?? 'floor';
+      return indoors[(row + dy) * W + col + dx] ? 'earth' : null;
+    };
+    const west = surface(-1, 0), east = surface(1, 0);
+    const north = surface(0, -1), south = surface(0, 1);
+    const materials = new Map();
+    for (const [dx, dy] of floorQuadrants) {
+      const horizontal = dx < 0 ? west : east, vertical = dy < 0 ? north : south;
+      // Only a corner made of two wall arms shares the diagonally adjacent room.
+      const corner = wallType(neighbor(tiles, col + dx, row)?.type) &&
+        wallType(neighbor(tiles, col, row + dy)?.type) ? surface(dx, dy) : null;
+      const sides = [horizontal, vertical, corner];
+      const material = sides.find(side => side && side !== 'earth') ?? sides.find(Boolean);
+      if (!material) continue;
+      if (!materials.has(material)) materials.set(material, new Path2D());
+      materials.get(material).rect(x + (dx > 0 ? half : 0), y + (dy > 0 ? half : 0), half, half);
+    }
+    for (const [material, area] of materials) {
+      if (material === 'earth') {
+        g.fillStyle = ink ? '#a38a69' : '#887252';
+        g.fill(area);
+      } else {
+        g.save();
+        g.clip(area);
+        paintFloor(g, x, y, row * W + col, material);
+        g.restore();
       }
     }
   }
   let groundKey = '';
   const artTiles = {};
-  function projectArt(g, x, y, type, rotation) {
+  function projectArt(g, x, y, type, rotation, ink) {
     const tile = artTiles[type] ?? (artTiles[type] = { type, variant: 0, ready: 0 });
     if (type === 'fence') drawFence(g, x, y, wallLeft | wallRight);
     else if (type === 'fenceGate') drawGateFrame(g, x, y, rotation ?? 0, true);
     else if (Colony.floors.includes(type)) paintFloor(g, x, y, 0, type);
+    else if (type === 'roof') paintRoofTile(g, x, y);
     else {
-      sprite(g, x, y, 0, rotation === undefined ? tile : { ...tile, rotation }, 0);
+      sprite(g, x, y, 0, rotation === undefined ? tile : { ...tile, rotation }, false, ink);
       if (wallType(type)) {
         const mask = type === 'door' ? 0 : wallLeft | wallRight;
         drawWallRim(g, x, y, mask);
@@ -863,27 +1570,28 @@
       }
     }
   }
-  function buildThumb(type) {
+  function buildThumb(type, graphics) {
     const canvas = document.createElement('canvas');
     canvas.className = 'build-art';
     canvas.width = 64; canvas.height = 68;
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
-    if (C.footprintSizes[type]) {
-      const [width, height] = C.footprintSizes[type];
+    const ink = graphics === 'ink', footprint = C.footprintSizes[type];
+    if (footprint) {
+      const [width, height] = footprint;
       const scale = Math.min(60 / (width * T), 57 / (height * T));
       g.translate((64 - width * T * scale) / 2, (68 - height * T * scale) / 2);
       g.scale(scale, scale);
-      drawSizedBuilding(g, 0, 0, type);
-      return canvas;
+      drawSizedBuilding(g, 0, 0, type, 0, width * height, ink);
+    } else {
+    const tall = ['hut', 'damagedHut', 'beacon', 'ruins', 'oldMill', 'door'].includes(type);
+      g.translate(tall ? 10 : 8, tall ? 38 : 18);
+      g.scale(tall ? 1.8 : 2, tall ? 1.8 : 2);
+      projectArt(g, 0, 0, type, undefined, ink);
     }
-    g.scale(2, 2);
-    if (type === 'beacon') { g.translate(6, 15); g.scale(.8, .8); }
-    else g.translate(4, 9);
-    projectArt(g, 0, 0, type);
     return canvas;
   }
-  function planMark(g, x, y, type, color, connected = () => false, rotation) {
+  function planMark(g, x, y, type, color, connected = () => false, rotation, ink) {
     g.strokeStyle = color;
     g.fillStyle = color;
     const outline = (dx, dy, w, h) => g.strokeRect(x + dx + .5, y + dy + .5, w, h);
@@ -908,19 +1616,17 @@
     } else if (rotation !== undefined && Colony.rotatableBuilds.includes(type)) {
       g.save();
       g.globalAlpha = .82;
-      projectArt(g, x, y, type, rotation);
+      projectArt(g, x, y, type, rotation, ink);
       g.restore();
       outline(1, 1, 21, 21);
     } else if (type === 'barricade') {
-      projectArt(g, x, y, type);
+      projectArt(g, x, y, type, undefined, ink);
       outline(2, 2, 19, 19);
     } else if (type === 'bed') {
       outline(6, 3, 11, 17); outline(8, 5, 7, 4);
     } else if (Colony.floors.includes(type)) {
       outline(4, 4, 15, 15);
       g.fillRect(x + 5, y + 9, 14, 1); g.fillRect(x + 5, y + 14, 14, 1);
-    } else if (type === 'table') {
-      outline(4, 6, 15, 7); outline(7, 16, 9, 2);
     } else if (type === 'stockpile') {
       outline(3, 5, 17, 13);
       g.fillRect(x + 7, y + 9, 10, 1); g.fillRect(x + 11, y + 13, 2, 4);
@@ -931,6 +1637,12 @@
       inkOval(g, color, x + 9, y + 10, 2.5, 2.5, true);
       inkOval(g, color, x + 15, y + 10, 2.5, 2.5, true);
       inkOval(g, color, x + 12, y + 15, 2.7, 2.7, true);
+    } else if (type === 'fish') {
+      g.beginPath();
+      g.ellipse(x + 12, y + 12, 6, 3, 0, 0, 2 * Math.PI);
+      g.moveTo(x + 16, y + 12); g.lineTo(x + 20, y + 8); g.lineTo(x + 20, y + 16); g.closePath();
+      g.stroke();
+      rect(g, color, x + 9, y + 11.6, 1, 1);
     } else if (type === 'mineArea') {
       g.beginPath(); g.moveTo(x + 7, y + 18); g.lineTo(x + 15, y + 8);
       g.moveTo(x + 9, y + 7); g.lineTo(x + 15, y + 8); g.lineTo(x + 19, y + 13); g.stroke();
@@ -940,7 +1652,7 @@
     } else if (Object.hasOwn(Colony.builds, type)) {
       g.save();
       g.globalAlpha = .82;
-      projectArt(g, x, y, type);
+      projectArt(g, x, y, type, undefined, ink);
       g.restore();
       outline(1, 1, 21, 21);
     } else {
@@ -959,6 +1671,32 @@
     }
     g.strokeStyle = color;
     g.strokeRect(left * T + .5, top * T + .5, (right - left + 1) * T - 1, (bottom - top + 1) * T - 1);
+  }
+  const shingleSeams = new Path2D('M0 5.8Q6 4.8 12 5.8T24 5.8M0 12Q6 11 12 12T24 12M0 18.5Q6 17 12 18.5T24 18.5M7 0l.5 5.3m10-5.3.8 5m-6.7.5 1 6m-8.2.2.7 6.4m12.2-6.5 1 6.4m-7.9.4.4 5.5');
+  const shingleGrain = new Path2D('M2 3l2.5-.55m9 1.2 2-1.1M7.5 9.5l2.1-.7m8 1.2 3-.8M6.5 16l2.4-.8m4.5-.2 1.8-.7M15 22l2.7-1.1m2.5 1.4 2-.7');
+  function paintRoofTile(g, x, y) {
+    g.save();
+    g.translate(x, y);
+    rect(g, '#a4604e', 0, 0, T, T);
+    rect(g, '#be7b5b54', 0, 1, T, 4);
+    rect(g, '#5f40394f', 0, 18, T, 6);
+    inkShape(g, shingleSeams, null, '#653e36');
+    inkShape(g, shingleGrain, null, '#d79c739f');
+    g.restore();
+  }
+  function drawRoofLayer(g, covered, left, right, top, bottom, daylight) {
+    g.save();
+    g.globalAlpha = .98;
+    for (let row = top; row < bottom; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col;
+      if (!covered[pos]) continue;
+      const x = col * T, y = row * T;
+      paintRoofTile(g, x, y);
+      if (!covered[pos + W]) rect(g, '#4d3440', x, y + T - 1.6, T, 1.6);
+      if (!covered[pos - W]) rect(g, '#efbc806d', x, y, T, .9);
+      rect(g, 'rgba(25,34,65,' + .33 * (1 - daylight) + ')', x, y, T, T);
+    }
+    g.restore();
   }
   function selectionEllipse(g, x, y, rx, ry, color) {
     g.save();
@@ -1003,7 +1741,7 @@
     const snow = s.weather === 'cold';
     if (overviewState === s && overviewTick === s.tick && overviewInk === ink && overviewSnow === snow) return;
     if (overview.width !== W || overview.height !== H) { overview.width = W; overview.height = H; }
-    const image = overviewContext.createImageData(W, H), palette = ink ? inkPalettes : valleyPalettes;
+    const image = overviewContext.createImageData(W, H), palette = ink ? inkPalettes : classic() ? classicPalettes : valleyPalettes;
     const symbols = { tree: ink ? '#405042' : '#43593c', ironVein: '#7d8c9a', copperVein: '#ac7757', rock: '#8a8980',
       boulder: '#76786f', path: '#ab885d', bridge: '#c5a77a', wreck: '#765642', field: '#947647' };
     const frost = snow ? palette.frost[1] : null;
@@ -1025,18 +1763,31 @@
   }
   const stockpileColors = { all: '#b5e2cc', food: '#ecd190', materials: '#a9c8df', meds: '#dbb9e5', carcasses: '#e8ae9a',
     gear: '#e3bd79', bodies: '#cab7aa' };
-  function terrainKey(tile, s) {
+  function drawStockpiles(g, s, left, right, firstRow, lastRow, zone) {
+    for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col, tile = s.tiles[pos];
+      if (!tile.stockpile || (zone && !C.inZone(s, pos, zone))) continue;
+      const filter = tile.stockpileFilter;
+      const tint = Array.isArray(filter) ? (filter.length ? '#b5c8e8' : '#a6aeb2') : stockpileColors[filter] ?? stockpileColors.all;
+      const x = col * T, y = row * T;
+      rect(g, tint + '38', x + 1, y + 1, T - 2, T - 2);
+      planMark(g, x, y, 'stockpile', tint + 'ad');
+    }
+  }
+  function terrainKey(tile, s, pos) {
     const status = C.crops.includes(tile.type) ? C.cropStage(s, tile) : s.tick >= tile.ready ? '+' : '';
     return tile.type + (tile.biome ?? '') + tile.variant + (tile.floor ? tile.floorKind ?? '=' : '') + (tile.order || '') +
-      (tile.stockpile ? 'S' + (tile.stockpileFilter ?? '') : '') + (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
+      (tile.afterCut || '') + (tile.urgent ? '!' : '') + (tile.delivered !== undefined ? '*' : '') +
       (tile.rotation ?? '-') + (tile.orderRotation ?? '-') + (tile.kitchenLink ?? '-') + (tile.partOf ?? '-') + (tile.buried ?? '-') +
-      status + (tile.plantedCrop ?? '') + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') +
+      status + (s.layerQueue?.[pos]?.map(plan => plan.order).join(',') ?? '') +
+      (tile.plantedCrop ?? '') + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') +
+      (s.tick < tile.scorchedUntil ? 'X' : '') +
       (tile.buildCost !== undefined ? 'D' + tile.delivered : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
   const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
   let chunkState, chunkInk, chunkScale;
-  function drawTerrainChunks(g, s, ink, canvas) {
+  function drawTerrainChunks(g, s, ink, canvas, movingTiles, animateFoliage) {
     const { a: zoomX, d: zoomY, e: mapX, f: mapY } = g.getTransform();
     const density = Math.max(zoomX, zoomY);
     const scale = density >= 2.6 ? 3 : density >= 1.7 ? 2 : density >= 1.15 ? 1.5 : 1;
@@ -1048,7 +1799,7 @@
     const top = Math.max(0, -mapY / (zoomY * T));
     const right = Math.min(W, (canvas.width - mapX) / (zoomX * T));
     const bottom = Math.min(H, (canvas.height - mapY) / (zoomY * T));
-    const snow = s.weather === 'cold', rooms = C.indoorTiles(s);
+    const snow = s.weather === 'cold', rooms = C.enclosedTiles(s);
     const visible = [], dirty = [];
     for (let y = Math.floor(top / chunkSize) * chunkSize; y < bottom; y += chunkSize) {
       for (let x = Math.floor(left / chunkSize) * chunkSize; x < right; x += chunkSize) {
@@ -1056,18 +1807,19 @@
         const chunk = terrainChunks.get(id) ?? { x, y, width: Math.min(chunkSize, W - x), height: Math.min(chunkSize, H - y) };
         terrainChunks.delete(id); terrainChunks.set(id, chunk);
         visible.push(chunk);
-        if (chunk.tick !== s.tick || chunk.revision !== terrainRevision) {
+        if (chunk.tick !== s.tick || chunk.revision !== terrainRevision || chunk.reduced !== (movingTiles === null) ||
+            chunk.animateFoliage !== animateFoliage) {
           const cells = [];
-          let signature = String(snow);
+          let signature = activeTileset + snow + animateFoliage;
           // Include overhanging art in the gutter, even when a three-cell building starts in another chunk.
           for (let row = Math.max(0, y - 3); row < Math.min(H, y + chunk.height + 3); row++) {
             for (let col = Math.max(0, x - 3); col < Math.min(W, x + chunk.width + 3); col++) {
               const pos = row * W + col;
               cells.push(pos);
-              signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s) + '|';
+              signature += (rooms[pos] ? 'I' : 'O') + terrainKey(s.tiles[pos], s, pos) + (movingTiles?.has(pos) ? '~|' : '|');
             }
           }
-          Object.assign(chunk, { signature, cells, tick: s.tick, revision: terrainRevision });
+          Object.assign(chunk, { signature, cells, tick: s.tick, revision: terrainRevision, reduced: movingTiles === null, animateFoliage });
         }
         if (chunk.painted !== chunk.signature) dirty.push(chunk);
       }
@@ -1075,27 +1827,33 @@
     if (dirty.length) {
       const distance = chunk => Math.abs(chunk.x + chunk.width / 2 - (left + right) / 2) +
         Math.abs(chunk.y + chunk.height / 2 - (top + bottom) / 2);
-      const chunk = dirty.sort((a, b) => distance(a) - distance(b))[0];
-      chunk.surface ??= document.createElement('canvas');
-      chunk.surface.width = (chunk.width * T + chunkGutter * 2) * scale;
-      chunk.surface.height = (chunk.height * T + chunkGutter * 2) * scale;
-      const ctx = chunk.surface.getContext('2d');
-      ctx.setTransform(scale, 0, 0, scale, (chunkGutter - chunk.x * T) * scale, (chunkGutter - chunk.y * T) * scale);
-      paintLandscape(ctx, s, chunk.cells, ink, snow, rooms);
-      chunk.painted = chunk.signature;
-      chunk.snow = snow;
+      dirty.sort((a, b) => distance(a) - distance(b));
+      const deadline = performance.now() + 9;
+      for (const chunk of dirty) {
+        chunk.surface ??= document.createElement('canvas');
+        chunk.surface.width = (chunk.width * T + chunkGutter * 2) * scale;
+        chunk.surface.height = (chunk.height * T + chunkGutter * 2) * scale;
+        const ctx = chunk.surface.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, (chunkGutter - chunk.x * T) * scale, (chunkGutter - chunk.y * T) * scale);
+        paintLandscape(ctx, s, chunk.cells, ink, snow, rooms, movingTiles, animateFoliage);
+        chunk.painted = chunk.signature;
+        chunk.snow = snow;
+        chunk.paintedFoliage = animateFoliage;
+        if (performance.now() >= deadline) break;
+      }
     }
-    if (visible.some(chunk => !chunk.surface || chunk.snow !== snow)) {
+    if (visible.some(chunk => !chunk.surface || chunk.snow !== snow || chunk.paintedFoliage !== animateFoliage)) {
       overviewTerrain(s, ink);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
+      // The cartographic overview doubles as a wash while the detailed chunks are painted.
+      // Interpolate this temporary layer so the view never flashes solid squares at walking zoom.
       g.imageSmoothingEnabled = true;
+      g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
     }
     g.save();
     g.resetTransform();
     for (const chunk of visible) {
       const { x, y, width, height, surface } = chunk;
-      if (!surface || chunk.snow !== snow) continue;
+      if (!surface || chunk.snow !== snow || chunk.paintedFoliage !== animateFoliage) continue;
       const x0 = mapX + x * T * zoomX, y0 = mapY + y * T * zoomY;
       const x1 = mapX + (x + width) * T * zoomX, y1 = mapY + (y + height) * T * zoomY;
       const clipX = Math.round(x0), clipY = Math.round(y0);
@@ -1112,7 +1870,8 @@
     const maxCached = Math.min(72, Math.floor(10_000_000 / ((chunkSize * T + 2 * chunkGutter) * scale) ** 2));
     while (terrainChunks.size > Math.max(maxCached, visible.length)) terrainChunks.delete(terrainChunks.keys().next().value);
   }
-  function landscape(s, ink, canvas, view) {
+  let landscapeReduced, landscapeFoliage, landscapeRooms;
+  function landscape(s, ink, canvas, view, movingTiles, animateFoliage) {
     const bound = (value, size) => Math.max(0, Math.min(size, value));
     const x0 = bound(Math.floor(-view.x / (view.scale * T)), W);
     const x1 = bound(Math.ceil((canvas.width - view.x) / (view.scale * T)), W);
@@ -1122,20 +1881,24 @@
       y0 >= groundBounds[1] + Number(groundBounds[1] > 0) &&
       x1 <= groundBounds[2] - Number(groundBounds[2] < W) && y1 <= groundBounds[3] - Number(groundBounds[3] < H);
     const scale = Math.min(3, Math.max(.5, Math.round(view.scale * (view.ratio ?? 1) * 2) / 2));
-    if (fits && rasterScale === scale && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink) return;
+    if (fits && rasterScale === scale && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink &&
+        landscapeReduced === (movingTiles === null) && landscapeFoliage === animateFoliage) return;
     if (!fits) groundBounds = [bound(x0 - 5, W), bound(y0 - 5, H), bound(x1 + 5, W), bound(y1 + 5, H)];
     landscapeState = s;
     landscapeTick = s.tick;
     landscapeInk = ink;
+    landscapeReduced = movingTiles === null;
+    landscapeFoliage = animateFoliage;
     rasterScale = scale;
     const snow = s.weather === 'cold';
     const visible = [];
     const [left, top, right, bottom] = groundBounds;
-    let key = s.seed + ':' + s.mapVersion + ':' + snow + ':' + ink + ':' + rasterScale + ':' + groundBounds.join(',') + ':';
+    let key = s.seed + ':' + s.mapVersion + ':' + snow + ':' + activeTileset + ':' + rasterScale + ':' + animateFoliage + ':' +
+      groundBounds.join(',') + ':';
     for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
       const index = y * W + x, tile = s.tiles[index];
       visible.push(index);
-      key += terrainKey(tile, s) + '|';
+      key += terrainKey(tile, s, index) + (movingTiles?.has(index) ? '~|' : '|');
     }
     // A wall outside the visible band can still enclose a room inside it.
     for (let index = 0; index < s.tiles.length; index++) {
@@ -1144,7 +1907,7 @@
     }
     if (key === groundKey) return;
     groundKey = key;
-    const indoors = s.tiles.some(tile => C.walls.includes(tile.type)) ? C.indoorTiles(s) : [];
+    landscapeRooms = s.tiles.some(tile => C.walls.includes(tile.type)) ? C.enclosedTiles(s) : [];
     const width = Math.ceil(((groundBounds[2] - groundBounds[0]) * T + 2 * SIDE) * rasterScale);
     const height = Math.ceil(((groundBounds[3] - groundBounds[1]) * T + OVERHANG + SIDE) * rasterScale);
     if (ground.width !== width || ground.height !== height) {
@@ -1155,47 +1918,104 @@
     ctx.clearRect(0, 0, width, height);
     ctx.setTransform(rasterScale, 0, 0, rasterScale, (SIDE - groundBounds[0] * T) * rasterScale,
       (OVERHANG - groundBounds[1] * T) * rasterScale);
-    paintLandscape(ctx, s, visible, ink, snow, indoors);
+    paintLandscape(ctx, s, visible, ink, snow, landscapeRooms, movingTiles, animateFoliage);
   }
-  function paintLandscape(ctx, s, visible, ink, snow, indoors) {
+  function treeBehindStructure(s, pos) {
+    const behind = s.tiles[pos - W];
+    return behind && (Object.hasOwn(Colony.builds, behind.type) || C.buildingAnchor(s, pos - W) !== pos - W ||
+      behind.type === 'damagedHut' || Colony.blueprint(behind));
+  }
+  function foliageMoves(s, pos, indoors) {
+    const tile = s.tiles[pos];
+    if (tile.floor || tile.stockpile || tile.order && tile.order !== 'wood' && tile.order !== 'forage') return false;
+    if (tile.order && C.blueprint(tile)) return false;
+    return tile.type === 'tree' ? !treeBehindStructure(s, pos) : !indoors[pos] && C.berryBush(tile);
+  }
+  function drawOrder(g, x, y, order) {
+    g.strokeStyle = '#f2c689'; g.setLineDash([3, 2]);
+    g.strokeRect(x + 2.5, y + 3.5, 19, 17);
+    g.setLineDash([]);
+    if (order === 'wood' || order === 'clearPlants') planMark(g, x, y, 'chopArea', '#f2c689');
+    else if (order === 'forage') planMark(g, x, y, 'berryArea', '#f2bfad');
+    else if (order === 'fish') planMark(g, x, y, 'fish', '#b6e0d4');
+    else {
+      rect(g, '#c8a374', x + 6, y + 9, 12, 2);
+      rect(g, '#917047', x + 8, y + 13, 11, 2);
+    }
+  }
+  function paintLandscape(ctx, s, visible, ink, snow, indoors, movingTiles, animateFoliage) {
+    if (!visible.length) return;
+    paintGroundWash(ctx, s, visible, ink, snow);
+    const waterRamps = terrainRamps(ink).water;
     for (const index of visible) {
       const tile = s.tiles[index];
       const col = index % W, row = Math.floor(index / W);
       const x = col * T, y = row * T;
       const variation = index * 199 + s.seed;
       const shade = groundShade(col, row, s.seed), isWater = wet(tile.type);
-      terrain(ctx, x, y, variation, isWater, snow, tile.biome, ink, shade);
+      if (isWater) {
+        rect(ctx, waterRamps[shade], x, y, T, T);
+        drawWaterTexture(ctx, x, y);
+      }
+      terrainMarks(ctx, x, y, variation, isWater, snow);
       if (indoors[index]) rect(ctx, ink ? '#a38a69' : '#887252', x, y, T, T);
-      else if (!isWater && !snow) biomeEdges(ctx, x, y, col, row, s.tiles, tile.biome, shade, ink);
-      if (tile.floor) paintFloor(ctx, x, y, index, tile.floorKind);
+      if (wallType(tile.type)) floorUnderWall(ctx, x, y, col, row, s.tiles, indoors, ink);
+      else if (tile.floor) paintFloor(ctx, x, y, index, tile.floorKind);
       else if (isWater) {
         banks(ctx, x, y, col, row, s.tiles, variation, snow, ink);
         if (tile.type === 'bridge' || tile.type === 'wreck') drawBridge(ctx, x, y, tile.type);
       } else if (tile.type === 'path') {
         drawTrack(ctx, x, y, col, row, s.tiles, variation, shade, ink);
       } else if (!indoors[index]) {
-        if (C.berryBush(tile)) berries(ctx, x, y, C.berriesReady(s, tile), ink);
+        if (C.berryBush(tile)) {
+          if (!movingTiles?.has(index) && !(animateFoliage && foliageMoves(s, index, indoors))) {
+            berries(ctx, x, y, variation, C.berriesReady(s, tile), ink, snow);
+          }
+        }
         else if (snow && ['grass', 'tree', 'rock', 'stump'].includes(tile.type)) groundSnow(ctx, x, y, variation);
-        else if (tile.type === 'grass' && ['meadow', 'heath', 'upland'].includes(tile.biome)) {
-          flowerPatch(ctx, x, y, variation, tile.biome, shade);
+        else if (tile.type === 'grass' && !snow) {
+          groundCover(ctx, x, y, variation, tile.biome, shade);
+          if (['meadow', 'heath', 'upland'].includes(tile.biome)) flowerPatch(ctx, x, y, variation, tile.biome, shade);
         }
       }
-      if (indoors[index] && !wallType(tile.type)) roomEdges(ctx, x, y, col, row, s.tiles);
-      if (tile.stockpile) {
-        const tint = stockpileColors[tile.stockpileFilter] ?? stockpileColors.all;
-        rect(ctx, tint + '38', x + 1, y + 1, 22, 22);
-        planMark(ctx, x, y, 'stockpile', tint + 'ad');
+      if (s.tick < tile.scorchedUntil) {
+        ctx.save(); ctx.translate(x + 12, y + 13);
+        inkShape(ctx, scorchMark, '#44322980', null);
+        ctx.restore();
       }
+      const layerPlan = C.buildLayer(tile.order) === 'floor' ? tile.order :
+        s.layerQueue?.[index]?.find(plan => C.buildLayer(plan.order) === 'floor')?.order;
+      if (layerPlan) {
+        ctx.save();
+        if (C.floors.includes(layerPlan) && !wallType(tile.type)) {
+          ctx.globalAlpha = .46;
+          paintFloor(ctx, x, y, index, layerPlan);
+        }
+        ctx.restore();
+        outlineCells(ctx, [index], layerPlan === 'removeFloor' ? '#efaf94' : '#9fe4ba');
+      }
+    }
+    for (const index of visible) {
+      const tile = s.tiles[index];
+      if (tile.type !== 'tree') continue;
+      const width = treeWidths[treeKind(index, tile)];
+      const x = index % W * T + 12, y = Math.floor(index / W) * T + treeFootY;
+      objectShadow(ctx, x + 1, y, width * .37, 3.2);
     }
     const wallsOnScreen = [], ordersOnScreen = [];
     for (const index of visible) {
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
-      const behind = s.tiles[index - W];
-      if (tile.type === 'tree' && behind && (Object.hasOwn(Colony.builds, behind.type) || C.buildingAnchor(s, index - W) !== index - W ||
-          behind.type === 'damagedHut' || Colony.blueprint(behind))) ctx.globalAlpha = .58;
-      if (C.footprintSizes[tile.type] && C.buildingCells(s, index).length > 1) drawSizedBuilding(ctx, x, y, tile.type, tile.rotation);
-      else sprite(ctx, x, y, index, tile, s.tick, snow, ink, C.crops.includes(tile.type) ? C.cropStage(s, tile) : undefined);
+      if (tile.type === 'tree' && treeBehindStructure(s, index)) ctx.globalAlpha = .58;
+      const cells = C.footprintSizes[tile.type] ? C.buildingCells(s, index).length : 1;
+      if (!movingTiles?.has(index) && !(animateFoliage && tile.type === 'tree' && foliageMoves(s, index, indoors))) {
+        if (cells > 1) drawSizedBuilding(ctx, x, y, tile.type, tile.rotation, cells, ink, snow);
+        else {
+          const vein = veinTypes.has(tile.type) ? veinConnections(s.tiles, index) : 0;
+          if (vein) drawConnectedVein(ctx, x, y, s.tiles, index, vein, snow, ink);
+          else sprite(ctx, x, y, index, tile, snow, ink, C.crops.includes(tile.type) ? C.cropStage(s, tile) : undefined);
+        }
+      }
       ctx.globalAlpha = 1;
       if (wallType(tile.type)) {
         const mask = wallMask(offset => neighboringWalls(s.tiles, index, offset));
@@ -1212,32 +2032,23 @@
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       const blueprint = Colony.blueprint(tile);
+      if (C.buildLayer(blueprint)) continue;
       if (blueprint) {
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
         const cells = C.buildingCells(s, index);
         for (const pos of cells) rect(ctx, '#1e382ccf', pos % W * T + 1, Math.floor(pos / W) * T + 1, T - 2, T - 2);
         if (C.footprintSizes[blueprint] && cells.length > 1) {
-          drawSizedBuilding(ctx, x, y, blueprint, tile.orderRotation);
+          drawSizedBuilding(ctx, x, y, blueprint, tile.orderRotation, cells.length, ink, snow);
           outlineCells(ctx, cells, color);
         } else for (const pos of cells) {
           planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
-            offset => neighboringWalls(s.tiles, index, offset, true, fenceType(blueprint)), tile.orderRotation);
+            offset => neighboringWalls(s.tiles, index, offset, true, fenceType(blueprint)), tile.orderRotation, ink);
         }
         if (tile.buildCost !== undefined && tile.delivered) {
           drawCargo(ctx, s, { key: C.material(blueprint), amount: tile.delivered }, x + 17, y + 15, false, ink);
         }
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
-      } else if (tile.order) {
-        ctx.strokeStyle = '#f2c689'; ctx.setLineDash([3, 2]);
-        ctx.strokeRect(x + 2.5, y + 3.5, 19, 17);
-        ctx.setLineDash([]);
-        if (tile.order === 'wood' || tile.order === 'clearPlants') planMark(ctx, x, y, 'chopArea', '#f2c689');
-        else if (tile.order === 'forage') planMark(ctx, x, y, 'berryArea', '#f2bfad');
-        else {
-          rect(ctx, '#c8a374', x + 6, y + 9, 12, 2);
-          rect(ctx, '#917047', x + 8, y + 13, 11, 2);
-        }
-      }
+      } else if (!animateFoliage || movingTiles?.has(index) || !foliageMoves(s, index, indoors)) drawOrder(ctx, x, y, tile.order);
     }
   }
   const heads = [
@@ -1262,63 +2073,216 @@
     { back: [[1,-4],[4,-8],[7,-8],[8,-5],[6,-3],[3,-2]], front: [[-5,-3],[-2,-6],[3,-6],[5,-3],[4,-1],[1,-3],[-2,-2],[-4,0]] },
     { back: [[-4,-5],[-6,-2],[-6,5],[-5,7],[-3,5],[-4,0],[-1,-4]], front: [[-5,-3],[-3,-6],[3,-6],[5,-3],[1,-2],[0,-4],[-4,-1]] }
   ];
-  const complexion = ['#f0c79c', '#d8a67c', '#b87f5c', '#985d47', '#805040', '#e6b590'];
-  const hairDye = ['#412f2c', '#895539', '#c09457', '#615146', '#a6a39a', '#723c34'];
-  const accents = ['#e7c374', '#aebbcf', '#bfc999', '#d8a4a1', '#e4c7a2', '#82b1a6'];
+  const complexion = ['#e5bf91', '#d3a27c', '#b48163', '#986245', '#79513e', '#deb28c'];
+  const hairDye = ['#3e2e29', '#805138', '#b58a54', '#5a4d43', '#9d9a8d', '#6f3c35'];
+  const accents = ['#dbb477', '#adb9c4', '#aab78e', '#cb9f97', '#e4c7a2', '#87a79c'];
+  const outfits = {
+    wood: { coat: '#a65342', winter: '#704844', rain: '#655441', cloth: '#875640', scarf: '#e3b47a',
+      outer: new Path2D('M-3.1-8.5Q-6.8-8.8-7.8-6.6L-7.2-3.05-5.2-3.4-3.95-5.2Z'),
+      panel: new Path2D('M-4.8-7.3Q-.3-8.5 3.2-6.3L2.1-3.1Q-.6-2.6-2.1-.6L-5 .3Z'),
+      stitch: new Path2D('M-3.8-5.8l1 .7m-.8 1.1 1 .65m-1 1.1.9.58M1-5.7l1.2-.5') },
+    farm: { coat: '#ad763f', winter: '#7e5d43', rain: '#70694a', cloth: '#c29c61', scarf: '#aeb582',
+      panel: new Path2D('M-3.6-7.6-2.2-7.8-.9-4.3 2-4.5 2.8-7.7 4.1-7.5 3.7 1.4 1.1 1.9-3.7 1.6Z'),
+      stitch: new Path2D('M-2.4-2.8Q-.4-3 1.6-2.7L1.1-.8Q-.8-.2-2-.9ZM-3.2.6l.7.33m3.7-.5 1 .05') },
+    build: { coat: '#467274', winter: '#435c63', rain: '#526a60', cloth: '#607e76', scarf: '#e3c9a0',
+      outer: new Path2D('M-5.7-2.85-4-1.6-4.1 2.45-7.2 2.1-7.5-.75Z'),
+      panel: new Path2D('M-1.6-8.5 .2-8.4.4-5.7 3.9-6.2 4.4-4.4 3.9.2Q2.3 2.2-3.5 1.7L-3.5-4Z'),
+      stitch: new Path2D('M-2.4-3.3 2.3-3.5 2.1-1.2 .2-.2-2-.7ZM-.2-3.4-.2-.75M2.6-4.45l.4 1') },
+    heal: { coat: '#677455', winter: '#555b47', rain: '#59634f', cloth: '#b5a789', scarf: '#e0cfac',
+      outer: new Path2D('M-4.85-6.8-1.15-4.45-1.65 2.85-4.2 3.15-6.6 1.65-6.2-4.65Z'),
+      panel: new Path2D('M-4.4-7Q.45-9.2 4-7.6L3.8-4.8 1-3.3 1.7 1.15-1.5 1.45-2.2-3.1-4.1-4.4Z'),
+      stitch: new Path2D('M-2.8-5.5Q-1.1-4 .2-4.3L2.8-5.8M-.4-3.1.7-2.7M-.5-1.65.78-1.34') },
+    forage: { coat: '#755e74', winter: '#5d4f62', rain: '#615566', cloth: '#907063', scarf: '#9db7a5',
+      outer: new Path2D('M-5.8-7.5-2.9-6.7-4.6-.15-5.8 2.8-8.5 2.25-7.15-.75-7.45-4.9Z'),
+      panel: new Path2D('M-5.2-6.8Q-1-8.8 4.8-6.8L5.5-5.5 3.4-3.6.1-4-2.6-.4-5.6-.6-6.5-3.5Z'),
+      stitch: new Path2D('M-5.1-4.4Q-2.3-4.8-.2-7m-4.6 4.1 2.7-.6M1.3-5.4 3.8-5.8') },
+    cook: { coat: '#85594e', winter: '#684c4b', rain: '#715b49', cloth: '#c4ae88', scarf: '#c99078',
+      outer: new Path2D('M-3.3-.9 3.5-.75 4.9 2.9.4 3.6-3.9 3.05Z'),
+      panel: new Path2D('M-2.8-7.6-1.4-7.9-1.5-5.1 2.1-5.2 2.6-7.8 3.7-7.3 2.9-4.6 4.1 1.9-3.9 1.3Z'),
+      stitch: new Path2D('M-2.5.15Q.1.75 2.6.3M-1.6-3.1Q.5-2.8 2-3L1.8-1.4-1.3-1.4Z') },
+    raider: { coat: '#85505b', winter: '#673e50', rain: '#644758', cloth: '#654959', scarf: '#d38c68',
+      panel: new Path2D('M-5-7.1 2.7-8.5 5.3-5.1 1.7-4.35 2.1.5-.8.9-3.2-3.8-5.2-3.4Z'),
+      stitch: new Path2D('M-3.6-6.3l1 .5m.9-.9 1.1.5m.8-.9 1 .5M-1.85-3.8l1.55-.5') }
+  };
+  const outfitFor = c => outfits[c.kind === 'raider' ? 'raider' : c.job] ?? outfits.forage;
+  const wardrobeLayer = weather => weather === 'cold' ? 'winter' : weather === 'rain' || weather === 'storm' ? 'rain' : 'coat';
+  const settlerCap = new Path2D('M-7-4Q-6-8-2-8L2-10Q4-8 5-6L8-5.3 7-4Q4-2.8-1-4Z');
+  const settlerCapSeam = new Path2D('M-5-5.5Q-1.6-8 2-7M-2-6.1l1-.8m1 .5 1-.7M1-4l4-.2');
+  const settlerGoggles = new Path2D('M-5-3Q0-5 5-3V-1.6Q2-2 0-2Q-2-1.6-5-1.5Z');
+  const headCache = new WeakMap();
+  const fieldHood = new Path2D('M-5.7 4.7Q-7.2.9-6.2-3.1Q-4.8-6.5-1.6-8.3L1.1-8.8 4.8-6.2 5.3-3.3Q2.7-4.6-.4-4.5Q-3.6-4.1-4.1-1.6L-4.4 2.7Z');
+  const hoodStitches = new Path2D('M-5.5 .4Q-5.7-4.8-.6-7.6m-2.1 2.1.7.7m1-1.5.7.7m1-1.2.7.7');
+  function drawCrewHead(g, c) {
+    let sprite = headCache.get(c.appearance);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      sprite.width = sprite.height = 72;
+      const brush = sprite.getContext('2d');
+      brush.setTransform(4, 0, 0, 4, 36, 40);
+      drawSettlerHead(brush, c.appearance, .46);
+      if (c.kind === 'raider') {
+        inkShape(brush, settlerGoggles, '#5e454b');
+        inkOval(brush, '#e1be91', 1.8, -2.6, .95, .4);
+      } else if (c.id === 1 || c.id === 3) {
+        inkMaterial(brush, settlerCap, c.id === 1 ? '#b4874f' : '#697b52');
+        inkShape(brush, settlerCapSeam, null, '#f4ce8d9c');
+      } else if (c.id === 2) {
+        inkOval(brush, '#e7ac55', -3.4, 1.3, .72, .9, true);
+      } else if (c.id === 0) {
+        inkMaterial(brush, fieldHood, '#9e533d');
+        inkShape(brush, hoodStitches, null, '#e7b889');
+      }
+      headCache.set(c.appearance, sprite);
+    }
+    g.drawImage(sprite, -9, -10, 18, 18);
+  }
+  const coatShade = new Path2D('M1-9 9-9 9 2-7 2-7 0 2-1Q4-2 2-5Z');
+  const coatLight = new Path2D('M-5-7Q-3-9 2-8L1-7Q-3-7-5-4Z');
+  const coatSeams = new Path2D('M-3.7-5.8Q-4-3-3.4-.2M1.8-5.2Q2.7-2.9 2.4 .2M-2.1-.7l.3 .8m.6-.9 .2 .9m3.3-2.6.9-.9m-.2 1.5 1.1-.9m-.65 1.5 1.2-.8');
+  const scarf = new Path2D('M-4.1-9.5Q0-8.5 4-9.4L4.1-7.7Q1-6.8-1-7.7Q-2-4.3-5-3.9L-4.4-6.3-5.9-6Q-4.5-7.4-4.1-9.5Z');
+  const cuff = new Path2D('M2.9-6.1Q6.3-6.7 6.7-3L6.1-1.7 3.6-2.25 3.3-4Z');
+  const wristWrap = new Path2D('M3.55-3.1 6.55-3.45 6.1-1.7 3.6-2.25Z');
+  const longCoat = new Path2D('M-5.4-8.3Q-.15-10.9 5.1-8.85L7-5.3 6 .8 2.55 2.6-1 1.7-5.55 2.5-7.3-.1-6.8-5.8Z');
+  const winterHem = new Path2D('M-6.3.15-4.4.86-2.4.55-.9 1.25 1.6.65 3.1 1.23 5.7.12 5.75 1.6 3.05 2.82 1.7 2.1-.85 2.75-2.6 2.1-5.55 2.7-6.55 1.5Z');
+  const oilskinTail = new Path2D('M-5-7.9-2.2-6.75-5.3-.7-5.75 2.2-8.45 1.8-8.2-.6-7.2-2.3-7.65-4.6Z');
+  const oilskin = new Path2D('M-5.9-9.2Q-.7-11 4.1-8.65L6.65-6.9 6.55-4.4 3.7-4.7.95-3.8-2.1-2.5-7.7-3.4Z');
+  const winterPelt = new Path2D('M-7.25-5.7-5.8-8.35Q-5.1-9.5-3.4-9.35L-2.1-8.5-.35-8.4 1-9 2.7-8.65 3.7-9.2Q6.4-8.5 7.3-6.55L6.1-5.3 4.95-5.6 3.75-4.7 2.2-5.1.65-4.4-.95-5.15-2.8-4.65-3.85-5.4-5.6-5.05Z');
+  const peltMarks = new Path2D('M-5.9-6.3l.45-1.1m.85.8.65-1.4m.65 2 .55-1.05m.8 1.1.35-1m1.15.7.35-.8m1.6.5.4-1m1.1.55.3-.7m1.35 1.15.2-.8');
+  const waxedSeam = new Path2D('M-6.2-4.85Q-3.1-6.2-.7-6.15M-5-6l.45.6m.9-.95.48.58m1.02-1 .4.58M3.2-7.25Q4.6-7 5.45-6.1');
+  const waistBelt = new Path2D('M-5.4-1.3Q-.6-.7 5.15-1.6L5.08-.35Q-.3.1-5.4 0Z');
+  const buckle = new Path2D('M-.65-1.6 1.6-1.75 1.75-.25-.55-.05Z');
+  const bootLaces = new Path2D('M-1-.05Q0-.3.85-.15m-1.8.98q.9-.25 1.75.05M-.85 3.55Q.65 3.25 2.6 3.45');
+  const clothingPrints = new WeakMap();
+  function drawClothes(g, c, body, layer, chopping) {
+    const outfit = outfitFor(c), look = c.appearance;
+    const role = C.equipment[c.gear]?.role;
+    let prints = clothingPrints.get(look);
+    if (!prints) { prints = new Map(); clothingPrints.set(look, prints); }
+    drawCachedSprite(g, prints, [c.kind ?? c.job, layer, chopping, role].join(':'), -10, -14, 20, 20, brush => {
+      if (outfit.outer) inkMaterial(brush, outfit.outer, outfit.cloth, '#3c302c');
+      if (layer === 'rain') inkMaterial(brush, oilskinTail, outfit.rain);
+      if (layer === 'winter') inkMaterial(brush, longCoat, outfit.winter);
+      settlerLayer(brush, body.coat, outfit[layer]);
+      brush.save(); brush.clip();
+      inkShape(brush, coatShade, '#2d242b61', null);
+      inkShape(brush, coatLight, '#fff3cb4d', null);
+      inkShape(brush, coatSeams, null, '#33251f81');
+      brush.restore();
+      if (role === 'tank') {
+        inkMaterial(brush, guardMantle, '#788786');
+        inkShape(brush, mantleSeam, null, '#b8c5b9');
+      } else if (role === 'heal') {
+        inkMaterial(brush, medicMantle, '#c6b994');
+        inkShape(brush, mantleSeam, null, '#80785f');
+      }
+      settlerLayer(brush, body.trim, accents[look.accent], false);
+      inkMaterial(brush, outfit.panel, outfit.cloth, '#3c302c');
+      inkShape(brush, outfit.stitch, null, '#e3c8a38b');
+      inkShape(brush, waistBelt, '#4b362b', null);
+      inkShape(brush, buckle, '#d6a86a', '#593e32');
+      if (layer === 'rain') {
+        inkMaterial(brush, oilskin, outfit.rain);
+        inkShape(brush, waxedSeam, null, '#d0baa58a');
+      } else if (layer === 'winter') {
+        inkMaterial(brush, winterPelt, '#c6b499');
+        inkShape(brush, peltMarks, null, '#756455a6');
+        inkShape(brush, winterHem, '#ae9b7e', '#604e45');
+      }
+      if (!chopping) {
+        inkShape(brush, cuff, outfit[layer], '#3c2a22');
+        inkShape(brush, wristWrap, layer === 'winter' ? '#c6b499' : accents[look.accent], null);
+        inkOval(brush, complexion[look.skin], 5.45, -1.6, 1, 1.15, true);
+      }
+      inkShape(brush, scarf, outfit.scarf, '#352b26');
+      inkOval(brush, '#f0ce84', -2.05, -5.8, .64, .6, true);
+    });
+  }
+  const guardMantle = new Path2D('M-7.5-6.3-6.6-10.1-3.1-11.4-.8-8.5-2.6-5.8-5.6-4.9ZM1.25-9.75 4.35-10 7.65-7.6 7.05-5.15 4.25-4.7 2.45-6.45Z');
+  const medicMantle = new Path2D('M-7.15-6.1Q-6.4-10.9-3.6-11L-.8-9 3.2-10.7Q6.3-9.65 7.1-6.65L4.1-5.2 1.15-6.85-1.6-5.45-3.6-3.4Z');
+  const mantleSeam = new Path2D('M-5.95-8.3-4.8-9.15-3.15-9.55M4.6-8.5l1.5 1.25');
+  const brow = new Path2D('M-3-1.65Q-1.5-2.75-.25-2M1.1-1.85 2.65-2.15 3.25-1.65');
+  const cheekMarks = new Path2D('M-2.5 1.7l.8-.5m-.45 1.05.8-.45M.35 .2.9 .95.35 1.17M.25 2.65l1.5-.14');
+  const hairMarks = new Path2D('M-4-4.1-2.5-5.07m-.1 1.04 1.5-1.1m.55 .67 1.2-.65m1 .08 1 .57');
+  const boot = new Path2D('M-1.6-1.5L1-1.7L1.05 2Q3.4 2.1 3.8 3.7L3 4.3H-1.7Z');
+  const faceShade = new Path2D('M1-4Q4-4 5-1Q5 3 1 4.8Q3 1.5 1-4Z');
   const closedEyes = new Path2D('M-2.2 .1Q-1.2 1-.2 .1M.8 .1Q1.8 1 2.8 .1');
   const sleepGlyph = new Path2D('M0 0H4L0 4H4');
   const sleepRoll = new Path2D('M-4.5 1Q-3-2.7 1-2Q4.7-1.6 4.8 2.4L5.7 6.4Q5.6 11 2 11.2L-1 10.2Q-5.4 9.2-5.5 5Z');
   const shortCover = roundedPath(-5, -2, 10, 9, 2);
   const longCover = new Path2D('M-5.8 3Q-5.7 .2-3 .5Q-.1 1.1 2.6 .4Q5.6-.1 5.9 3L6.2 25Q6 27.5 3.5 27.5L-3.8 27.3Q-6.1 27.1-6.2 24.8Z');
+  const sleepPillow = new Path2D('M-5.7-2.7Q-2.9-3.9.4-3.2L5.1-3.4 4.7.5 5.3 2.5Q.5 2.8-4.9 2.4L-4.6-.2Z');
+  const blanketEdge = new Path2D('M-4.7 .9Q-2.2 2.3-.5 1.6Q2.6 .5 4.7 1.5L4.1 3.2Q2.2 2.2-.2 3.2Q-2.8 4.1-4.7 2.4Z');
+  const quiltShadePath = new Path2D('M3.3 2.5Q3.5 8 2.7 10.1L-2 10.3Q3.1 8 1.4 4.1Z');
+  const sleepStitches = new Path2D('M-4 3.15l.3 1m1-.64.24 1m1.3-.66.28 1m1.3-.95.35.85m1.4-1.6.25.88m1.24-.99.22.94');
   const sleepSeam = new Path2D('M-3.6 0Q-.4 .7 3.5-.2');
-  function settlerLayer(g, points, fill, ink, outline = true) {
+  function settlerLayer(g, points, fill, outline = true) {
     g.beginPath();
     for (const [i, [x, y]] of points.entries()) {
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
+      const prior = points[(i + points.length - 1) % points.length], next = points[(i + 1) % points.length];
+      const bevel = i % 2 ? .11 : .21;
+      const startX = mix(x, prior[0], bevel), startY = mix(y, prior[1], bevel);
+      if (i) g.lineTo(startX, startY);
+      else g.moveTo(startX, startY);
+      g.quadraticCurveTo(x, y, mix(x, next[0], bevel), mix(y, next[1], bevel));
     }
     g.closePath();
     g.fillStyle = fill;
     g.fill();
     if (!outline) return;
-    g.strokeStyle = ink ? inkEdge : '#272922';
-    g.lineJoin = ink ? 'round' : 'miter';
-    g.lineWidth = ink ? .9 : .7;
+    g.strokeStyle = contour;
+    g.lineJoin = 'round';
+    g.lineWidth = 1.22;
     g.stroke();
   }
-  function drawSettler(g, c, x, y, frame, ink, facing = 1, portrait = false) {
+  function drawSettler(g, c, x, y, frame, facing = 1, portrait = false, seated = false, lean = 0, chopping = false, layer = 'coat') {
     const look = c.appearance;
     const body = bodies[look.body];
     g.save();
     g.translate(x, y);
     if (!portrait) {
       g.scale(facing, 1);
-      if (ink) inkOval(g, '#291e2556', 0, 4, 7, 2);
-      else rect(g, '#30372c', -6, 3, 12, 2);
-      const step = frame ? (frame % 3) - 1 : 0;
-      rect(g, '#292520', -4 + step, 0, 2, 4 + step);
-      rect(g, '#292520', 2 - step, 0, 2, 4 - step);
+      objectShadow(g, 0, 4, 8.6, 2.9);
+      const step = frame ? Math.sin(frame) : 0;
+      if (seated) {
+        g.save(); g.translate(2, 2); inkShape(g, boot, '#564239'); g.restore();
+        g.translate(0, 3);
+      } else {
+        for (const [foot, tone] of [[-2.6, '#443530'], [2, '#6d4e3b']]) {
+          g.save(); g.translate(foot + step * foot, -Math.max(0, step * foot * .72));
+          g.rotate(step * foot * .18); inkShape(g, boot, tone);
+          if (foot > 0) inkShape(g, bootLaces, null, '#c497687d');
+          g.restore();
+        }
+        g.rotate(lean);
+      }
     }
-    settlerLayer(g, body.coat, c.color, ink);
-    settlerLayer(g, body.trim, accents[look.accent], ink, false);
-    g.translate(0, -11 + body.lift);
-    drawSettlerHead(g, look, ink, portrait ? 0 : .8);
+    g.scale(1.12, 1.16);
+    drawClothes(g, c, body, layer, chopping);
+    g.translate(.45, -12.1 + body.lift);
+    g.scale(1.26, 1.28);
+    drawCrewHead(g, c);
     g.restore();
   }
-  function drawSettlerHead(g, look, ink, gaze, sleeping = false) {
+  function drawSettlerHead(g, look, gaze, sleeping = false) {
     const hair = hairstyles[look.hair], tint = hairDye[look.hairColor];
-    if (hair.back) settlerLayer(g, hair.back, tint, ink);
-    settlerLayer(g, heads[look.head], complexion[look.skin], ink);
-    settlerLayer(g, hair.front, tint, ink, !hair.cropped);
+    if (hair.back) settlerLayer(g, hair.back, tint);
+    settlerLayer(g, heads[look.head], complexion[look.skin]);
+    g.save(); g.clip(); inkShape(g, faceShade, '#6b3b3049', null); g.restore();
+    settlerLayer(g, hair.front, tint, !hair.cropped);
+    g.save();
+    g.clip(); inkShape(g, hairMarks, null, '#d6a77a57'); g.restore();
     if (sleeping) inkShape(g, closedEyes, null, '#352c27');
-    else if (ink) {
-      inkOval(g, inkEdge, -1.2 + gaze, .2, .45, .85);
-      inkOval(g, inkEdge, 2.1 + gaze, .2, .43, .85);
-    } else {
-      rect(g, '#352c27', -2 + gaze, 0, 1, 1);
-      rect(g, '#352c27', 2 + gaze, 0, 1, 1);
+    else {
+      inkShape(g, brow, null, '#524139b0');
+      inkOval(g, '#f8e2b9', -1.32 + gaze, .01, 1.08, .87);
+      inkOval(g, '#f8e2b9', 1.75 + gaze, -.09, .84, .93);
+      inkOval(g, inkEdge, -1.06 + gaze, .04, .53, .78);
+      inkOval(g, inkEdge, 2 + gaze, -.03, .46, .72);
     }
-    rect(g, '#784637', gaze, 2, 1.4, .55);
+    inkOval(g, '#ffdcc05c', -1.6 + gaze, 1.2, .78, .36);
+    g.save(); g.translate(gaze, 0);
+    inkShape(g, cheekMarks, null, '#58342686');
+    g.restore();
   }
   function drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail) {
     const tile = s.tiles[c.pos];
@@ -1328,21 +2292,37 @@
     const breath = reduced ? 0 : (1 - Math.cos(phase * Math.PI / 1350)) / 2;
     const turn = bed ? tile.rotation ?? 0 : -1;
     const cover = bed ? (long ? longCover : shortCover) : sleepRoll;
-    const color = tile.type === 'bed' ? '#6f96a8' : tile.type === 'hospitalBed' ? '#a8bca3' :
-      tile.type === 'sleepSpot' ? '#c7a66b' : c.color;
+    const color = tile.type === 'bed' ? '#6f96a8' : tile.type === 'hospitalBed' ? '#c1cbb0' :
+      tile.type === 'sleepSpot' ? '#c7a66b' : outfitFor(c)[wardrobeLayer(s.weather)];
     g.save();
     g.translate(x, y - (bed && !long ? 1 : 3));
     g.rotate(turn * Math.PI / 2);
-    if (!bed) inkOval(g, '#29272065', .75, 3, 6, 12);
-    g.save();
-    g.translate(0, long ? -3 : -5);
-    g.scale(.78, .8);
-    drawSettlerHead(g, c.appearance, ink, 0, true);
+    if (!bed) inkOval(g, '#29272065', .75, 3, 6, 9);
+    const headY = long ? -3.2 : -5.3;
+    g.save(); g.translate(-.25, headY - 1);
+    inkMaterial(g, sleepPillow, tile.type === 'hospitalBed' ? '#d7d0ac' : bed ? '#c1ab84' : '#9a7958');
     g.restore();
+    g.save();
     g.scale(1 + .09 * breath, 1);
-    inkShape(g, cover, color);
-    g.translate(0, long ? 3.5 : 1.3);
+    inkMaterial(g, cover, color);
+    g.save(); g.clip(cover);
+    if (long) g.scale(1, 2.5);
+    inkShape(g, quiltShadePath, '#43313f42', null);
+    g.restore();
+    if (long) g.translate(0, .2);
+    else g.translate(0, -.75);
+    inkShape(g, blanketEdge, '#d7b58d80', null);
+    inkShape(g, sleepStitches, null, '#392c3277');
+    g.translate(0, 3.5);
     inkShape(g, sleepSeam, null, accents[c.appearance.accent]);
+    g.restore();
+    g.translate(0, headY);
+    g.scale(.88, .86);
+    g.save(); g.translate(-.25, 8.6); g.scale(.8, .7);
+    inkShape(g, scarf, outfitFor(c).scarf, '#40342d');
+    g.restore();
+    drawSettlerHead(g, c.appearance, 0, true);
+    inkOval(g, complexion[c.appearance.skin], 3.55, 3.7, 1.05, .72, true);
     g.restore();
 
     if (lowDetail) return;
@@ -1357,26 +2337,55 @@
       g.restore();
     }
   }
-  function portrait(c, graphics) {
+  const portraitFrame = new Path2D('M1.8 1.7 13 .9 22.2 1.8 23.1 8 22.9 23 19.5 24.7 5 25.2 1.2 23.1 1 11Z');
+  const portraitHalo = new Path2D('M4 23Q.8 17 4.1 8Q6.6 2 12.7 2.5Q20 2.1 21.3 11Q23 19 18.3 24Z');
+  function portrait(c, graphics, weather) {
     const canvas = document.createElement('canvas');
     canvas.width = 72; canvas.height = 78; canvas.className = 'portrait';
     canvas.setAttribute('aria-hidden', 'true');
-    const g = canvas.getContext('2d');
-    g.scale(3, 3);
     const ink = graphics === 'ink';
-    if (ink) {
-      rect(g, '#514236', 0, 0, 24, 26);
-      inkOval(g, '#695342', 12, 13, 11, 12);
-    } else {
-      rect(g, '#30382e', 0, 0, 24, 26);
-      rect(g, '#44493a', 2, 2, 20, 22);
-    }
+    const g = canvas.getContext('2d');
+    g.setTransform(3, 0, 0, 3, 0, 0);
+    rect(g, ink ? '#514449' : graphics === 'story' ? '#533b2a' : '#4d5040', 0, 0, 24, 26);
+    inkMaterial(g, portraitFrame, ink ? '#85736f' : graphics === 'story' ? '#aa845e' : '#8b8e63');
+    inkShape(g, portraitHalo, '#ebcc8d64', '#50392773');
+    drawGroundGrain(g, 0, 0);
+    g.save();
+    g.clip(portraitFrame);
     g.translate(12, 25);
-    g.scale(1.45, 1.19);
-    drawSettler(g, c, 0, 0, 0, ink, 1, true);
+    g.scale(1.14, 1.05);
+    drawSettler(g, c, 0, 0, 0, 1, true, false, 0, false, wardrobeLayer(weather));
+    g.restore();
     return canvas;
   }
   const perkScenes = {
+    coppice: [['log', 5, 11], ['leaf', -8, -8], ['leaf', 5, -12]],
+    timberRelay: [['pine', -11, 3], ['pine', 9, -4], ['axe', 1, 8]],
+    seedExchange: [['crop', -8, 9], ['leaf', 9, -11], ['wind', 4, 6]],
+    greenManure: [['crop', 0, 9], ['leaf', -10, -5], ['leaf', 3, -13]],
+    cutBlock: [['stone', -10, 7], ['beam', 10, 6], ['hammer', 0, -9]],
+    smeltingSamples: [['stone', -10, 6], ['flame', 4, -10], ['beam', 7, 9]],
+    scaffold: [['house', -8, 5], ['beam', 8, 8], ['beam', 10, -5]],
+    roofRest: [['house', -5, -3], ['heart', 9, 8], ['star', 15, -13]],
+    trailRunner: [['wind', 1, 8], ['satchel', -6, -6], ['beam', 8, 11]],
+    supplyShare: [['satchel', -10, 5], ['dish', 8, 6], ['heart', 11, -9]],
+    stewLine: [['dish', -11, 4], ['dish', 10, 4], ['flame', 1, -8]],
+    smokeKnife: [['flame', -10, -4], ['dish', 7, 9], ['axe', 11, -8]],
+    fieldPoultice: [['leaf', -10, -4], ['leaf', 3, -10], ['flask', 8, 6]],
+    recoveryCare: [['house', -7, -4], ['flask', 9, 8], ['heart', 11, -3]],
+    berryCircuit: [['leaf', -12, -6], ['leaf', 7, -7], ['satchel', 2, 9]],
+    riskRunner: [['pine', -11, -4], ['compass', -3, 5], ['chest', 10, 8]],
+    boarRead: [['shield', -9, 3], ['bolt', 10, -1], ['wind', 7, 9]],
+    trailButcher: [['pine', -11, 1], ['axe', 8, -5], ['dish', 7, 10]],
+    stallRations: [['leaf', -11, -8], ['dish', 3, 10], ['sun', 11, -9]],
+    closeHerd: [['flask', -9, 5], ['flask', 9, 5], ['leaf', 0, -12]],
+    kilnCycle: [['beam', -9, 11], ['flame', 1, -5], ['beam', 10, 10]],
+    studiedHands: [['chest', -9, 8], ['hammer', -3, -5], ['compass', 12, 3]],
+    coverLine: [['shield', -10, 3], ['shield', 9, 3], ['heart', 2, -11]],
+    pikeVolley: [['bolt', -9, -2], ['wind', -8, 7], ['axe', 10, 1]],
+    wetLine: [['flame', 10, 2], ['drop', -10, -6], ['wind', -3, 10]],
+    waterBarrel: [['bucket', -4, 8], ['drop', 9, -10], ['drop', -9, -13]],
+    waterRelay: [['bucket', -10, 7], ['bucket', 11, 9], ['drop', -1, -11]],
     logStacker: [['log', 5, 7], ['log', 2, -3], ['chest', -12, 11]],
     frostHarvest: [['crop', 0, 9], ['sun', 6, -10], ['star', -13, -11]],
     oreSifter: [['hammer', -8, -4], ['beam', 8, 11], ['star', 14, -7]],
@@ -1447,7 +2456,7 @@
     resolve: [['pine', -7, 2], ['pine', 8, 8], ['sun', 7, -12]]
   };
   const perkColors = {
-    combat: ['#472d2c', '#e5a192'],
+    combat: ['#472d2c', '#e5a192'], firefight: ['#313643', '#b9d1d0'],
     wood: ['#3b281e', '#e9a972'], farm: ['#29321f', '#c5d585'], build: ['#362b21', '#e6bc84'],
     heal: ['#1c3430', '#b5e5c5'], cook: ['#3c2a22', '#ffd094'], forage: ['#273625', '#c0cda0'],
     mine: ['#293442', '#bec9e1'], haul: ['#34351e', '#dae58b'], hunt: ['#492923', '#efa083'],
@@ -1455,6 +2464,16 @@
     common: ['#313525', '#ded095'], rare: ['#202f3e', '#b1d8ec'], epic: ['#33273d', '#edc3ec']
   };
   const perkShapes = {
+    stone: [['#75868b', [[-15,11],[-17,2],[-7,-10],[8,-13],[17,-3],[14,11]]],
+      ['#b2b7ad', [[-17,2],[-7,-10],[8,-13],[11,-6],[-4,3]]], ['#49575d', [[-4,3],[11,-6],[17,-3],[14,11],[3,12]]]],
+    flame: [['#ba694e', [[1,17],[-12,11],[-16,2],[-10,-7],[-5,0],[4,-17],[13,-7],[16,8],[9,15]]],
+      ['#e4b46c', [[2,13],[-5,7],[-3,0],[1,3],[7,-7],[10,4],[8,11]]]],
+    drop: [['#8bb9b9', [[1,-14],[12,3],[10,10],[3,14],[-5,11],[-10,4],[-6,-4]]],
+      ['#dcdfc9', [[0,-6],[-3,4],[-1,8],[-5,7],[-6,3]]]],
+    bucket: [['#a66f4c', [[-14,-5],[14,-5],[10,14],[1,17],[-10,13]]],
+      ['#d3aa72', [[-14,-5],[-10,-10],[10,-10],[14,-5],[10,1],[-10,1]]],
+      ['#86afb2', [[-10,-5],[-5,-7],[10,-6],[7,-2],[-6,-1]]],
+      ['#e0c495', [[-8,-10],[-5,-16],[7,-16],[11,-9],[8,-9],[5,-13],[-3,-13],[-6,-9]]]],
     axe: [['#956443', [[-13,13],[-16,10],[10,-17],[14,-14]]],
       ['#819c9b', [[9,-18],[18,-13],[19,-7],[12,1],[7,-4],[1,-8]]], ['#e1e7d4', [[18,-13],[19,-7],[12,1],[10,-2]]]],
     log: [['#9a633b', [[-16,4],[-12,-4],[11,-11],[17,-6],[15,2],[-8,10]]],
@@ -1499,28 +2518,37 @@
       ['#567e84', [[-6,-10],[4,-11],[10,-5],[10,5],[3,10],[-6,9],[-11,3],[-11,-4]]],
       ['#c9d9ca', [[-2,-4],[4,-4],[6,0],[3,4],[-2,4],[-5,0]]]]
   };
+  const perkPlate = new Path2D('M6 4 25 3 39 5 57 3 60 17 58 34 61 54 54 61 39 59 20 61 4 58 5 39 3 23Z');
+  const perkHalo = new Path2D('M31 8Q44 7 52 21T48 46Q43 55 31 54Q19 56 10 43T12 20Q16 10 31 8Z');
+  const perkEtching = new Path2D('M9 34l9-10m-9 5 7-8m-4 19 5-5m30-13 6 8m-7-4 8 10m-8 4 4 4m-30 4 4 5m16-2 2-4');
   function perkIllustration(perk, rarity) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
+    canvas.width = canvas.height = 128;
     canvas.className = 'perk-art';
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
+    g.scale(2, 2);
     const [shade, color] = perkColors[perk.job] ?? perkColors[rarity];
-    const halo = g.createRadialGradient(32, 30, 4, 32, 32, 46);
-    halo.addColorStop(0, shade); halo.addColorStop(1, '#151b18');
-    rect(g, halo, 0, 0, 64, 64);
-    g.lineWidth = 1;
-    g.strokeStyle = color + '39';
-    g.beginPath(); g.arc(32, 31, 23, 0, Math.PI * 2); g.stroke();
+    rect(g, '#261c19', 0, 0, 64, 64);
+    inkMaterial(g, perkPlate, shade);
+    inkShape(g, perkHalo, color + '23', color + '91');
+    inkShape(g, perkEtching, null, color + '61');
+    g.save();
+    g.scale(3, 3);
+    drawGroundGrain(g, 0, 0);
+    g.restore();
     for (let i = 0; i < 24; i++) {
       const x = 3 + Math.floor(noise(i * 137 + perk.id.length) * 58);
       const y = 3 + Math.floor(noise(i * 127 + 61) * 58);
       rect(g, color + (i % 3 ? '30' : '66'), x, y, 1 + Number(i % 5 === 0), 1);
     }
     for (const [shape, dx, dy] of perkScenes[perk.id] ?? [['star', 0, 0]]) {
+      g.save();
+      g.translate(32 + dx, 31 + dy);
       for (const [fill, ...polygons] of perkShapes[shape]) for (const points of polygons) {
-        poly(g, fill, 32 + dx, 31 + dy, points);
+        settlerLayer(g, points, fill);
       }
+      g.restore();
     }
     return canvas;
   }
@@ -1550,19 +2578,18 @@
       }
     }
   }
-  function beam(g, state, now) {
+  function beam(g, state, now, reduced) {
     if (!state.signal) return;
     const pos = state.tiles.findIndex(tile => tile.type === 'beacon');
     if (pos < 0) return;
-    const x = pos % W * T + 12, y = Math.floor(pos / W) * T - 14;
-    const sheen = .6 + Math.sin(now / 310) * .19;
+    const x = pos % W * T + 12, y = Math.floor(pos / W) * T - 17;
+    const phase = flamePhase(now, pos, reduced), sheen = .61 + Math.sin(phase * .55) * .12;
     const glow = g.createRadialGradient(x, y, 1, x, y, 43);
     glow.addColorStop(0, `rgba(255,224,151,${sheen})`);
     glow.addColorStop(1, '#ffca7600');
     g.fillStyle = glow; g.fillRect(x - 43, y - 43, 86, 86);
     poly(g, '#f2d38426', x, y, [[0,1],[-38,-90],[38,-90]]);
-    rect(g, '#fff4b9', x - 2, y - 3, 4, 5);
-    rect(g, '#edb776', x, y - 8 - Math.floor(now / 180) % 3, 1, 2);
+    paintFlames(g, x, y, phase, .53);
   }
   function siteLabels(canvas, view, state) {
     if (view.scale > view.min * 1.2) return [];
@@ -1571,6 +2598,7 @@
     const labels = [];
     for (const site of map.mapSites(state)) {
       const pos = map.landmarkPosition(site);
+      if (!map.exploredCell(state, pos)) continue;
       const x = view.x + (pos % W * T + 12) * view.scale;
       const y = view.y + (Math.floor(pos / W) * T + 12) * view.scale;
       if (x < 0 || x > viewportWidth || y < 0 || y > viewportHeight) continue;
@@ -1584,50 +2612,65 @@
     }
     return labels;
   }
+  const animalHeights = { rabbit: 16, goat: 20, deer: 27, boar: 19, wolf: 19 };
+  const rabbitFur = new Path2D('M-7-1q3-5 5.8-3.4m-3 3.9 2.8-2.5m-1.1 3.2 2.7-2M5.3-.2l2.2.3');
+  const goatFur = new Path2D('M-8-7l2 1m-3 .1 2 1.1m.2-2 3 1m-3.8 2.4 3.3.8m2.8-2.6.1 2m.9-1.8 1.6 2.4M10-6l1-1.2');
+  const boarFur = new Path2D('M-10-6l3-1.2m-3 3.5 3-1.8m.6-1.8 2.6-1.5m-1 4.7 3-1.3M5-7l2 1');
+  const wolfFur = new Path2D('M-10-4l4-1.4m-2 2.7 3-1m1.6-.8 4-1.7M1-2l3-2m.5.2 2.7-2.2M12-6l3 1');
+  const deerSpots = new Path2D('M-8-6.6l1.5-1m.5 1.8 1.2-.75m.8 1.5 1.1-.9m-4.3 2.5 1.1-.8m4.5-2.5 1.2-.65M6-9l2.2-2.6');
+  const antlers = new Path2D('M8-16Q6.5-19.3 6-23.9l-2-2.4m2.7 5.7-3.5-1.5m6.6 5.1q1.6-3.7 2-7.3l3.2-2m-3.8 4 3.1-1');
   function animalShape(g, kind, step, ink) {
-    inkOval(g, '#282d285f', 0, 4, kind === 'rabbit' ? 8.5 : 11, 2.3);
+    objectShadow(g, 0, 4, kind === 'rabbit' ? 8.5 : 11, 2.3);
     if (kind === 'rabbit') {
-      inkShape(g, inkShapes.rabbit, '#b8957d');
-      inkShape(g, inkShapes.rabbitEar, '#d6998a', null);
-      inkOval(g, '#debd9d', -4, -3, 2.9, 1.4);
-      inkOval(g, '#e4d2bb', -8.5, -1.1, 1.65, 1.25);
-      inkOval(g, inkEdge, 5, -4.3, .65, .7);
+      g.save();
+      g.translate(0, -Math.abs(step) * 1.5);
+      inkMaterial(g, inkShapes.rabbit, '#aa8873');
+      inkShape(g, inkShapes.rabbitEar, '#ca8d81', null);
+      inkShape(g, rabbitFur, null, '#7b5647');
+      inkOval(g, '#e3ceb5', -8.6, -1.6, 1.5, 1.18);
+      inkOval(g, inkEdge, 6.2, -4.25, .79, .84);
+      inkOval(g, '#e3ceb5', 6.5, -4.6, .28, .26);
+      g.restore();
       return;
     }
-    const boar = kind === 'boar', deer = kind === 'deer';
+    const boar = kind === 'boar', deer = kind === 'deer', wolf = kind === 'wolf';
+    const stride = deer || wolf ? 1.35 : .8;
+    const foot = deer ? 5.3 : 3.6;
+    g.lineCap = 'round';
     g.strokeStyle = inkEdge;
-    g.lineWidth = 1.25;
+    g.lineWidth = boar ? 1.65 : 1.4;
     g.beginPath();
-    g.moveTo(-3, -.5); g.lineTo(-3 + step, 3);
-    g.moveTo(6, -1); g.lineTo(7 - step, 3.5);
-    g.moveTo(-6, -1); g.lineTo(-6 - step, 4);
-    g.moveTo(4, -1); g.lineTo(5 + step, 4);
+    g.moveTo(-3, -2); g.lineTo(-3 + step * stride, foot - 1);
+    g.moveTo(6, -2); g.lineTo(7 - step * stride, foot - .7);
+    g.moveTo(-7, -2); g.lineTo(-6.5 - step * stride, foot);
+    g.moveTo(3, -2); g.lineTo(4.5 + step * stride, foot);
     g.stroke();
-    if (kind === 'wolf') {
-      inkShape(g, inkShapes.wolf, ink ? '#747872' : '#657f88');
-      inkShape(g, inkShapes.wolfRuff, '#aebdb4', null);
-      inkOval(g, '#dda770', 9.5, -6.6, .75, .68, true);
+    if (wolf) {
+      inkMaterial(g, inkShapes.wolf, ink ? '#696c6d' : '#60777c');
+      inkShape(g, inkShapes.wolfRuff, '#a4aaa0', null);
+      inkShape(g, wolfFur, null, '#343433bf');
+      inkOval(g, '#e4b46e', 10.2, -7.3, .84, .64, true);
+      inkOval(g, inkEdge, 15.6, -5.7, .8, .65);
       return;
     }
-    inkShape(g, deer ? inkShapes.deer : boar ? inkShapes.boar : inkShapes.goat, boar ? '#80584e' : deer ? '#ae8057' : '#bcb398');
+    inkMaterial(g, deer ? inkShapes.deer : boar ? inkShapes.boar : inkShapes.goat, boar ? '#80584e' : deer ? '#ae8057' : '#bcb398');
     if (boar) {
       inkShape(g, inkShapes.boarCoat, '#b48164', null);
-      poly(g, '#3d2927', 0, 0, [[-9,-8],[-7,-12],[-5,-9],[-3,-13],[0,-10],[4,-12],[5,-8]]);
-      inkOval(g, '#ba8c79', 10.5, -4.1, 1.8, 1.2);
-      poly(g, '#f0d0aa', 0, 0, [[8.5,-2],[12.5,-3],[11,1],[10,2]]);
-      inkOval(g, '#f6bb79', 6, -6, .75, .62);
+      inkShape(g, boarFur, null, '#593832');
+      inkOval(g, '#b6846f', 11.6, -3.7, 1.9, 1.16);
+      poly(g, '#f0d0aa', 0, 0, [[8.2,-1],[12.4,-3],[11.3,.7],[9.4,1.8]]);
+      inkOval(g, '#f6bb79', 7.3, -5.6, .73, .62);
     } else if (deer) {
       inkShape(g, inkShapes.deerBib, '#dbc7a0', null);
-      inkOval(g, '#cfa476', -3, -6.5, 4, .85);
-      g.beginPath(); g.moveTo(8, -14); g.lineTo(7, -20); g.lineTo(5, -22);
-      g.moveTo(7, -18); g.lineTo(4, -18); g.moveTo(10, -14); g.lineTo(11, -20); g.lineTo(14, -22);
-      g.stroke();
-      inkOval(g, inkEdge, 10, -13, .6, .7);
+      inkShape(g, deerSpots, null, '#e2ba87');
+      inkShape(g, antlers, null, '#463226');
+      inkOval(g, inkEdge, 10.1, -14.7, .65, .73);
     } else {
       inkShape(g, inkShapes.goatCoat, '#e1d1ae', null);
-      g.beginPath(); g.moveTo(6, -10); g.quadraticCurveTo(4, -13, 7, -15);
-      g.moveTo(9, -10); g.quadraticCurveTo(8, -13, 11, -14); g.stroke();
-      inkOval(g, inkEdge, 9.5, -8.6, .6, .65);
+      inkShape(g, goatFur, null, '#82735d');
+      g.beginPath(); g.moveTo(6, -11.5); g.quadraticCurveTo(3.2, -15, 7, -17.5);
+      g.moveTo(9, -12.2); g.quadraticCurveTo(8, -15.5, 11.3, -17); g.stroke();
+      inkOval(g, inkEdge, 10.3, -9.6, .7, .65);
     }
   }
   function drawGuardPosts(g, guard, lowDetail, scale) {
@@ -1650,20 +2693,21 @@
   }
   function drawSettlerRoute(g, s, person, blend, scale, color) {
     const path = person?.task?.path;
-    if (!path?.length) return;
-    const stride = C.settlerStride(s, person, blend);
-    const x = (person.from % W * (1 - stride) + person.pos % W * stride) * T + 12;
-    const y = (Math.floor(person.from / W) * (1 - stride) + Math.floor(person.pos / W) * stride) * T + 12;
+    if (!path) return;
+    const motion = C.settlerMotion(s, person, blend);
+    if (!path.length && motion.arrived) return;
+    const [col, row] = motion.point;
+    const route = motion.arrived ? path : [...motion.cells.slice(motion.segment + 1), ...path];
+    const x = col * T + 12, y = row * T + 12;
     const unit = Math.max(1, .6 / scale);
     g.save();
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.setLineDash([3 * unit, 4 * unit]);
     g.beginPath(); g.moveTo(x, y);
-    if (stride < 1) g.lineTo(person.pos % W * T + 12, Math.floor(person.pos / W) * T + 12);
-    for (const pos of path) g.lineTo(pos % W * T + 12, Math.floor(pos / W) * T + 12);
+    for (const pos of route) g.lineTo(pos % W * T + 12, Math.floor(pos / W) * T + 12);
     g.strokeStyle = '#232e28d9'; g.lineWidth = 3.2 * unit; g.stroke();
     g.strokeStyle = color; g.lineWidth = 1.35 * unit; g.stroke();
-    const end = path[path.length - 1];
+    const end = route.at(-1);
     const ex = end % W * T + 12, ey = Math.floor(end / W) * T + 12;
     inkOval(g, '#232e28', ex, ey, 2.8 * unit, 2.8 * unit);
     inkOval(g, color, ex, ey, 1.65 * unit, 1.65 * unit);
@@ -1713,45 +2757,59 @@
     g.beginPath(); g.ellipse(x, y + 3, overview ? 10 : 9, overview ? 7 : 4, 0, 0, Math.PI * 2); g.stroke();
     g.restore();
   }
-  function drawAnimal(g, animal, x, y, timestamp, ink, effects, reduced) {
+  const openingMark = new Path2D('M-3.4-3.5L1-2.1 3.9-3.9 2.4-.2 4.1 2.9 .2 1.8-3.7 3.4-2.3-.1Z');
+  function drawAnimal(g, animal, x, y, timestamp, blend, ink, effects, reduced, layer, exposed) {
     const { kind } = animal;
-    const step = animal.from === animal.pos ? 0 : Math.floor(timestamp / 95) % 2;
-    const face = animal.facing ?? (animal.from === animal.pos || animal.pos % W >= animal.from % W ? 1 : -1);
+    const step = reduced || animal.from === animal.pos ? 0 : Math.sin(blend * 2 * Math.PI);
+    const windup = effects.findLast(event => event.kind === 'windup' && event.actor === animal.id && timestamp - event.start < 370);
+    const hit = effects.findLast(event => (event.kind === 'counter' && event.attacker === animal.id ||
+      event.breach && event.actor === animal.id) && timestamp - event.start < 270);
+    const aim = hit?.pos ?? windup?.also[0];
+    const face = aim !== undefined && aim % W !== animal.pos % W ? Math.sign(aim % W - animal.pos % W) :
+      animal.facing ?? (animal.from === animal.pos || animal.pos % W >= animal.from % W ? 1 : -1);
+    const angle = attackAngle(animal.pos, aim, face);
+    const strike = strikeMotion(hit, timestamp, reduced);
+    const ready = windup && !hit && !reduced ? Math.min(1, (timestamp - windup.start) / 160) : 0;
+    const reach = (kind === 'raider' ? 6 : 9) * strike - 3.2 * ready;
     const fleeing = animal.behavior === 'fleeing' && animal.from !== animal.pos;
     if (animal.threat) drawThreatMarker(g, x, y, animal, false);
     if (!reduced && animal.behavior === 'crossing' && animal.crossing) {
       const angle = attackAngle(animal.pos, animal.crossing.pos, face);
-      const lean = 1.6 + .85 * Math.sin(timestamp / 65);
+      const lean = 1.6 + .85 * Math.sin(blend * 2 * Math.PI);
       x += Math.cos(angle) * lean;
       y += Math.sin(angle) * lean;
     }
     if (kind === 'raider') {
-      const windup = effects.find(event => event.kind === 'windup' && event.pos === animal.pos && event.actor === animal.id && timestamp - event.start < 280);
-      const hit = effects.find(event => ((event.kind === 'counter' && event.also[0] === animal.pos) ||
-        (event.breach && event.actor === animal.id)) && timestamp - event.start < 240);
-      const angle = attackAngle(animal.pos, hit?.pos ?? windup?.also[0], face);
-      const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
-      drawSettler(g, animal, x + Math.cos(angle) * thrust * 4, y + Math.sin(angle) * thrust * 4,
-        reduced || animal.pos === animal.from ? 0 : Math.floor(timestamp / 90), ink, face);
-      drawCombatWeapon(g, x, y, angle, windup && !hit && !reduced ? .8 : 0, thrust, face);
+      x += Math.cos(angle) * reach;
+      y += Math.sin(angle) * reach;
+      drawSettler(g, animal, x, y, step, face, false, false, .24 * strike - .19 * ready, false, layer);
+      drawCombatWeapon(g, x, y, angle, ready, strike, face);
     } else {
       g.save();
-      g.translate(x, y);
-      g.scale(face, 1);
-      animalShape(g, kind, step, ink);
+      g.translate(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach - 3 * strike);
+      g.scale(face * (1 + .21 * strike - .12 * ready), 1 - .18 * ready + .09 * strike);
+      g.rotate(.16 * strike - .1 * ready);
+      animalShape(g, kind, step + strike * 1.8, ink);
       g.restore();
     }
     if (fleeing) {
       rect(g, '#dbbc8c9b', x - face * 9, y + 3, 3, 1);
       rect(g, '#dbbc8c75', x - face * 13, y + step + 2, 2, 1);
     } else if (animal.behavior === 'resting' && !animal.order && animal.pen === undefined) {
-      rect(g, '#e3d6b99c', x + 5, y - 13, 3, 1);
-      rect(g, '#e3d6b972', x + 8, y - 16, 2, 1);
+      const top = y - Math.max(13, (animalHeights[kind] ?? 22) - 3);
+      rect(g, '#e3d6b99c', x + 5, top, 3, 1);
+      rect(g, '#e3d6b972', x + 8, top - 3, 2, 1);
     }
     if (animal.threat || kind === 'wolf' || kind === 'boar' && (animal.order || animal.hp !== undefined)) {
-      const top = y - (kind === 'raider' ? 24 : 20);
+      const top = y - (kind === 'raider' ? 38 : Math.max(21, (animalHeights[kind] ?? 20) + 1));
       rect(g, '#302a24', x - 8, top, 17, 4);
       rect(g, Colony.activeHostile(animal) ? '#e78170' : '#dcb16f', x - 7, top + 1, Math.ceil(15 * Colony.animalHP(animal) / Colony.species[kind].hp), 2);
+      if (exposed) {
+        g.save();
+        g.translate(x + 14, top + 2);
+        inkShape(g, openingMark, '#e8b47d', '#382922');
+        g.restore();
+      }
     } else if (animal.order) {
       poly(g, '#323d30', x, y, [[-5,-18],[0,-23],[5,-18],[0,-13]]);
       poly(g, animal.order === 'hunt' ? '#ffad85' : '#f4d889', x, y, [[-3,-18],[0,-21],[3,-18],[0,-15]]);
@@ -1762,30 +2820,299 @@
     }
   }
   const researchNote = roundedPath(-3.2, -2.4, 6.4, 4.8, .65);
-  function workTool(g, c, x, y, phase, facing) {
-    if (!c.task || c.task.path.length) return;
-    if (c.task.job === 'research') {
+  const workAnimations = {
+    firefight: 'splash', wood: 'wood', clearPlants: 'leaves', forage: 'leaves', farm: 'soil', sow: 'soil', herbs: 'leaves',
+    build: 'build', cook: 'steam', smelt: 'fire', cutStone: 'stone', makeGear: 'forge',
+    research: 'paper', dryMeat: 'rack', butcher: 'block', fish: 'water'
+  };
+  const workAnimation = ({ job, craft }) => job === 'build' && craft === 'farm' ? 'soil' :
+    workAnimations[job] ?? (craft === 'mine' ? 'stone' : undefined);
+  const workDebris = {
+    leaves: ['#5b724a', '#c4be7d'], soil: ['#765039', '#c59462'],
+    build: ['#8d634b', '#e7bf8a'], stone: ['#65616b', '#d2c7af'], forge: ['#b77854', '#fff0b0'], block: ['#8b6150', '#e5c597']
+  };
+  const singleContact = [.39], doubleContact = [.29, .66];
+  const axeContacts = kind => kind === 'doubleHit' ? doubleContact : singleContact;
+  const woodLandingPhase = kind => mix(axeContacts(kind).at(-1), 1, .72);
+  function axePose(blend, kind) {
+    const contacts = axeContacts(kind);
+    const second = contacts.length > 1 && blend >= .48;
+    const start = second ? .48 : 0, contact = contacts[Number(second)], end = contacts.length > 1 && !second ? .48 : 1;
+    const down = Math.max(0, Math.min(1, (blend - contact + .15) / .15));
+    const lift = Math.sin(Math.max(0, Math.min(1, (blend - start) / (contact - start - .15))) * Math.PI / 2);
+    const recovery = Math.max(0, (blend - contact) / (end - contact));
+    const backswing = lift * (1 - down ** 2);
+    const follow = down ** 2 * (1 - recovery);
+    return { backswing, follow, lean: .20 * follow - .22 * backswing };
+  }
+  const woodChip = new Path2D('M-2.8 .5-.9-1.6 2.3-1 1.2.3-.1 1.25Z');
+  const barkCut = new Path2D('M-2.3-.7 2.8-1.8 1.5.15 2.6.7-2 1.05Z');
+  function drawWoodImpact(g, activity, phase) {
+    const { pos, origin, strike } = activity;
+    const direction = Math.sign(pos % W - origin % W) || 1;
+    const contact = axeContacts(strike).findLast(at => at <= phase);
+    if (contact === undefined) return;
+    const age = phase - contact;
+    g.save();
+    g.translate(-direction * 2.7, 2.5);
+    if (age < .24) {
+      g.globalAlpha = 1 - age / .25;
+      inkShape(g, barkCut, '#e0b779');
+    }
+    const t = age / .32;
+    if (t < 1) {
+      const count = strike === 'crit' || strike === 'fell' ? 8 : 5;
+      g.globalAlpha = 1 - t;
+      for (let i = 0; i < count; i++) {
+        g.save();
+        g.translate(-direction * t * (4 + i * 2.5), 14 * t ** 2 - (10 + i % 4 * 4) * t);
+        g.rotate((i - 2) * .65 + direction * t * 1.8);
+        g.scale(i % 3 === 0 ? .7 : .95, .8);
+        inkShape(g, woodChip, i % 2 ? '#dfb67c' : '#9a6243');
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+  function workDebrisAt(g, phase, colors, direction, x = 0, y = 0) {
+    const time = (phase - .36) / .64;
+    if (time < 0 || time >= 1) return;
+    g.save();
+    g.globalAlpha = 1 - time;
+    for (let i = 0; i < 6; i++) {
+      const dx = (i - 2) * (1.2 + time * 3) + direction * time * 8;
+      const dy = time * time * 16 - time * (18 + i % 3 * 9);
+      poly(g, colors[i % 2], x + dx, y + dy, [[-2,0],[1,-1.7],[2.5,-1],[-.3,1.35]]);
+    }
+    g.restore();
+  }
+  const steamCurl = new Path2D('M-2 2Q-4-1 0-3Q3-5 0-8Q-1-9 1-11');
+  const flipPage = new Path2D('M0 4Q5 1 11 2L8-6Q4-6 0-3Z');
+  const hammerImpact = new Path2D('M-6 2-1 .6-2-2 1.8-.8 4.5-4 4.4-.35 7.4.3 4 2.7Z');
+  const workSaw = new Path2D('M-6-4H-3V-1H8L10 1 7 3 6 2 4 3 3 2 1 3 0 2-2 3-4 1H-6Z');
+  function drawActivity(g, s, activity, phase, reduced, time) {
+    const { pos, origin, motion } = activity;
+    const tile = s.tiles[pos];
+    const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 12;
+    const direction = Math.sign(pos % W - origin % W) || 1;
+    const swing = reduced ? 0 : Math.sin(phase * Math.PI);
+    g.save();
+    g.translate(x, y);
+    if (tableTypes.has(tile.type) || tile.type === 'kitchen') {
+      const [dx, dy] = tableAxis(tile.type, tile.rotation);
+      const halfSpan = (C.buildingCells(s, pos).length - 1) * T / 2;
+      g.translate(dx * halfSpan, dy * halfSpan + tableTopY);
+    } else if (motion === 'fire') {
+      const end = C.buildingCells(s, pos).at(-1) ?? pos;
+      g.translate((end % W - pos % W) * T / 2, (Math.floor(end / W) - Math.floor(pos / W)) * T / 2);
+    } else if (['rack', 'steam', 'forge'].includes(motion)) {
+      const cells = C.footprintSizes[tile.type] ? C.buildingCells(s, pos).length : 1;
+      g.rotate((tile.rotation ?? 0) * Math.PI / 2);
+      g.translate((cells - 1) * T / 2, 0);
+    }
+    if (motion === 'splash') {
+      const fromX = (origin % W - pos % W) * 15, fromY = (Math.floor(origin / W) - Math.floor(pos / W)) * 15;
+      const travel = reduced ? .7 : Math.min(1, phase * 1.3);
+      for (let i = 0; i < 5; i++) {
+        const t = Math.max(.12, travel - i * .12);
+        const dx = fromX * (1 - t) + (i - 2) * 1.5 * t;
+        const dy = fromY * (1 - t) - 5 - Math.sin(t * Math.PI) * (8 + i);
+        inkOval(g, i % 2 ? '#8bb2b4' : '#cedcd0', dx, dy, 1.4, .72, true);
+      }
+    } else if (motion === 'wood') {
+      if (!reduced) drawWoodImpact(g, activity, phase);
+    } else if (motion === 'steam' || motion === 'fire') {
+      if (motion === 'fire') {
+        paintFlames(g, 0, 4, flamePhase(time, pos, reduced), .59);
+      }
+      const drift = reduced ? .55 : phase;
+      for (let i = 0; i < 2; i++) {
+        const rise = (drift * .8 + i * .47) % 1;
+        g.save(); g.globalAlpha = .38 + .48 * Math.sin(Math.PI * rise);
+        g.translate((i - .5) * 7 + rise * 3, -9 - rise * 14);
+        g.scale(.65 + rise * .57, .8 + rise * .15);
+        inkShape(g, steamCurl, null, motion === 'fire' ? '#e5c2a0' : '#f4e3bf');
+        g.restore();
+      }
+    } else if (motion === 'paper') {
+      g.save(); g.scale(.44 + .24 * (1 - swing), .68);
+      inkShape(g, flipPage, '#f4dfae', '#715846');
+      g.restore();
+    } else if (motion === 'rack') {
+      for (const [i, dx] of (C.footprintSizes[tile.type] ? [-12, -4, 4, 12] : [-4, 4]).entries()) {
+        g.save(); g.translate(dx, -4); g.rotate((i % 2 ? -.3 : .3) * swing);
+        inkShape(g, jerkyStrip, i % 2 ? '#ba7854' : '#ab5e4d');
+        g.restore();
+      }
+    } else if (motion === 'water') {
+      g.strokeStyle = '#d1e4ce'; g.lineWidth = 1.15; g.globalAlpha = 1 - phase * .72;
+      g.beginPath(); g.ellipse(2, 4, 3 + 7 * phase, 1 + 3 * phase, 0, 0, 2 * Math.PI); g.stroke();
+    } else if (motion === 'build') {
+      const impact = (phase - .36) / .23;
+      if (impact >= 0 && impact < 1) {
+        g.save();
+        g.translate(direction * -3, 3);
+        const size = activity.strike === 'crit' ? 1.3 : .63;
+        g.scale(size, size);
+        g.globalAlpha = 1 - impact;
+        inkShape(g, hammerImpact, activity.strike === 'crit' ? '#f5cb91' : '#cda878');
+        g.restore();
+      }
+    } else if (motion === 'stone' && tile.type === 'stonecutter') {
+      g.save(); g.translate(4 * (swing - .5), -2); inkShape(g, workSaw, '#bcc8bc'); g.restore();
+    }
+    const colors = workDebris[motion];
+    if (colors) workDebrisAt(g, phase, colors, direction, 0, motion === 'forge' ? -9 : 0);
+    g.restore();
+  }
+  function drawMovingTile(g, s, activity, blend, ink) {
+    const { pos, origin, type } = activity;
+    const tile = s.tiles[pos], snow = s.weather === 'cold';
+    const x = pos % W * T, y = Math.floor(pos / W) * T;
+    const direction = Math.sign(pos % W - origin % W) || (pos % 2 ? 1 : -1);
+    const felled = type === 'tree' && tile.type === 'stump';
+    const contacts = axeContacts(activity.strike);
+    const contact = felled ? contacts.at(-1) : contacts.findLast(at => at <= blend) ?? contacts[0];
+    const hit = Math.max(0, (blend - (type === 'tree' ? contact : .35)) / .65);
+    if (felled && blend >= contact) sprite(g, x, y, pos, tile, snow, ink);
+    g.save();
+    const pivot = type === 'tree' ? treeFootY : 20;
+    g.translate(x + 12, y + pivot);
+    if (felled) {
+      const fall = Math.max(0, (blend - contact) / (1 - contact));
+      g.globalAlpha = Math.min(1, (1 - fall) * 3);
+      g.rotate(direction * (fall ** 1.55) * 1.55);
+      drawTree(g, pos, activity, snow, ink);
+    } else {
+      g.rotate(Math.sin(hit * Math.PI * 4) * (1 - hit) ** 2 * .18 * direction);
+      g.scale(1 + .07 * Math.sin(Math.PI * hit), 1 - .11 * Math.sin(Math.PI * hit));
+      if (C.berryBush(tile)) berries(g, -12, -20, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow);
+      else sprite(g, -12, -pivot, pos, tile, snow, ink, C.crops.includes(type) ? C.cropStage(s, tile) : undefined);
+    }
+    g.restore();
+  }
+  function drawFishingRod(g, x, y, facing, target, progress, blend, reduced) {
+    const tx = (target % W + .5) * T, ty = (Math.floor(target / W) + .58) * T;
+    const angle = Math.atan2(ty - y + 5, tx - x);
+    const cast = reduced ? 1 : Math.min(1, progress + blend);
+    const handX = x + facing * 3, handY = y - 6;
+    const tipX = handX + Math.cos(angle) * 11 * (.35 + .65 * cast);
+    const tipY = handY + Math.sin(angle) * 9 - 5 * (1 - cast) - 1.5;
+    const floatX = mix(tipX, tx, cast);
+    const floatY = mix(tipY, ty, cast) - 8 * Math.sin(cast * Math.PI) + (reduced ? 0 : .55 * Math.sin(blend * Math.PI * 2));
+    g.save();
+    g.lineCap = 'round';
+    g.lineWidth = 1.45;
+    g.strokeStyle = '#44313a';
+    g.beginPath(); g.moveTo(handX, handY); g.quadraticCurveTo(tipX, tipY - 2, tipX, tipY); g.stroke();
+    g.lineWidth = .55;
+    g.strokeStyle = '#c9ac73';
+    g.stroke();
+    inkOval(g, '#8e6344', handX, handY, 1.35, 1.1, true);
+    g.strokeStyle = '#d8e6d3';
+    g.beginPath(); g.moveTo(tipX, tipY);
+    g.quadraticCurveTo((tipX + floatX) / 2, (tipY + floatY) / 2 + 3, floatX, floatY); g.stroke();
+    inkOval(g, '#8e493c', floatX, floatY + .2, 1.25, 1.05);
+    inkOval(g, '#f1dab0', floatX, floatY - .45, .8, .55);
+    g.restore();
+  }
+  const toolShaft = new Path2D('M-3.1-.85Q3.4-.7 11-1.25L11.8.65Q5.9 1.1-2.9 1.55Q-4 1.1-3.1-.85Z');
+  const toolGrain = new Path2D('M-2.6.1Q2.2.7 5.7.04m.65-.15 3.4-.3');
+  const workTools = Object.fromEntries(Object.entries({
+    axe: ['M8.2-1.4 11.6-2.1Q14-2.2 14.8-4.1Q16.9-.3 15.9 5.2Q13.3 4.7 10.1 3.1L8.7.55Z',
+      'M14.8-4.1Q16.9-.3 15.9 5.2L14 4.7Q15.2.5 13.8-2.45Z', 'M10.9-.6l1.9-.7m-1.55 2.4 1.9-.5'],
+    pick: ['M9.3-1.65Q13-4 17-2.75L19-1.55Q14.5-2.1 12.6.1Q13.2 2.9 15.4 5.65Q11.4 4.3 9.5 1Z',
+      'M16.5-2.65 19-1.55 15.8-1.9ZM13.6 3.32l1.8 2.33-2.8-1.6Z', 'M11-.7l1.4-.8m-.5 2.5 1 .8'],
+    hoe: ['M9-.9 11.25-1.7 12.5.4 14.9 4.6 10.1 6.05 8.9 2.6Z',
+      'M10.1 6.05l4.8-1.45-.75-1.45-4.55 1.45Z', 'M10 1.2l1.4-.4'],
+    hammer: ['M8.8-3.3 12.9-3.65 13.35-2.4 13.4 2.5 12.45 3.6 8.9 3.15 8.1.5Z',
+      'M12.9-3.65l.45 1.25.05 4.9-.95 1.1-.35-5.8Z', 'M9.3-2.35l1.65-.23m-1.3 4.3 1.65.15'],
+    chisel: ['M6-.95 12.1-1.75 16.4-.85 16 1.15 11.7 1.82 6 1.3Z',
+      'M14.4-.97l2 .12-.4 2-1.85.27Z', 'M8.4.3l4.8-.5'],
+    cleaver: ['M5.2-1.25 7.6-2.25 8.3-3.7 14.7-3.55 15.1 2.05 7.85 2.8 6.35.45Z',
+      'M7.85 2.8l7.25-.75-.13-1.3-7.9.9Z', 'M11.5-2.3l1.5.1m.05.1v.36']
+  }).map(([name, paths]) => [name, paths.map(path => new Path2D(path))]));
+  function drawWorkTool(g, name) {
+    const [head, bevel, scratches] = workTools[name];
+    if (name === 'cleaver' || name === 'chisel') g.scale(.81, 1);
+    inkMaterial(g, toolShaft, '#aa7950');
+    inkShape(g, toolGrain, null, '#63432d');
+    inkMaterial(g, head, '#778688');
+    inkShape(g, bevel, '#d1d7c7', null);
+    inkShape(g, scratches, null, '#414a48');
+  }
+  function drawAxeGrip(g, c, pose, targetAngle, layer) {
+    const { backswing, follow } = pose;
+    const hx = 1 - 4.2 * backswing + 2.4 * follow;
+    const hy = 1 - 6.5 * backswing - 1.75 * follow;
+    const elbowX = -2.35 - 1.8 * backswing, elbowY = 2.4 - 3.4 * backswing;
+    const coat = outfitFor(c)[layer];
+    g.lineCap = g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(-2.2, -2.05); g.quadraticCurveTo(elbowX, elbowY, hx, hy);
+    g.strokeStyle = contour; g.lineWidth = 3.85; g.stroke();
+    g.strokeStyle = coat; g.lineWidth = 2.55; g.stroke();
+    g.translate(hx, hy);
+    g.rotate(-.53 - 1.75 * backswing + (targetAngle + .53) * follow);
+    drawWorkTool(g, 'axe');
+    inkOval(g, complexion[c.appearance.skin], .1, -.2, 1.45, 1.35, true);
+    if (backswing + follow > .15) inkOval(g, complexion[c.appearance.skin], 2.4, -.1, 1.15, 1.08, true);
+  }
+  function hammerPose(phase) {
+    const lift = phase < .28 ? Math.sin(Math.min(1, phase / .28) * Math.PI / 2) : Math.max(0, (.36 - phase) / .08);
+    const follow = phase < .28 ? 0 : phase < .36 ? (phase - .28) / .08 : Math.max(0, (.62 - phase) / .26);
+    return { lift, follow, lean: lift * -.23 + follow * .19 };
+  }
+  function workTool(g, c, x, y, swing, facing, activity, blend, reduced, layer) {
+    const task = c.task;
+    if (!activity && (!task || task.path.length)) return;
+    const job = activity?.job ?? task.job;
+    if (job === 'firefight') {
+      g.save();
+      g.translate(x + facing * 6, y - 2 - (activity ? swing * 3 : 0));
+      g.rotate(activity && !reduced ? facing * (.15 + swing * .38) : 0);
+      inkShape(g, pailHandle, null, '#b8aa89');
+      inkMaterial(g, milkPail, '#a78b63');
+      inkOval(g, '#86aead', 0, -2, 4.9, 1.5, true);
+      g.restore();
+      return;
+    }
+    if (job === 'fish') {
+      drawFishingRod(g, x, y, facing, activity?.pos ?? task.pos, activity?.work ?? task?.work ?? 0, blend, reduced);
+      return;
+    }
+    if (job === 'research') {
       g.save();
       g.translate(x + facing * 5, y - 4);
-      g.rotate((phase ? .15 : -.15) * facing);
+      g.rotate((swing * .55 - .17) * facing);
       inkShape(g, researchNote, '#edd8ab');
       rect(g, '#977b57', -1.6, -.2, 3.2, .65);
       g.restore();
       return;
     }
-    const branch = Colony.workType(c.task.job, c.task.project);
-    const butchering = c.task.job === 'butcher' && c.task.source === undefined;
-    if (!butchering && c.task.job !== 'makeGear' && !['wood', 'mine', 'build'].includes(branch)) return;
+    const branch = activity?.craft ?? Colony.workType(job, task?.project);
+    const butchering = job === 'butcher' && (!!activity || task?.source === undefined);
+    const tool = butchering ? 'cleaver' : branch === 'wood' ? 'axe' : branch === 'mine' ? 'pick' :
+      branch === 'farm' ? 'hoe' : job === 'cutStone' ? 'chisel' : ['makeGear', 'build'].includes(job) ? 'hammer' : null;
+    if (!tool) return;
     g.save();
     g.translate(x + facing * 3, y - 6);
     g.scale(facing, 1);
-    g.rotate(phase ? .24 : -.43);
-    rect(g, '#352825', 0, -1, 8, 3);
-    rect(g, '#c19862', 1, 0, 7, 1);
-    if (butchering) poly(g, '#bac3bc', 5, -1, [[0,0],[2,-4],[6,-4],[6,1]]);
-    else if (branch === 'wood') poly(g, '#b2b9aa', 6, -1, [[-1,0],[3,-4],[4,2],[-1,3]]);
-    else if (branch === 'mine') poly(g, '#bcc4b9', 7, -1, [[-1,1],[1,-4],[3,-3],[4,2],[2,0]]);
-    else rect(g, '#ced1c0', 6, -3, 3, 6);
+    if (activity?.motion === 'wood' && !reduced) {
+      const { origin, pos } = activity;
+      const rows = Math.floor(pos / W) - Math.floor(origin / W);
+      drawAxeGrip(g, c, axePose(blend, activity.strike), rows ? Math.sign(rows) * 1.08 : .25, layer);
+    } else if (activity?.motion === 'build' && !reduced) {
+      const { lift, follow } = hammerPose(blend);
+      g.translate(-3.2 * lift + 2.9 * follow, -5.2 * lift + 2.4 * follow);
+      g.rotate(-.45 - 1.62 * lift + .7 * follow);
+      drawWorkTool(g, tool);
+      inkOval(g, complexion[c.appearance.skin], .2, 0, 1.42, 1.35, true);
+    } else {
+      g.rotate(-.48 - swing * 1.12);
+      drawWorkTool(g, tool);
+      inkOval(g, complexion[c.appearance.skin], .2, 0, 1.42, 1.35, true);
+    }
     g.restore();
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
@@ -1796,9 +3123,6 @@
   const bundleTie = new Path2D('M-1-4Q-2-1-1 2M-5-1Q0-2 5-1');
   const logBundle = new Path2D('M-7-1-4-5 5-5 7-2 5 0 7 2 4 4H-6L-7 2-4 1Z');
   const logEnds = new Path2D('M-3-4Q-6-2-3 0M-4 2Q-3 0-1 2M-2-2H5M0 2H5');
-  const stoneBundle = new Path2D('M-7 2-5-3-2-4 0-2 2-6 5-5 7-1 6 3 1 4-2 3-5 4Z');
-  const stoneFaces = new Path2D('M-5-2-2 1 0-1M1-1 3 1 6-1M3 1 2 3');
-  const metalBundle = new Path2D('M-7 2-5-1H0L-1-5H5L7-1H3L7 4H-6Z');
   const medicineMark = new Path2D('M0-3V2M-2-1H2');
   const mealBowl = new Path2D('M-7-1H7Q6 5 0 5T-7-1Z');
   const berryBasket = new Path2D('M-6-1H6L4 5H-4Z');
@@ -1806,12 +3130,61 @@
   const meatMarbling = new Path2D('M-5 .6Q-4.8-1.2-2.2-1.8Q-.9-2.4 .2-.7Q1.4 .9 3.9 .2');
   const milkPail = new Path2D('M-5-2L-3.8 4Q0 5.2 3.8 4L5-2Z');
   const pailHandle = new Path2D('M-4.4-2Q-4.2-8 0-8Q4.2-8 4.4-2');
-  const cargoColors = { food: '#cd8d75', wood: '#bb875c', stone: '#94978d', copperOre: '#c68661', ironOre: '#a1b2ba',
-    copper: '#d49b76', iron: '#a9bcc2', blocks: '#c0ab87', meds: '#b6c7ad', clothing: '#b8a080',
-    grain: '#dab56c', greens: '#8fa65b', roots: '#b87154' };
+  const cargoIllustrations = Object.fromEntries(Object.entries({
+    stone: [
+      ['#92958c', 'M-9 2-7-2-4-3-1-1 0-4 4-5 7-2 9 .5 7 4-7 4Z'],
+      ['#c5c6b0', 'M-7.5.5-6-1.6-4-2.2-1.6-.4-4.8 1ZM.2-1.4 1.5-3.5 4-4 6.4-1.7 3.8-.9Z'],
+      [null, 'M-1.3-.6.7 1.3-.5 3.5M4-.5 6 2 8.3 1', '#605f56'],
+    ],
+    copperOre: [
+      ['#985e43', 'M-9 2-8-2-4-2.7-3-6 .1-7 2.8-4.2 6-4.6 8.8-1 8 2.4 3.3 4.4-5.8 4.6Z'],
+      ['#df9f70', 'M-7.8-.5-4-1.6-2.4-5.4 0-6 1.7-3.5-1.5-.2-5.5 1ZM1.6 1.7 4-3.2 5.7-3.5 7.5-1.1 6.4 1Z'],
+      ['#7aa494', 'M-6 1.2-3.7.7-1.8 2.6-4.3 3.4ZM4.4 1.7 7.1.9 6.2 2.8 3.5 3.7Z'],
+    ],
+    ironOre: [
+      ['#5e7886', 'M-8.8 2.8-5.2-3.8-2.2-4.2-.9-1 2.3-8 5.5-7.2 6.6-4 5.7-.5 8.8-1.7 9 2 5.2 4.3-5.6 4.5Z'],
+      ['#b2c8ca', 'M-7 2-4.8-2.9-2.8-3.3-4.1 1.5ZM-.6 2.2 2.8-7 4.6-6.5 2.7.7ZM5.7 2.5 8.1-.6 8.3 1.6Z'],
+      [null, 'M-1.1 0-2.9 3.4M5.7-1 3.5 3.3', '#3e5460'],
+    ],
+    copper: [
+      ['#9e563f', 'M-9 1Q-9-1-6-2L-2-2.2-2-4.6Q-2-6 .6-6.4L6.5-6.7Q9-6.4 9-4V-1.3L5.5.3 7 1.3 6.2 4-7.6 4.7Q-9 4.5-9 1Z'],
+      ['#d99563', 'M-1.3-4.7Q-1.1-5.8 1-5.8L6.5-6.1Q8.3-6 8.3-4.2L2.3-2.5ZM-8.2 1-5.6-1.2.4-.9 2 .55 5.8 1.4-5.2 2.8Z'],
+      [null, 'M-8 1-5.2 2.8 6.3 1.5M2.3-2.6 2.1-.3', '#683f32'],
+      [null, 'M-5.5.05-1.4-.4M1.9-4.7 6.7-5.2', '#f3bd8b'],
+    ],
+    iron: [
+      ['#5e7580', 'M-9 1.3-6.7-2.1-2.6-2.2 0-6.6 6.7-7.2 9-4.5 8.7-1.5 5.8-.5 8 1.2 6.9 4-7.8 4.8Z'],
+      ['#adc4c9', 'M-1.3-2.9.4-5.9 6.4-6.5 8.2-4.5 2.3-3ZM-8.1 1.2-6.3-1.5-1.7-1.7-.8.5 4.9.3 6.9 1.6-5.8 2.6Z'],
+      [null, 'M-8.1 1.2-5.8 2.6 7.1 1.5M2.3-3 2.7-.5', '#3c5059'],
+      [null, 'M1.1-5.3 5.9-5.8M-5.9-.5-2.6-.7', '#d2ded9'],
+    ],
+    blocks: [
+      ['#9c8b73', 'M-9-2-5-4.7-4-7.1 4.5-7.5 8.5-5 8.6 1.6 4.1 4.5-5.9 5-9 2.9Z'],
+      ['#d8cbb1', 'M-8.4-1.8-4.4-4 1.8-3.9-1.8-1.2ZM-3.4-6.7 4.2-7 7.7-5 3.8-3.2Z'],
+      [null, 'M-8.4-1.8-1.8-1.2 2.2-3.8M-1.8-1.2-1.7 4.5M3.8-3.2 7.9-5.1M3.8-3.2 4 4.1', '#625a4e'],
+    ],
+    grain: [
+      ['#b79259', 'M-8 3Q-9 .7-5.5-3L-4.1-5.5-5.5-7 4.6-7.7 3.8-5.5 5.4-4Q8-1.8 8.5 2.5Q7.8 5-4.8 4.6Z'],
+      ['#e5c27c', 'M-6 2Q-6.8.8-4-2.5L-2.6-4.6 2.8-4.6 4.2-3 2.4-2.6 1.1.1-2.2 1.7Z'],
+      [null, 'M-4.2-5.6 4.1-5.8m-1 3.2-3.5 5M1 .5-.9-.05M1.9-.6 1.6-2M.4 1.6 2.5 1.1', '#71573e'],
+    ],
+    greens: [
+      ['#6c8c57', 'M-1 4Q-9 3-9-3Q-6-3-3-.9Q-6-5-2-7.5Q.5-7.2 1.6-3.5Q4-8 7-6Q8-2.9 5.6-1.6Q9-2 8.7.9Q5.5 3.2 1.8 3.2L.3 5Z'],
+      ['#b3c480', 'M-6.9-1.6Q-3.8-.4-1.3 2Q-5.8 1.1-6.9-1.6ZM-1.9-6.2Q.5-5 .55 1Q-2.8-2.8-1.9-6.2ZM5.9-5.5Q6.5-1.7 1.6 1.2Z'],
+      [null, 'M-1.1 3.9 2.5 3M-5.3-.3-1.2 2.1M5-3.6 1.6 1.5', '#4b6348'],
+    ],
+    roots: [
+      ['#738f58', 'M-6 1Q-9-1-9-5.5L-6.3-3.5Q-7-6-5.8-7.5Q-3.5-7.6-3.3-3L-2.4-6.3Q-.4-5.6-1.6-2.8Q.9-4.6 3-4.1L1.7-1.7-3.1 1.4Z'],
+      ['#c58054', 'M-7.2 1Q-6.9-3-3-2.6Q.3-.8 2.2 4.5L-.1 4.8-3.6 3.4Z', '#614331'],
+      ['#d39768', 'M-2.2-.6Q-.5-3.9 2.7-3.6Q5.1-2.2 8.8 2.8L6.5 2.9 3.1 1.9Z', '#614331'],
+      [null, 'M-.7-.5.9-1.2M3.2 1 4.4.3M-5 1.4-3.6.7', '#e6b487'],
+    ],
+  }).map(([key, pieces]) => [key, pieces.map(([fill, shape, outline]) => [fill, new Path2D(shape), outline])]));
   const pikeTip = new Path2D('M-2-2.4L4 0-2 2.4-1 0Z');
   const slingCords = new Path2D('M-6 2Q-4-6 4-3M-6 2Q-2 4 3 0');
   const slingPocket = new Path2D('M2-3Q5-5 7-2L6 .5Q3 1 2-3Z');
+  const healerStaff = new Path2D('M-11 .2-9.5-1.05 5.2-1.2 6.7-3.9 9.5-4.15 11.6-1.75 11.35 1.7 7.8 3.05 5 1.2-10.6 1.05Z');
+  const staffGem = new Path2D('M6.85-.85 8.45-2.6 10-1.55 9.7.7 8.1 1.25Z');
   function gearMark(g, kind, x, y, size = 1, angle = -.52) {
     g.save();
     g.translate(x, y);
@@ -1827,6 +3200,10 @@
       inkShape(g, slingCords, null, '#d7b181');
       inkShape(g, slingPocket, '#79503c');
       inkOval(g, '#c6cfc5', 4.7, -2.3, 1.3, 1.05, true);
+    } else if (kind === 'staff') {
+      g.rotate(angle);
+      inkMaterial(g, healerStaff, '#a37b52');
+      inkShape(g, staffGem, '#a9c5ac', '#4d6557');
     } else {
       g.rotate(angle);
       rect(g, inkEdge, -8, -1.3, 14, 2.6);
@@ -1837,40 +3214,69 @@
     g.restore();
   }
   const fallenCoat = new Path2D('M-8-2Q-1-5 4-3L7-1 5 3Q2 5-6 3L-9 1Z');
-  function drawSettlerBody(g, person, ink, carried = false) {
+  const fallenLining = new Path2D('M-6.75.75Q-3.1-1 1-1.6l.45 1.65-3.1.55-3.9 1.6Z');
+  function drawSettlerBody(g, person, carried = false, layer = 'coat') {
     const { appearance, body } = person;
     const clothed = body?.clothed ?? true;
+    const outfit = outfitFor(person);
     const gear = body ? body.gear : person.gear;
-    if (!carried) inkOval(g, '#25282175', -.5, 3, 10, 3.2);
+    if (!carried) objectShadow(g, -.5, 3, 10, 3.2);
     g.save();
     g.scale(person.facing === -1 ? -1 : 1, 1);
     g.rotate(-.13);
-    inkShape(g, fallenCoat, clothed ? person.color : '#c6b9a2');
+    inkMaterial(g, fallenCoat, clothed ? outfit[layer] : '#c6b9a2');
+    if (clothed) inkShape(g, fallenLining, layer === 'winter' ? '#c6b499' : outfit.cloth, null);
     inkShape(g, sleepSeam, null, clothed ? accents[appearance.accent] : '#8d8476');
     if (gear) gearMark(g, gear, -2, 0, .47, .18);
     g.translate(6.4, -.4);
     g.rotate(Math.PI / 2);
     g.scale(.7, .7);
-    drawSettlerHead(g, appearance, ink, 0, true);
+    drawSettlerHead(g, appearance, 0, true);
     g.restore();
   }
+  const provisionCrate = new Path2D('M-8-2-5-6 4-6.6 8-4 7 4-4 6-8 2Z');
+  const provisionSlats = new Path2D('M-4-2 8-4M-4 1 7 0M-4-2-3.8 6M-6-3l2-1M-2.7 3.2 4 1.8M3-3.2l-.2 7.7');
+  const medicineSatchel = new Path2D('M-7.5 1-6.8-3 0-5.8 6-4 7.5-.3 5.5 4.4-3.6 4.6-6.6 3Z');
+  const medicineFold = new Path2D('M-6.8-3Q-3-.8-3 3.7m6.8-7.5q1 2.8 1.6 6.2m-11.2.5 1.6.4');
+  const foldedCoat = new Path2D('M-8.6.85-6.6-3.8 1.3-6.3 7.7-3.8 8.5 1.7 4.7 4.6-5.6 4.2Z');
+  const foldedLining = new Path2D('M-8.1.7Q-2.6.5 1.8-2.2L7.8-.9 7.5 1.7 4.1 3.9-5.6 3.65Z');
+  const foldedCollar = new Path2D('M-5.5-3.1-.65-5.35 3.25-4.35.5-2.2-.9-.45-2.75-2.1Z');
+  const foldedStrap = new Path2D('M-1.8-5.4.4-6.1 2.4-3.3 1.9 3.9.4 4.5-1.1 1.8-.5-2.4Z');
   function drawCargo(g, s, item, x, y, count, ink) {
     g.save();
     g.translate(x, y);
-    const color = cargoColors[item.key];
+    const illustration = cargoIllustrations[item.key];
     const carcass = C.carcasses[item.key];
     const gear = C.equipmentItems[item.key];
     const person = C.bodyOwner(s, item.key);
     if (person) {
-      drawSettlerBody(g, person, ink);
+      drawSettlerBody(g, person, false, wardrobeLayer(s.weather));
     } else if (gear) {
-      inkOval(g, '#25282166', 0, 2.8, 7.5, 2);
+      objectShadow(g, 0, 3.8, 7.5, 2);
       gearMark(g, gear, 0, 0);
     } else if (carcass) {
       inkOval(g, '#25282166', 0, 2, 8, 2);
       g.save(); g.rotate(Math.PI - .13); g.scale(.62, .57);
       animalShape(g, carcass.kind, 0, ink);
       g.restore();
+    } else if (item.key === 'food') {
+      objectShadow(g, 0, 4, 8, 2.3);
+      inkMaterial(g, provisionCrate, '#b78c5c');
+      inkShape(g, provisionSlats, null, '#664c3a');
+      inkOval(g, '#d4a84e', -1, -6.2, 2.5, 1.8, true);
+      inkOval(g, '#92a567', 3.5, -6.5, 2, 1.6, true);
+    } else if (item.key === 'meds') {
+      objectShadow(g, 0, 4, 8, 2.3);
+      inkMaterial(g, medicineSatchel, '#eadcbe');
+      inkShape(g, medicineFold, null, '#a08a6b');
+      inkShape(g, medicineMark, null, '#a74542');
+    } else if (item.key === 'clothing') {
+      objectShadow(g, 0, 4, 8, 2.4);
+      inkMaterial(g, foldedCoat, '#776476');
+      inkShape(g, foldedLining, '#c0a184', '#655144');
+      inkShape(g, foldedCollar, '#b29b8d', '#655144');
+      inkShape(g, foldedStrap, '#725138', '#49372f');
+      inkOval(g, '#d2ad71', .65, .05, 1.2, .85, true);
     } else if (Object.hasOwn(C.meats, item.key)) {
       inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
       inkShape(g, meatCut, '#ad5e4b');
@@ -1895,21 +3301,27 @@
       inkShape(g, milkPail, '#a78b63');
       inkOval(g, '#ebe5c9', 0, -2, 4.9, 1.5, true);
     } else if (item.key === 'wood') {
-      inkShape(g, logBundle, color);
-      inkShape(g, logEnds, null, '#775439');
-    } else if (['stone', 'copperOre', 'ironOre'].includes(item.key)) {
-      inkShape(g, stoneBundle, color);
-      inkShape(g, stoneFaces, null, '#605b53');
-    } else if (['copper', 'iron', 'blocks'].includes(item.key)) {
-      inkShape(g, metalBundle, color);
+      objectShadow(g, 0, 4, 8, 2.3);
+      inkMaterial(g, logBundle, '#a5704e');
+      inkShape(g, logEnds, null, '#6d4937');
+      for (const [px, py] of [[4,-2], [4,2], [-.2,.1]]) {
+        inkOval(g, '#d7aa6e', px, py, 1.85, 1.45, true);
+        inkOval(g, '#9d6e4a', px, py, .6, .48);
+      }
+    } else if (illustration) {
+      objectShadow(g, 0, 4, 8, 2.3);
+      for (const [i, [fill, shape, outline]] of illustration.entries()) {
+        if (i === 0) inkMaterial(g, shape, fill);
+        else inkShape(g, shape, fill, outline ?? null);
+      }
     } else {
-      inkShape(g, bundleShape, color);
-      inkShape(g, item.key === 'meds' ? medicineMark : bundleTie, null, '#675348');
+      inkShape(g, bundleShape, '#b8a080');
+      inkShape(g, bundleTie, null, '#675348');
     }
     if (item.urgent) inkOval(g, '#f7d58e', 5, -6, 1.2, 1.3, true);
     if (count && !person) {
       g.font = 'bold 7px system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.lineWidth = 1.65; g.strokeStyle = '#252521'; g.fillStyle = '#fff1d4';
+      g.lineWidth = 1.85; g.strokeStyle = '#211813'; g.fillStyle = '#f6e5c7';
       const label = String(item.amount);
       g.strokeText(label, 0, 9); g.fillText(label, 0, 9);
     }
@@ -1929,17 +3341,28 @@
   }
   function recoil(actor, pos, kind, effects, timestamp, reduced) {
     if (reduced || !effects.length) return [0, 0];
-    const impact = effects.find(event => event.actor === actor && event.pos === pos && event.kind === kind && timestamp - event.start < 200);
+    const impact = effects.findLast(event => event.actor === actor && event.pos === pos && event.kind === kind && timestamp - event.start < 340);
     if (!impact?.also?.length) return [0, 0];
     const origin = impact.also[0];
-    const power = (1 - (timestamp - impact.start) / 200) * (kind === 'windup' ? 3 : 5);
+    const age = timestamp - impact.start - (impact.sling ? 140 : 0);
+    if (age < 0 || age > 200) return [0, 0];
+    const power = (1 - age / 200) ** 2 * (impact.shield || impact.blocked ? 2 : 6);
     return [Math.sign(pos % W - origin % W) * power, Math.sign(Math.floor(pos / W) - Math.floor(origin / W)) * power];
+  }
+  function strikeMotion(event, timestamp, reduced) {
+    if (!event || reduced) return 0;
+    const age = timestamp - event.start;
+    return age <= 68 ? Math.sin(age / 68 * Math.PI / 2) : Math.max(0, 1 - (age - 68) / 200) ** 2;
   }
   function attackAngle(from, to, facing = 1) {
     if (to === undefined) return facing === -1 ? -Math.PI + .85 : -.85;
     return Math.atan2(Math.floor(to / W) - Math.floor(from / W), to % W - from % W);
   }
   function drawCombatWeapon(g, x, y, angle, windup, thrust, facing, gear) {
+    if (gear === 'staff') {
+      gearMark(g, 'staff', x + facing * 6, y - 7 - windup * 2.5, .84, -1.27 + facing * (.4 * thrust - .33 * windup));
+      return;
+    }
     if (gear === 'sling') {
       const swing = angle + facing * (windup * -1.7 + thrust * 1.15);
       gearMark(g, 'sling', x + 5 * Math.cos(swing), y - 6 + 3 * Math.sin(swing), 1 + windup * .14, swing);
@@ -1958,39 +3381,108 @@
     g.restore();
   }
   function drawFallenAnimal(g, event, timestamp, reduced, ink) {
-    const age = (timestamp - event.start) / 520;
-    if (reduced || age >= 1) return;
+    const age = (timestamp - event.start - (event.sling ? 140 : 0)) / 500;
+    if (reduced || age < 0 || age >= 1) return;
     const { kind, facing } = event.fallen;
     const angle = attackAngle(event.also[0], event.pos);
-    const offset = 4 * Math.min(1, age * 3);
+    const offset = 8 * Math.min(1, age * 3);
     g.save();
     g.globalAlpha = Math.min(1, (1 - age) * 2);
     g.translate(event.pos % W * T + 12 + Math.cos(angle) * offset,
-      Math.floor(event.pos / W) * T + 15 + Math.sin(angle) * offset);
-    g.rotate(facing * Math.min(1, age * 3) * 1.25);
+      Math.floor(event.pos / W) * T + 15 + Math.sin(angle) * offset - 5 * Math.sin(Math.min(1, age * 2) * Math.PI));
+    g.rotate(facing * Math.min(1, age * 2.6) * 1.45);
     g.scale(facing, 1);
     animalShape(g, kind, 0, ink);
+    g.restore();
+  }
+  const attackSweep = new Path2D('M-3-13Q10-13 13-3Q15 6 6 10Q11 4 9-2Q7-9-3-13Z');
+  const impactStar = new Path2D('M-10 0L-3-1-4-7 0-3 6-7 4-2 10 0 4 2 6 6 1 4-3 8-3 2Z');
+  const blockShield = new Path2D('M-4-6Q0-8 4-6L4-1Q3 3 0 5Q-4 3-4-1Z');
+  const shieldRivet = new Path2D('M0-4L1.4-2 0 .2-1.3-2Z');
+  const tacticalMarks = {
+    damage: new Path2D('M-5-3L0 2 5-3 4 1 0 5-4 1Z'),
+    heal: new Path2D('M-1.6-5L1.4-5.3 1.6-1.7 5-1.6 5.2 1.3 1.7 1.6 1.4 5-1.5 5.2-1.6 1.6-5 1.3-5.1-1.4-1.7-1.7Z'),
+    tank: blockShield
+  };
+  const tacticColors = { damage: '#e5a078', heal: '#b7dec0', tank: '#edce90' };
+  function drawTacticalMark(g, x, y, role, scale = 1) {
+    g.save();
+    g.translate(x, y);
+    g.scale(scale, scale);
+    inkShape(g, tacticalMarks[role], tacticColors[role], '#352824');
+    if (role === 'tank') inkShape(g, shieldRivet, '#fff0bd', null);
+    g.restore();
+  }
+  function drawCombatImpact(g, event, x, y, angle, progress, color, reduced) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.globalAlpha = (1 - progress) ** 1.4;
+    if (event.shield || event.blocked) {
+      g.translate(-2 - progress * 4, 0);
+      inkShape(g, blockShield, '#bcd9d6', '#324b4c');
+      inkOval(g, '#eef7d9', 0, -1.5, 1.55, 1.65, true);
+    } else if (event.critical || event.staggers) {
+      if (!reduced && !event.sling) {
+        g.save(); g.rotate(-.8 + progress * 1.6);
+        inkShape(g, attackSweep, color, '#362c26'); g.restore();
+      }
+      const spread = reduced ? .7 : .62 + .48 * progress;
+      g.scale(spread, spread);
+      inkShape(g, impactStar, color, '#402a27');
+    } else {
+      g.lineWidth = 1.45;
+      g.strokeStyle = color;
+      g.beginPath();
+      g.moveTo(-2, -2.5);
+      g.lineTo(3 + 2 * progress, 2.7);
+      g.stroke();
+    }
+    if (!reduced && (event.critical || event.staggers)) for (const [i, dy] of [-7, -3, 5, 9].entries()) {
+      poly(g, i % 2 ? '#f2d69f' : color, 3 + progress * (9 + i * 2), dy * (.6 + progress),
+        [[-2.8,0],[1,-.8],[3,.6],[-.65,1.3]]);
+    }
     g.restore();
   }
   function drawWorkEffect(g, event, timestamp, reduced) {
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 11;
-    const color = event.shield ? '#b9dade' : event.staggers ? '#f5ca8f' : sparks[kind];
+    if (kind === 'staffReady' || event.staff || kind === 'challenge') {
+      g.save();
+      const progress = Math.min(1, age / 360);
+      g.globalAlpha = 1 - progress;
+      if (event.staff && !reduced) {
+        const from = also[0], ox = from % W * T + 12, oy = Math.floor(from / W) * T + 6;
+        const travel = Math.min(1, age / 160), tail = Math.max(0, travel - .45);
+        const lightX = mix(ox, x, travel), lightY = mix(oy, y, travel);
+        g.strokeStyle = '#b7dec0'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(mix(ox, x, tail), mix(oy, y, tail)); g.lineTo(lightX, lightY); g.stroke();
+        inkOval(g, '#e4efd0', lightX, lightY, 2.4, 1.9, true);
+      }
+      if (kind === 'staffReady') inkOval(g, '#d6e5bb', x + 5, y - 10, 2.25, 2.4, true);
+      else if (!event.staff || reduced || age >= 140) {
+        drawTacticalMark(g, x, y - 11 - (reduced ? 0 : progress * 4), event.staff ? 'heal' : 'tank');
+      }
+      g.restore();
+      return;
+    }
+    const color = event.shield || event.blocked ? '#b9dade' : event.staggers ? '#f5ca8f' : sparks[kind];
     g.save();
     const combat = event.breach || ['windup', 'meleeHit', 'counter'].includes(kind);
-    if (combat && age < 280) {
-      const t = age / 280;
+    const contactAge = age - (event.sling && !reduced ? 140 : 0);
+    if (combat && contactAge >= 0 && contactAge < 280) {
+      const t = contactAge / 280;
       const origin = also[0];
-      const angle = attackAngle(origin, pos);
+      const angle = kind === 'windup' ? attackAngle(pos, origin) : attackAngle(origin, pos);
       g.globalAlpha = 1 - t;
       g.strokeStyle = color;
+      g.lineCap = 'round';
       g.lineWidth = kind === 'windup' ? 1.5 : 3;
-      g.beginPath(); g.arc(x, y, kind === 'counter' ? 8 : 11, angle - .9, angle + .9); g.stroke();
-      if (kind !== 'windup') {
-        rect(g, color, x - 2, y - 5, 4, 10);
-        rect(g, color, x - 5, y - 2, 10, 4);
+      if (kind === 'windup' || event.critical || event.shield || event.breach) {
+        g.beginPath(); g.arc(x, y, kind === 'counter' ? 8 : 11, angle - .9, angle + .9); g.stroke();
       }
+      if (kind !== 'windup') drawCombatImpact(g, event, x, y, angle, t, color, reduced);
     }
     if (event.shield && age < 280) {
       const angle = attackAngle(also[0], pos);
@@ -2005,18 +3497,20 @@
         gearMark(g, 'buckler', px, py, .8);
       }
     }
-    if (event.sling && age < 250 && !reduced) {
+    if (event.sling && age < 170 && !reduced) {
       const from = also[0], ox = from % W * T + 12, oy = Math.floor(from / W) * T + 8;
-      const step = Math.min(1, age / 180), tail = Math.max(0, step - .23);
-      const height = t => Math.sin(Math.PI * t) * 11;
+      const step = Math.min(1, age / 140), tail = Math.max(0, step - .27);
+      const height = t => Math.sin(Math.PI * t) * Math.min(15, Math.hypot(x - ox, y - oy) / 5);
       const px = mix(ox, x, step), py = mix(oy, y, step) - height(step);
       g.strokeStyle = '#f2e2b6';
       g.globalAlpha = 1 - age / 270;
-      g.lineWidth = 1.7;
-      g.beginPath(); g.moveTo(mix(ox, x, tail), mix(oy, y, tail) - height(tail)); g.lineTo(px, py); g.stroke();
+      g.lineWidth = 1.8;
+      const center = (step + tail) / 2;
+      g.beginPath(); g.moveTo(mix(ox, x, tail), mix(oy, y, tail) - height(tail));
+      g.quadraticCurveTo(mix(ox, x, center), mix(oy, y, center) - height(center) - 1.1, px, py); g.stroke();
       inkOval(g, '#e0e2cd', px, py, 2.3, 1.8, true);
     }
-    if (!reduced && ['hit', 'doubleHit', 'crit', 'fell'].includes(kind)) {
+    if (!reduced && !event.axe && ['hit', 'doubleHit', 'crit', 'fell'].includes(kind)) {
       for (const delay of kind === 'doubleHit' ? [0, 145] : [0]) {
         const t = (age - delay) / 185;
         if (t < 0 || t > 1) continue;
@@ -2026,15 +3520,6 @@
         g.beginPath();
         g.arc(x + (delay ? 3 : -3), y - 1, kind === 'crit' ? 12 : 9, -.9 + t, 1.6 + t);
         g.stroke();
-      }
-      if (kind === 'fell' && age < 370) {
-        g.globalAlpha = 1 - age / 370;
-        g.translate(x, y + 10);
-        g.rotate(age / 370 * 1.5);
-        rect(g, '#a37b50', -2, -18, 4, 19);
-        poly(g, '#8b9a60', 0, -10, [[-8,3],[0,-15],[8,3]]);
-        g.rotate(-age / 370 * 1.5);
-        g.translate(-x, -y - 10);
       }
     }
     if (kind === 'bowl' || kind === 'twoBowls') {
@@ -2051,14 +3536,21 @@
       }
     } else if (kind === 'bonus' || kind === 'wood') {
       g.globalAlpha = Math.max(0, 1 - age / 620);
-      for (const dx of [-7, 1, 8]) {
+      if (event.axe) {
+        g.save();
+        g.translate(x, y - (reduced ? 4 : 4 + Math.min(age / 22, 12)));
+        g.scale(.65, .65);
+        inkMaterial(g, logBundle, '#a9774d');
+        inkShape(g, logEnds, null, '#674632');
+        g.restore();
+      } else for (const dx of [-7, 1, 8]) {
         const rise = reduced ? 0 : Math.min(age / 18, 15);
         rect(g, '#a67548', x + dx - 3, y - rise + Math.abs(dx) / 2, 7, 3);
         rect(g, '#e0bb83', x + dx + 3, y - rise + Math.abs(dx) / 2, 2, 3);
       }
     }
     const t = age / 490;
-    if (!reduced && t < 1) {
+    if (!reduced && !combat && t < 1 && (!event.axe || kind === 'wood' || kind === 'bonus')) {
       g.globalAlpha = 1 - t;
       for (let n = 0; n < (event.label ? 8 : 3); n++) {
         const angle = n * 2.4;
@@ -2084,7 +3576,7 @@
     g.save();
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 12px system-ui';
     for (const event of effects) {
-      if (!event.label) continue;
+      if (!event.label || !['crit', 'fell', 'levelUp', 'twoBowls'].includes(event.kind)) continue;
       const age = timestamp - event.start;
       const x = view.x + (event.pos % W * T + 12) * view.scale;
       const y = view.y + (Math.floor(event.pos / W) * T + 3) * view.scale - event.stack * 17 - (reduced ? 0 : age / 44);
@@ -2105,18 +3597,203 @@
     light.addColorStop(1, '#f69d4800');
     rect(g, light, x - radius, y - radius, radius * 2, radius * 2);
   }
-  function waterRipple(g, x, y, pos, timestamp) {
-    const phase = (timestamp / 2900 + noise(pos * 71)) % 1;
-    const px = x + 5 + phase * 8, py = y + 6 + pos % 12;
-    g.lineWidth = .75;
-    g.strokeStyle = 'rgba(182,221,208,' + Math.sin(phase * Math.PI) * .42 + ')';
-    g.beginPath();
-    g.moveTo(px, py);
-    g.bezierCurveTo(px + 1.7, py - 1.3, px + 4.7, py + .5, px + 6.1, py - .1);
-    g.stroke();
+  const scorchMark = new Path2D('M-11 2L-8-4-4-3-3-7 4-6 7-4 10-1 9 5 5 8 0 6-4 8-8 5Z');
+  const fireBed = new Path2D('M-10.9 1.7-8.5-2.6-2.7-3.6.1-1.6 4.7-3.1 9.5-.25 11.6 3.25 6.1 5.2 1.7 4.4-3.9 6-9.5 4.4Z');
+  const emberSeams = new Path2D('M-8.25 2.45l2.7-.85m-.9 2.26 4.6-.81m3.45.15 2.37-1.16m2.36 1.07 2.25-1.07');
+  const flameCrest = new Path2D('M-7.7 2.8Q-9.1-3.4-5.3-7.5L-4.9-10Q-3-7.6-2.8-4.7Q-3.4-9-1.1-13Q.3-15.15.9-19.5Q4.55-16.2 3.85-12.5Q3.1-8.55 5.6-7.95Q6.6-9.5 6.5-11.35Q10.4-7.15 9.4-2.3Q9.2 1.4 6.1 3.4Q1.15 6.1-7.7 2.8Z');
+  const flameTongue = new Path2D('M-5.5 2.55Q-6.2-1.5-3.3-4.1Q-2.7-5-2.45-7.3Q-1.7-5.8-1.9-3.7Q-.95-5.6-1.3-8.05Q-1.6-10.7 1.35-14Q1-10.6 3.1-9.2Q2.62-7.4 4.3-5.7Q7.15-2.5 5.2 1.75Q3.2 4.4-5.5 2.55Z');
+  const hotCore = new Path2D('M-3.45 2.8Q-4.2 .1-1.95-2.3Q-2.2-3.4-.7-5.55Q.2-6.65.1-8.85Q2.5-6.7 1.85-4.55Q3.3-3.4 3.5-1.65Q4.65.9 2.65 2.4Q.85 3.7-3.45 2.8Z');
+  const fireHatch = new Path2D('M-5.55.65Q-4.6-.25-4.4-1.6M-6.65-1q.8-1.25.95-2.8m10 3.45q1.35-1.5 1.4-2.62M4.6-6.9l.5 1.55');
+  const smokePlumes = [
+    new Path2D('M-5.95 3.7Q-5.7 1.3-2.8.8Q.65.15.08-1.55Q-.65-3.8 2.2-4.55Q4.25-5.05 5.4-3.1Q7.4-2.7 6.7-.58Q6.1 1.35 3.8 1.5Q2.2 4.35-1.5 3.5Q-3.45 3.2-5.95 3.7Z'),
+    new Path2D('M-6 2.65Q-4.4 1.3-4.3-.1Q-5.6-2.55-3-3.5Q-.45-4.55 1.5-2.35Q3.65-3.75 5.5-2.02Q7.1-.5 4.65 1.5Q2.35 3.25-.3 2.5Q-2.3 2-6 2.65Z')
+  ];
+  const smokeTrace = new Path2D('M-3.9 2.5Q-1.25 1.65-.05 1.85M.6-1.7Q1.9-2.8 3.25-2.3M2.5.7l1.18-.6m-2.35 1.5 1.2-.75');
+  const emberShard = new Path2D('M-.65 .38-.3-1.8.85-.15.45 1.05Z');
+  const flamePhase = (time, pos, reduced) => reduced ? 0 : time / 154 + noise(pos * 53 + 17) * 6.28;
+  function paintFlames(g, x, y, phase, size) {
+    g.save();
+    g.translate(x, y);
+    g.scale(size * (1 + .085 * Math.sin(phase * 1.3)), size);
+    g.save();
+    g.translate(-4.3, .25);
+    g.transform(.69, 0, Math.sin(phase + .75) * .17, .67 + Math.cos(phase * .87) * .095, 0, 0);
+    inkShape(g, flameTongue, '#a84736', '#542e2a');
+    g.restore();
+    g.save();
+    g.transform(.98, 0, Math.sin(phase) * .13, 1 + .13 * Math.sin(phase * 1.31), 0, 0);
+    inkMaterial(g, flameCrest, '#c55239', '#653530');
+    inkShape(g, flameTongue, '#ed934e', null);
+    inkShape(g, fireHatch, null, '#8a433559');
+    g.restore();
+    g.save();
+    g.translate(2.6, .35);
+    g.transform(.68, 0, Math.sin(phase * 1.35 + 1.6) * .18, .64 + .14 * Math.cos(phase + .6), 0, 0);
+    inkShape(g, flameTongue, '#e17643', '#9d4c37');
+    g.restore();
+    g.transform(1, 0, Math.sin(phase + .5) * .09, 1 + Math.cos(phase * 1.31) * .16, 0, 0);
+    inkShape(g, hotCore, '#f6ca7d', null);
+    g.restore();
   }
-  function precipitation(g, width, height, rain, timestamp) {
-    const count = Math.min(rain ? 80 : 42, Math.round(width * height / (rain ? 5800 : 9900)));
+  function drawFire(g, fire, tile, time, reduced, overview, softLighting, weather) {
+    const x = fire.pos % W * T + 12, y = Math.floor(fire.pos / W) * T + 17;
+    if (overview) {
+      g.save(); g.translate(x, y); g.scale(.67, .59);
+      inkShape(g, flameCrest, '#ad4d37', '#473039');
+      inkShape(g, hotCore, '#efbc72', null);
+      g.restore();
+      return;
+    }
+    const large = tile.type === 'tree' || tile.type === 'hut' || C.walls.includes(tile.type);
+    const size = (large ? 1.16 : .92) * (1 - Math.min(1, (fire.work ?? 0) / 2) * .16);
+    const phase = flamePhase(time, fire.pos, reduced), drift = weather === 'storm' ? 26 : 15;
+    lampGlow(g, x, y - 3, (softLighting ? 23 : 31) * size, (softLighting ? .28 : .42) + .055 * Math.sin(phase * 1.6));
+    for (let i = 0; i < 4; i++) {
+      const age = reduced ? .19 + i * .18 : (time / 2400 + noise(fire.pos + 573) + i / 4) % 1;
+      const px = x + (i % 2 - .5) * 6 + age * age * drift, py = y - 10 - age ** 1.35 * 47 * size;
+      g.save();
+      g.translate(px, py);
+      g.rotate(-.11 + age * .24);
+      g.scale(size * (.64 + age * 1.24), size * (.65 + age * .7));
+      g.globalAlpha = (.36 + .39 * Math.sin(age * Math.PI)) * (1 - age);
+      inkMaterial(g, smokePlumes[i % smokePlumes.length], weather === 'storm' ? '#686068' : '#695954', '#51413d');
+      inkShape(g, smokeTrace, null, '#b1998359');
+      g.restore();
+    }
+    g.save(); g.translate(x, y); g.scale(size, 1);
+    inkMaterial(g, fireBed, '#603633', '#48302c');
+    inkShape(g, emberSeams, null, '#d67546');
+    g.restore();
+    paintFlames(g, x, y, phase, size);
+    for (let i = 0; i < (reduced ? 2 : 5); i++) {
+      const age = reduced ? .25 + i * .2 : (time / (1100 + i * 64) + noise(fire.pos * 17 + i * 93)) % 1;
+      g.save();
+      g.translate(x + (noise(fire.pos + i * 47) - .5) * 13 + age * age * drift * .74, y - 4 - age * 30 * size);
+      g.rotate(.25 + i * .68 + age);
+      g.globalAlpha = Math.sin(age * Math.PI) * .92;
+      inkShape(g, emberShard, i % 2 ? '#f5ca7a' : '#df884c', null);
+      g.restore();
+    }
+  }
+  function drawLightning(g, event, timestamp, top, reduced) {
+    const age = (timestamp - event.start) / event.duration;
+    const x = event.pos % W * T + 12, y = Math.floor(event.pos / W) * T + 12;
+    const start = Math.min(y - 44, top);
+    g.save();
+    g.globalAlpha = (1 - age) ** 2 * (reduced ? .55 : 1);
+    const bolt = new Path2D();
+    const forks = new Path2D();
+    bolt.moveTo(x - 20, start);
+    for (let i = 1; i < 7; i++) {
+      const px = x - 20 * (1 - i / 7) + (noise(event.pos + i * 631) - .5) * 29;
+      const py = mix(start, y, i / 7);
+      bolt.lineTo(px, py);
+      if (i === 3 || i === 5) {
+        const side = i === 3 ? -1 : 1;
+        forks.moveTo(px, py);
+        forks.lineTo(px + side * 12, py + 11);
+        forks.lineTo(px + side * 15, py + 26);
+        forks.lineTo(px + side * 25, py + 36);
+      }
+    }
+    bolt.lineTo(x, y);
+    g.lineJoin = 'round';
+    g.strokeStyle = '#494260'; g.lineWidth = 6; g.stroke(bolt);
+    g.strokeStyle = '#a4a8d2'; g.lineWidth = 4; g.stroke(bolt);
+    g.strokeStyle = paperLight; g.lineWidth = 2; g.stroke(bolt);
+    g.strokeStyle = '#c9c4e0'; g.lineWidth = 1.15; g.stroke(forks);
+    if (!reduced) lampGlow(g, x, y, 46, .72 * (1 - age));
+    g.restore();
+  }
+  function skyLight(g, s, hour, daylight, left, top, width, height, softLighting) {
+    const darkness = (softLighting ? .36 : .47) * (1 - daylight);
+    if (darkness) rect(g, `rgba(37,34,53,${darkness})`, left, top, width, height);
+    if (s.weather === 'storm') rect(g, softLighting ? '#27293428' : '#27293448', left, top, width, height);
+    if (s.weather !== 'clear') return;
+    const dawn = Math.max(0, 1 - Math.abs(hour - 6.7) / 2.4);
+    const dusk = Math.max(0, 1 - Math.abs(hour - 19.8) / 2.8);
+    const warmth = Math.max(dawn, dusk);
+    if (!warmth) return;
+    const light = g.createLinearGradient(dawn ? left : left + width, top, left + width / 2, top + height * .76);
+    light.addColorStop(0, `rgba(255,177,96,${.26 * warmth})`);
+    light.addColorStop(.55, `rgba(255,204,120,${.10 * warmth})`);
+    light.addColorStop(1, '#ffcb7800');
+    rect(g, light, left, top, width, height);
+  }
+  function waterRipple(g, x, y, pos, type, time, gusts, daylight) {
+    const pond = type === 'pond', crossing = type === 'bridge' || type === 'wreck';
+    const cycle = time / (gusts ? 1430 : pond ? 2600 : 1950) + noise(pos * 71 + 25);
+    const offset = noise(pos * 89 + 43), span = noise(pos * 113 + 73);
+    g.save();
+    g.lineCap = 'round';
+    g.strokeStyle = '#c4ddd1';
+    for (let band = 0; band < 2; band++) {
+      const phase = (cycle + band * .48) % 1;
+      g.globalAlpha = Math.sin(phase * Math.PI) * (.62 + .18 * daylight) * (band ? .55 : 1);
+      g.lineWidth = crossing ? .92 : band ? .85 : 1.25;
+      g.beginPath();
+      if (pond) {
+        const radius = 3.6 + phase * (4.8 + span);
+        const centerX = x + 11 + 3 * offset, centerY = y + (band ? 14 : 9) + 2 * span;
+        g.ellipse(centerX, centerY, radius, radius * .27, (offset - .5) * .2, .15, Math.PI * (1.11 + offset * .25));
+      } else {
+        const length = (band ? 4.5 : 6.5) + span * 6;
+        const lane = .7 * (band ? 1 - offset : offset) + phase * .3;
+        const px = x + 3 + lane * (T - 6 - length);
+        const py = y + (crossing ? (band ? 21 : 2) + phase * 1.8 : 5 + phase * 13 + (band ? 1 : -1));
+        g.moveTo(px, py);
+        g.quadraticCurveTo(px + length * .48, py - 1.45, px + length, py - .38);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+  function drawWindFoliage(g, s, indoors, movingTiles, left, right, top, bottom, timestamp, ink) {
+    const snow = s.weather === 'cold';
+    const strength = s.weather === 'storm' ? 1.48 : s.weather === 'rain' ? 1.2 : 1;
+    const time = timestamp / 590;
+    const orders = [];
+    for (let row = top; row < bottom; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col, tile = s.tiles[pos];
+      if (movingTiles?.has(pos) || !foliageMoves(s, pos, indoors)) continue;
+      const wind = Math.sin(time + col * .23 + row * .31) * .72 +
+        Math.sin(time * 2.1 + noise(pos * 71 + 17) * 3.8) * .28;
+      if (tile.type === 'tree') {
+        g.save();
+        g.translate(col * T + 12, row * T + treeFootY);
+        drawTree(g, pos, tile, snow, ink, wind * strength * .155);
+        g.restore();
+      } else {
+        berries(g, col * T, row * T, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow, wind * strength * .34);
+      }
+      if (tile.order) orders.push(pos);
+    }
+    for (const pos of orders) drawOrder(g, pos % W * T, Math.floor(pos / W) * T, s.tiles[pos].order);
+  }
+  const fogRaster = document.createElement('canvas');
+  let fogFrame;
+  function drawExploration(g, vision) {
+    if (!vision) return;
+    if (fogFrame !== vision) {
+      fogRaster.width = W; fogRaster.height = H;
+      const brush = fogRaster.getContext('2d');
+      const mask = brush.createImageData(W, H);
+      for (let pos = 0; pos < vision.visible.length; pos++) {
+        if (vision.visible[pos]) continue;
+        const offset = pos * 4;
+        mask.data[offset] = 27; mask.data[offset + 1] = 32; mask.data[offset + 2] = 31;
+        mask.data[offset + 3] = vision.explored[Math.floor(pos / 6)] & 1 << (pos % 6) ? 161 : 255;
+      }
+      brush.putImageData(mask, 0, 0);
+      fogFrame = vision;
+    }
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.drawImage(fogRaster, 0, 0, WIDTH, HEIGHT);
+    g.restore();
+  }
+  function precipitation(g, width, height, rain, timestamp, gusts = false) {
+    const count = Math.min(gusts ? 110 : rain ? 80 : 42, Math.round(width * height / (gusts ? 3800 : rain ? 5800 : 9900)));
     for (let layer = 0; layer < 2; layer++) {
       g.beginPath();
       for (let i = layer; i < count; i += 2) {
@@ -2125,7 +3802,8 @@
         const y = (noise(i * 13 + 29) * height + timestamp / (rain ? 5 + layer * 2.5 : 26 + layer * 14)) % height;
         if (rain) {
           g.moveTo(x, y);
-          g.lineTo(x + 2.7, y + 7 + layer * 4);
+          const slant = (gusts ? 6 : 2.7) + noise(i * 43) * 2;
+          g.quadraticCurveTo(x + slant * .56, y + 4, x + slant, y + 7 + layer * 4);
         } else {
           const radius = layer ? 1.15 : .75;
           g.moveTo(x + radius, y);
@@ -2144,23 +3822,56 @@
     }
   }
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, selectionBox, zoneEdit, penPreview, animal: selectedAnimal, cargo, body, defense } = {}) {
+    reduced = false, graphics = 'pixel', { rotation, group, objectSelection, showRoofs, showStockpiles, selectionBox, zoneEdit, penPreview, reinstall,
+      animal: selectedAnimal, cargo, body, defense, tactic, lighting = true, ambientTime = timestamp, ambientMotion = !reduced } = {}) {
     setMap(Colony.forMap(s.mapVersion));
-    const ink = graphics === 'ink';
+    if (activeTileset !== graphics) {
+      activeTileset = graphics;
+      invalidateTerrain();
+    }
+    const ink = graphics === 'ink', layer = wardrobeLayer(s.weather);
     const width = view.width ?? canvas.width, height = view.height ?? canvas.height;
     const viewport = { width, height };
     const g = canvas.getContext('2d');
     g.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     const tilePixels = T * view.scale;
     const large = s.mapVersion === 3;
-    const lowDetail = large && Math.min(W, width / tilePixels) * Math.min(H, height / tilePixels) > 1600;
+    const lowDetail = large && Math.min(W, width / tilePixels) * Math.min(H, height / tilePixels) > 2300;
+    const sight = C.vision(s);
+    const canSee = pos => !sight || sight.visible[pos];
+    if (sight) effects = effects.filter(event => canSee(event.pos));
+    const tacticalIds = tactic ? new Set(tactic.targets.map(actor => actor.id)) : null;
+    const combatFocus = s.colonists.find(c => c.id === selected)?.combatFocus;
+    const animateFoliage = ambientMotion && !lowDetail;
+    const covered = showRoofs && !lowDetail ? C.indoorTiles(s) : null;
+    const activeWork = new Map(), movingTiles = reduced ? null : new Map();
+    if (!lowDetail) for (const activity of C.workActivity(s)) {
+      const motion = workAnimation(activity);
+      if (!motion) continue;
+      const work = { ...activity, motion };
+      activeWork.set(work.actor, work);
+      if (motion === 'splash') continue;
+      const tile = s.tiles[work.pos];
+      if ((work.type === 'tree' && tile.type === 'stump') ||
+          tile.type === work.type && !(veinTypes.has(tile.type) && veinConnections(s.tiles, work.pos)) &&
+          (C.crops.includes(tile.type) || C.berryBush(tile) ||
+          ['tree', 'rock', 'boulder', 'ironVein', 'copperVein', 'wildHerbs'].includes(tile.type))) {
+        movingTiles?.set(work.pos, work);
+      }
+    }
     if (lowDetail) overviewTerrain(s, ink);
-    else if (!large) landscape(s, ink, viewport, view);
-    const mapX = Math.round(view.x), mapY = Math.round(view.y);
+    else if (!large) landscape(s, ink, viewport, view, movingTiles, animateFoliage);
+    const mapX = view.x, mapY = view.y;
+    const lightingPass = lighting && !lowDetail && !placing && canvas.id === 'world' ? window.ColonyLighting : null;
+    if (canvas.id === 'world' && !lightingPass) window.ColonyLighting?.hide();
+    const lights = [];
+    const addLight = (x, y, radius, strength) => {
+      if (lightingPass) lights.push({ x: mapX + x * view.scale, y: mapY + y * view.scale, radius: radius * view.scale, strength });
+    };
     const mist = g.createLinearGradient(0, 0, 0, height);
-    mist.addColorStop(0, ink ? '#252125' : '#212b2b');
-    mist.addColorStop(.48, ink ? '#403a3d' : '#394947');
-    mist.addColorStop(1, ink ? '#262226' : '#222d2d');
+    mist.addColorStop(0, ink ? '#242026' : '#231d1a');
+    mist.addColorStop(.48, ink ? '#3d373f' : '#423930');
+    mist.addColorStop(1, ink ? '#242028' : '#28221d');
     g.imageSmoothingEnabled = true;
     rect(g, mist, 0, 0, width, height);
     g.save();
@@ -2171,35 +3882,81 @@
       g.imageSmoothingEnabled = false;
       g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
       g.imageSmoothingEnabled = true;
-    } else if (large) drawTerrainChunks(g, s, ink, canvas);
+    } else if (large) drawTerrainChunks(g, s, ink, canvas, movingTiles, animateFoliage);
     else g.drawImage(ground, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
       ground.width / rasterScale, ground.height / rasterScale);
     const left = Math.max(0, Math.floor(-view.x / view.scale / T) - 1);
     const right = Math.min(W, Math.ceil((width - view.x) / view.scale / T) + 1);
     const firstRow = Math.max(0, Math.floor(-view.y / view.scale / T) - 1);
     const lastRow = Math.min(H, Math.ceil((height - view.y) / view.scale / T) + 1);
+    const visibleTile = pos => pos % W >= left && pos % W < right && Math.floor(pos / W) >= firstRow && Math.floor(pos / W) < lastRow;
+    if (animateFoliage) drawWindFoliage(g, s, large ? C.enclosedTiles(s) : landscapeRooms,
+      movingTiles, left, right, firstRow, lastRow, ambientTime, ink);
+    if (!reduced) for (const work of activeWork.values()) {
+      if (visibleTile(work.pos) && movingTiles.has(work.pos)) {
+        drawMovingTile(g, s, work, blend, ink);
+      }
+    }
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
       const tile = s.tiles[pos];
       if (!C.entrances.includes(tile.type)) continue;
       g.save();
       g.translate((col + .5) * T, (row + .5) * T);
-      g.rotate((tile.rotation ?? doorRotation(s.tiles, pos, false)) * Math.PI / 2);
+      const turn = tile.rotation ?? doorRotation(s.tiles, pos, false);
       const open = C.doorAmount(s, pos, blend, reduced);
-      if (tile.type === 'fenceGate') drawGateRails(g, open);
-      else drawDoorLeaves(g, open);
+      if (tile.type === 'door') drawUprightDoor(g, turn, open);
+      else {
+        g.rotate(turn * Math.PI / 2);
+        drawGateRails(g, open);
+      }
       g.restore();
     }
     const hour = ((s.tick % DAY + 12 + blend) % DAY) / 2;
     const daylight = Math.max(0, Math.min(1, (hour - 5) / 3, (23 - hour) / 4));
-    if (s.tick > 4 && daylight < 1) {
-      rect(g, `rgba(24, 33, 60, ${.51 * (1 - daylight)})`, 0, 0, WIDTH, HEIGHT);
+    if (s.tick > 4) skyLight(g, s, hour, daylight, -mapX / view.scale, -mapY / view.scale, width / view.scale, height / view.scale, !!lightingPass);
+    if (ambientMotion && !lowDetail) for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+      const pos = row * W + col, { type, floor } = s.tiles[pos];
+      if (!floor && wet(type)) waterRipple(g, col * T, row * T, pos, type, ambientTime, s.weather === 'storm', daylight);
     }
-    beam(g, s, timestamp);
+    for (const work of activeWork.values()) if (visibleTile(work.pos) && !covered?.[work.pos]) {
+      drawActivity(g, s, work, reduced ? 0 : blend, reduced, ambientTime);
+      if (lightingPass && (work.motion === 'fire' || work.motion === 'forge')) {
+        const last = C.buildingCells(s, work.pos).at(-1) ?? work.pos;
+        const x = ((work.pos % W + last % W) / 2 + .5) * T;
+        const y = ((Math.floor(work.pos / W) + Math.floor(last / W)) / 2 + .4) * T;
+        addLight(x, y, 42, .67);
+      }
+    }
+    beam(g, s, ambientTime, reduced);
     const zone = zoneEdit ?? (target !== null ? C.zoneAt(s, target) : null);
+    const showAllStockpiles = showStockpiles || placing === 'stockpile' || placing === 'removeStockpile';
+    if (showAllStockpiles || zone?.type === 'stockpile')
+      drawStockpiles(g, s, left, right, firstRow, lastRow, showAllStockpiles ? null : zone);
     if (!lowDetail && (zone || penPreview?.size))
       outlineArea(g, zone ? pos => C.inZone(s, pos, zone) : pos => penPreview.has(pos), left, right, firstRow, lastRow);
     else if (target !== null) outlineCells(g, C.buildingCells(s, target), '#e7bd88');
+    if (!lowDetail) {
+      const workCell = target !== null && C.productionCell(s, target);
+      if (Number.isInteger(workCell)) outlineCells(g, [workCell], '#9ccbb6');
+      for (const plan of Object.values(s.reinstalls ?? {})) {
+        if (plan.cells.some(visibleTile)) outlineCells(g, plan.cells, '#9ccbb6');
+      }
+      if (reinstall) {
+        const { source, target, rotation } = reinstall;
+        const cells = C.reinstallCells(s, source, target, rotation);
+        if (cells.length) {
+          const x = target % W * T, y = Math.floor(target / W) * T;
+          const type = s.tiles[source].type;
+          g.save();
+          g.globalAlpha = .67;
+          if (cells.length > 1) drawSizedBuilding(g, x, y, type, rotation, cells.length, ink);
+          else sprite(g, x, y, target, { ...s.tiles[source], rotation }, false, ink);
+          g.restore();
+          outlineCells(g, cells, '#9fe4ba');
+        } else outlineCells(g, [target], '#efb1a2');
+      }
+    }
     if (placing) {
       g.strokeStyle = '#ead5a733';
       for (let x = 0; x <= WIDTH; x += T) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HEIGHT); g.stroke(); }
@@ -2209,6 +3966,10 @@
         const valid = validCells.has(pos);
         if (zoneEdit && (placing === 'trimZone' ? !valid : C.inZone(s, pos, zoneEdit))) continue;
         const x = pos % W * T, y = Math.floor(pos / W) * T;
+        if (C.buildLayer(placing)) {
+          outlineCells(g, [pos], valid ? '#d9ffe3' : '#ffbcaa');
+          continue;
+        }
         if (C.footprintSizes[placing]) {
           const turn = C.buildRotation(s, pos, placing, rotation);
           const cells = C.buildingFootprint(pos, placing, turn);
@@ -2216,7 +3977,7 @@
             cell % W * T + 1, Math.floor(cell / W) * T + 1, T - 2, T - 2);
           if (cells.length === C.footprintSizes[placing][0] * C.footprintSizes[placing][1]) {
             g.save(); g.globalAlpha = .7;
-            drawSizedBuilding(g, x, y, placing, turn);
+            drawSizedBuilding(g, x, y, placing, turn, cells.length, ink);
             g.restore();
           }
           outlineCells(g, cells, valid ? '#d9ffe3' : '#ffbcaa');
@@ -2225,7 +3986,7 @@
         const addition = valid && placing !== 'trimZone';
         rect(g, addition ? '#9fe4ba60' : '#df745e66', x + 1, y + 1, T - 2, T - 2);
         planMark(g, x, y, addition ? zoneEdit?.type ?? placing : 'cancel', addition ? '#d9ffe3' : '#ffbcaa',
-          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true, fenceType(placing)), rotation);
+          offset => validCells.has(wallNeighbor(pos, offset)) || neighboringWalls(s.tiles, pos, offset, true, fenceType(placing)), rotation, ink);
       }
     }
     trailMarks(g, s);
@@ -2238,17 +3999,20 @@
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
       const tile = s.tiles[pos];
-      if (!reduced && ['water', 'pond', 'fishing'].includes(tile.type) && pos % 3 === 0) {
-        waterRipple(g, col * T, row * T, pos, timestamp);
+      const brazier = tile.type === 'stove';
+      if (tile.type === 'lamp' || brazier) {
+        const lx = col * T + 12, ly = row * T + 7;
+        const phase = flamePhase(ambientTime, pos, reduced);
+        if (daylight < .93) {
+          const strength = (1 - daylight) * (brazier ? .68 : 1) * (1 + .09 * Math.sin(phase));
+          lampGlow(g, lx, ly, lightingPass ? 21 : 31, (lightingPass ? .4 : .66) * strength);
+          addLight(lx, ly, brazier ? 48 : 66, .33 + .59 * strength);
+        }
+        paintFlames(g, lx, ly + (brazier ? 2 : -1), phase, brazier ? .42 : .22);
       }
-      if (tile.type === 'lamp' && daylight < .93) {
-        const lx = col * T + 12, ly = row * T + 10;
-        lampGlow(g, lx, ly, 31, .66 * (1 - daylight));
-        rect(g, '#ffe7b0', lx - 1, ly - 2, 2, 3);
-      }
-      if (tile.type === 'spring' && !reduced) {
+      if (tile.type === 'spring' && ambientMotion) {
         const x = pos % W * T + 8, y = Math.floor(pos / W) * T + 11;
-        const drift = Math.floor(timestamp / 140) % 7;
+        const drift = Math.floor(ambientTime / 140) % 7;
         for (const dx of [0, 5]) rect(g, '#c5e0c773', x + dx, y - drift - dx % 2, 2, 1);
       }
       if (!tile.buildWork) continue;
@@ -2281,116 +4045,243 @@
     const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
       .map(person => [person.task.animal, person]));
     for (const pile of [...s.piles, ...s.stacks]) {
+      if (covered?.[pile.pos] || !canSee(pile.pos)) continue;
+      const harvest = movingTiles?.get(pile.pos);
+      if (pile.key === 'wood' && harvest?.type === 'tree' && s.tiles[pile.pos].type === 'stump' &&
+          blend < woodLandingPhase(harvest.strike)) continue;
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
         const x = col * T + 12, y = row * T + 13;
-        if (pile === cargo || pile.key === body) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
+        if (pile === cargo || pile.key === body || objectSelection?.cargo?.has(pile)) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
         drawCargo(g, s, pile, x, y, view.scale >= .9, ink);
       }
     }
-    for (const animal of animals) {
-      if (lowDetail && !animal.threat) continue;
-      const [dx, dy] = recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced);
-      const x = Math.round(((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx);
-      const y = Math.round((Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy);
-      if (x < left * T || x > right * T || y < firstRow * T || y > lastRow * T) continue;
-      if (animal.id === selectedAnimal) selectionEllipse(g, x, y + 3, 12, 5, '#f7c481');
-      if (lowDetail) { drawThreatMarker(g, x, y, animal, true); continue; }
-      const handler = handlers.get(animal.id);
-      if (handler) {
-        const stride = C.settlerStride(s, handler, blend);
-        const hx = ((handler.from % W) * (1 - stride) + (handler.pos % W) * stride) * T + 12;
-        const hy = (Math.floor(handler.from / W) * (1 - stride) + Math.floor(handler.pos / W) * stride) * T + 13;
-        g.save();
-        g.strokeStyle = '#d3b786'; g.lineWidth = 1.1; g.beginPath();
-        g.moveTo(x, y - 6); g.quadraticCurveTo((x + hx) / 2, (y + hy) / 2 + 2, hx, hy);
-        g.stroke();
-        g.restore();
+    const actors = [];
+    const raiding = new Set(animals.map(animal => animal.settler).filter(Number.isInteger));
+    for (const faction of s.valley?.groups ?? []) {
+      if (faction.disbanded) continue;
+      const col = faction.pos % W, row = Math.floor(faction.pos / W);
+      if (C.exploredCell(s, faction.pos) && visibleTile(faction.pos)) {
+        const x = col * T + 12, y = row * T + 15;
+        if (!lowDetail) {
+          const campCells = [[0, 0], [1, 0], [0, -1], [1, -1], [-1, 0], [-1, -1]];
+          for (const [i, [dx, dy]] of campCells.entries()) {
+            if (i < faction.shelters || i >= faction.shelters + faction.plots) continue;
+            const tile = neighbor(s.tiles, col + dx, row + dy);
+            if (tile?.type !== 'grass' || tile.order || tile.floor || tile.stockpile) continue;
+            sprite(g, (col + dx) * T, (row + dy) * T, faction.pos + i, { type: 'plot' }, s.weather === 'cold', ink);
+          }
+        }
+        poly(g, inkEdge, x + 7, y - 10, [[-3,0],[0,-4],[4,0],[0,4]]);
+        poly(g, faction.color, x + 7, y - 10, [[-2,0],[0,-2.5],[2.5,0],[0,2.5]]);
       }
-      drawAnimal(g, animal, x, y, timestamp, ink, effects, reduced);
+      if (lowDetail) continue;
+      for (const person of faction.members) {
+        if (!visibleTile(person.pos) || !canSee(person.pos) || raiding.has(person.id)) continue;
+        const [px, py] = C.settlerPoint(s, person, blend);
+        const x = px * T + 12, y = py * T + 15;
+        const facing = C.settlerFacing(person);
+        const step = reduced || person.from === person.pos ? 0 : blend * 2 * Math.PI;
+        actors.push({ y, draw() {
+          drawSettler(g, person, x, y, step, facing, false, false, 0, false, layer);
+          inkOval(g, faction.color, x + facing * 3, y - 7, 1.5, 1.3, true);
+        } });
+      }
     }
-    for (const event of effects) if (event.fallen) drawFallenAnimal(g, event, timestamp, reduced, ink);
-    for (const c of crew.sort((a, b) => a.pos - b.pos)) {
+    for (const prisoner of s.valley?.prisoners ?? []) {
+      if (!['down', 'ordered'].includes(prisoner.status) || !canSee(prisoner.pos) || !visibleTile(prisoner.pos)) continue;
+      const x = prisoner.pos % W * T + 12, y = Math.floor(prisoner.pos / W) * T + 15;
+      actors.push({ y, draw() {
+        g.save();
+        g.translate(x, y);
+        drawSettlerBody(g, prisoner.person, false, layer);
+        g.restore();
+        drawMedicalBadge(g, x, y - 11, false);
+      } });
+    }
+    if (!lowDetail) for (const courier of C.stationTravelers(s)) {
+      if (!canSee(courier.pos) || !visibleTile(courier.pos)) continue;
+      const [col, row] = C.settlerPoint(s, courier, blend);
+      const x = col * T + 12, y = row * T + 15, face = C.settlerFacing(courier);
+      actors.push({ y, draw() {
+        drawSettler(g, courier, x, y, reduced || courier.from === courier.pos ? 0 : blend * Math.PI * 2,
+          face, false, false, 0, false, layer);
+        drawCargo(g, s, { key: 'boxedFurniture' }, x - face * 5, y - 5, false, ink);
+      } });
+    }
+    for (const animal of animals) {
+      if (covered?.[animal.pos] || !canSee(animal.pos) || lowDetail && !animal.threat) continue;
+      const [dx, dy] = recoil(animal.id, animal.pos, 'meleeHit', effects, timestamp, reduced);
+      const x = ((animal.from % W) * (1 - blend) + animal.pos % W * blend) * T + 12 + dx;
+      const y = (Math.floor(animal.from / W) * (1 - blend) + Math.floor(animal.pos / W) * blend) * T + 15 + dy;
+      if (x < left * T || x > right * T || y < firstRow * T || y > lastRow * T) continue;
+      actors.push({ y, draw() {
+        if (animal.id === selectedAnimal || objectSelection?.animals?.has(animal.id)) selectionEllipse(g, x, y + 3, 12, 5, '#f7c481');
+        const targetMark = tactic?.role !== 'heal' && tacticalIds?.has(animal.id) ? tactic.role : null;
+        const orderMark = animal.id === combatFocus ? 'damage' : animal.challengeUntil > s.tick ? 'tank' : null;
+        if (lowDetail) {
+          drawThreatMarker(g, x, y, animal, true);
+          if (targetMark || orderMark) drawTacticalMark(g, x, y - 12, targetMark ?? orderMark);
+          return;
+        }
+        const handler = handlers.get(animal.id);
+        if (handler) {
+          const [col, row] = C.settlerPoint(s, handler, blend);
+          const hx = col * T + 12, hy = row * T + 13;
+          g.save();
+          g.strokeStyle = '#d3b786'; g.lineWidth = 1.1; g.beginPath();
+          g.moveTo(x, y - 6); g.quadraticCurveTo((x + hx) / 2, (y + hy) / 2 + 2, hx, hy);
+          g.stroke();
+          g.restore();
+        }
+        drawAnimal(g, animal, x, y, timestamp, blend, ink, effects, reduced, layer, animal.openUntil > s.tick);
+        if (targetMark) drawTacticalMark(g, x + 7, y + 3, targetMark, .9);
+        else if (orderMark) drawTacticalMark(g, x, y - 21, orderMark);
+      } });
+    }
+    for (const event of effects) if (event.fallen) {
+      actors.push({ y: Math.floor(event.pos / W) * T + 15, draw: () => drawFallenAnimal(g, event, timestamp, reduced, ink) });
+    }
+    for (const c of crew) {
+      const motion = C.settlerMotion(s, c, blend);
+      const [col, row] = motion.point;
+      if (covered?.[Math.round(row) * W + Math.round(col)] || !visibleTile(c.pos) && !visibleTile(c.from)) continue;
+      const work = activeWork.get(c.id);
       const [rx, ry] = recoil(c.id, c.pos, 'counter', effects, timestamp, reduced);
       const hunting = c.task?.job === 'hunt';
-      const windup = effects.find(event => event.kind === 'windup' && event.pos === c.pos && event.actor === c.id &&
-        timestamp - event.start < 280);
-      const hit = effects.find(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
-        timestamp - event.start < 240);
+      const windup = effects.findLast(event => event.kind === 'windup' && event.pos === c.pos && event.actor === c.id &&
+        timestamp - event.start < 370);
+      const hit = effects.findLast(event => event.kind === 'meleeHit' && event.attacker === c.id && event.also[0] === c.pos &&
+        timestamp - event.start < 270);
+      const staffWindup = c.staffCast?.at !== undefined && crew.find(person => person.id === c.staffCast.recipient);
+      const staffHit = c.gear === 'staff' && effects.findLast(event => event.staff && event.actor === c.id &&
+        event.also[0] === c.pos && timestamp - event.start < 270);
       const hostile = c.defense && animals.find(animal => C.activeHostile(animal) &&
         (c.defense.target === undefined ? C.distance(c.pos, animal.pos) <= 1 : animal.id === c.defense.target));
       const activeHunt = hunting && !c.task.path.length;
-      const combatTarget = hit?.pos ?? windup?.also[0] ?? hostile?.pos ?? (activeHunt ? c.task.pos : undefined);
-      const facing = C.settlerFacing(c, combatTarget);
+      const combatTarget = staffHit?.pos ?? staffWindup?.pos ?? hit?.pos ?? windup?.also[0] ?? hostile?.pos ?? (activeHunt ? c.task.pos : undefined);
+      const facing = motion.moving ? motion.facing : C.settlerFacing(c, combatTarget ?? work?.pos);
       const angle = attackAngle(c.pos, combatTarget, facing);
-      const thrust = hit && !reduced ? Math.sin((timestamp - hit.start) / 240 * Math.PI) : 0;
+      const thrust = strikeMotion(hit, timestamp, reduced);
       const preparing = (activeHunt && (c.task.huntReady || c.task.swingAt !== undefined)) ||
         (hostile && c.defense.swingAt <= s.tick + (c.defense.ranged ? 2 : 1));
       const drawBack = !hit && !reduced && (windup || preparing) ? .5 + .5 * blend : 0;
-      const lean = thrust * 5 - drawBack * 3;
-      const stride = C.settlerStride(s, c, blend);
-      const x = Math.round(((c.from % W) * (1 - stride) + (c.pos % W) * stride) * T + 12 + rx + Math.cos(angle) * lean);
-      const y = Math.round((Math.floor(c.from / W) * (1 - stride) + Math.floor(c.pos / W) * stride) * T + 15 + ry + Math.sin(angle) * lean);
-      if (c.id === selected || group?.has(c.id) || c.drafted) {
-        selectionEllipse(g, x, y + 3, 8, 4, c.drafted ? '#a9dccc' : '#f7c481');
-      }
-      if (c.casualty) {
-        if (crew.some(person => person.task?.job === 'rescue' && person.task.carrying && person.task.patient === c.id)) continue;
-        g.save();
-        g.translate(x, y - 1);
-        drawSettlerBody(g, c, ink);
-        g.restore();
-        const stable = c.casualty.stabilizedAt !== undefined;
-        rect(g, stable ? '#355749' : '#773f39', x - 4, y - 15, 8, 8);
-        rect(g, '#fff0d9', x - 1, y - 14, 2, 6);
-        rect(g, '#fff0d9', x - 3, y - 12, 6, 2);
-        continue;
-      }
-      const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
-        !c.drafted && !c.defense && (c.pos === c.from || stride > .9);
-      if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
-      else {
-        drawSettler(g, c, x, y, !stride || c.pos === c.from || reduced ? 0 : Math.floor(timestamp / 90), ink, facing);
-        const armed = hit || windup || hunting || c.defense || c.drafted || c.task?.job === 'guard' || c.patrol !== undefined;
-        if (armed) drawCombatWeapon(g, x, y, angle, drawBack, thrust, facing, c.gear);
-        if (c.gear === 'buckler') gearMark(g, c.gear, x + facing * (armed ? 5 : 4), y - 3, armed ? .8 : .62);
-        else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
-        else if (c.gear === 'sling' && !armed) gearMark(g, c.gear, x - facing * 4, y - 3, .64);
-        workTool(g, c, x, y, reduced || c.pos !== c.from ? 0 : Math.floor(timestamp / 185) % 2, facing);
-        if (c.carry) {
-          const eating = c.task?.job === 'eat' && c.task.eating && !c.task.path.length && (c.from === c.pos || stride > .9);
-          drawHeldCargo(g, s, c, x, y, facing, eating, timestamp, reduced, ink);
+      const lean = thrust * (hit?.sling ? 2 : 7) - drawBack * 3.8;
+      const x = col * T + 12 + rx + Math.cos(angle) * lean;
+      const y = row * T + 15 + ry + Math.sin(angle) * lean;
+      actors.push({ y, draw() {
+        if (c.id === selected || group?.has(c.id) || c.drafted) {
+          selectionEllipse(g, x, y + 3, 8, 4, c.drafted ? '#a9dccc' : '#f7c481');
         }
-        if (c.task?.job === 'rescue' && c.task.carrying) {
-          const patient = crew.find(person => person.id === c.task.patient && person.casualty);
-          if (patient) {
+        if (c.casualty) {
+          if (crew.some(person => person.task?.job === 'rescue' && person.task.carrying && person.task.patient === c.id)) return;
+          g.save();
+          g.translate(x, y - 1);
+          drawSettlerBody(g, c, false, layer);
+          g.restore();
+          drawMedicalBadge(g, x, y - 12, c.casualty.stabilizedAt !== undefined);
+          return;
+        }
+        const foreground = neighbor(s.tiles, Math.round(col), Math.floor(row) + 1);
+        g.save();
+        if (foreground?.type === 'tree' || wallType(foreground?.type) && row % 1 > .44) g.globalAlpha = .68;
+        const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
+          !c.drafted && !c.defense && motion.arrived;
+        if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
+        else {
+          const eating = c.task?.job === 'eat' && c.task.eating && !c.task.path.length && motion.arrived;
+          const seated = eating && !c.task.ground && s.tiles[c.pos].type === 'bench' && s.tiles[c.task.pos].type === 'table';
+          const swing = work && !reduced && blend < .44 ? Math.sin(Math.PI * blend / .55) : 0;
+          const frame = motion.moving && !reduced ? motion.phase * 4 * Math.PI : 0;
+          const chopping = work?.motion === 'wood' && !reduced && !hit && !windup;
+          const workLean = chopping ? axePose(blend, work.strike).lean :
+            work?.motion === 'build' && !reduced ? hammerPose(blend).lean : -.13 * swing;
+          drawSettler(g, c, x, y, frame, facing, false, seated, .26 * thrust - .21 * drawBack + workLean, chopping, layer);
+          const armed = hit || windup || hunting || c.defense || c.drafted || c.task?.job === 'guard' || c.patrol !== undefined;
+          if (armed) drawCombatWeapon(g, x, y, angle, staffWindup && !reduced ? .9 : drawBack,
+            staffHit ? strikeMotion(staffHit, timestamp, reduced) : thrust, facing, c.gear);
+          if (c.gear === 'buckler') gearMark(g, c.gear, x + facing * (armed ? 5 : 4), y - 3, armed ? .8 : .62);
+          else if (c.gear === 'pike' && !armed) gearMark(g, c.gear, x - facing * 4, y - 5, .68, -.95 * facing);
+          else if (c.gear === 'sling' && !armed) gearMark(g, c.gear, x - facing * 4, y - 3, .64);
+          else if (c.gear === 'staff' && !armed) gearMark(g, c.gear, x - facing * 5, y - 7, .72, -1.3);
+          if (!hit && !windup) workTool(g, c, x, y, swing, facing, work, blend, reduced, layer);
+          if (c.carry || c.task?.job === 'install' && c.task.moving) {
+            if (c.carry) drawHeldCargo(g, s, c, x, y + (seated ? 3 : 0), facing, eating, timestamp, reduced, ink);
+            else drawCargo(g, s, { key: 'boxedFurniture' }, x + facing * 7, y - 4, false, ink);
+          }
+          if (c.task?.job === 'rescue' && c.task.carrying) {
+            const patient = crew.find(person => person.id === c.task.patient && person.casualty);
+            if (patient) {
+              g.save();
+              g.translate(x + facing * 4, y - 5);
+              if (c.perks.includes('stretcher')) {
+                rect(g, '#44352d', -12, -4, 24, 2);
+                rect(g, '#c69f72', -12, 4, 24, 2);
+              }
+              drawSettlerBody(g, patient, true, layer);
+              g.restore();
+            }
+          }
+        }
+        if (c.task?.job === 'capture' && c.task.carrying) {
+          const captive = s.valley?.prisoners.find(entry => entry.person.id === c.task.prisoner);
+          if (captive) {
             g.save();
             g.translate(x + facing * 4, y - 5);
-            if (c.perks.includes('stretcher')) {
-              rect(g, '#44352d', -12, -4, 24, 2);
-              rect(g, '#c69f72', -12, 4, 24, 2);
-            }
-            drawSettlerBody(g, patient, ink, true);
+            drawSettlerBody(g, captive.person, true, layer);
             g.restore();
           }
         }
-      }
-      if (c.sick) { rect(g, '#773f39', x + 2, y - 15, 7, 7); rect(g, '#f2b59a', x + 5, y - 14, 1, 5); rect(g, '#f2b59a', x + 3, y - 12, 5, 1); }
+        g.restore();
+        if (tactic?.role === 'heal' && tacticalIds.has(c.id)) drawTacticalMark(g, x + 7, y + 3, 'heal', .9);
+        if (c.sick) drawMedicalBadge(g, x + 6, y - 13, false);
+      } });
     }
+    actors.sort((a, b) => a.y - b.y);
+    for (const actor of actors) actor.draw();
     if (s.weather === 'fog' || s.weather === 'cold') {
       if (s.weather === 'fog') {
         const top = -mapY / view.scale, span = height / view.scale;
         const haze = g.createLinearGradient(0, top, 0, top + span);
         haze.addColorStop(0, '#d4ddcf66'); haze.addColorStop(.56, '#b0c5b82b'); haze.addColorStop(1, '#b0c5b819');
         rect(g, haze, 0, top, WIDTH, span);
-      } else rect(g, '#879fb326', 0, 0, WIDTH, HEIGHT);
+      } else rect(g, '#879fb31a', 0, 0, WIDTH, HEIGHT);
     }
-    for (const event of effects) drawWorkEffect(g, event, timestamp, reduced);
+    if (covered) drawRoofLayer(g, covered, left, right, firstRow, lastRow, daylight);
+    for (const fire of s.fires ?? []) if (visibleTile(fire.pos) && canSee(fire.pos)) {
+      drawFire(g, fire, s.tiles[fire.pos], ambientTime, reduced, lowDetail, !!lightingPass, s.weather);
+      const flicker = .12 * Math.sin(flamePhase(ambientTime, fire.pos, reduced));
+      addLight(fire.pos % W * T + 12, Math.floor(fire.pos / W) * T + 12, 72, .87 + flicker);
+    }
+    if (!lowDetail && (showRoofs || C.buildLayer(placing) === 'roof')) {
+      for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+        const pos = row * W + col;
+        const plan = C.layerOrders(s, pos).find(order => C.buildLayer(order) === 'roof');
+        if (plan) outlineCells(g, [pos], plan === 'removeRoof' ? '#efaf94' : '#b5ebd7');
+      }
+      if (C.buildLayer(placing) === 'roof') for (const pos of draft) {
+        outlineCells(g, [pos], validDraft.includes(pos) ? '#d9ffe3' : '#ffbcaa');
+      }
+    }
+    if (objectSelection?.tiles) for (const anchor of objectSelection.tiles) {
+      outlineCells(g, C.buildingCells(s, anchor), '#ffcf7e');
+    }
+    for (const event of effects) {
+      if (event.kind === 'lightning') drawLightning(g, event, timestamp, -mapY / view.scale, reduced);
+      else drawWorkEffect(g, event, timestamp, reduced);
+    }
+    drawExploration(g, sight);
     g.restore();
+    lightingPass?.draw(g, {
+      width, height, x: mapX, y: mapY, worldWidth: WIDTH * view.scale, worldHeight: HEIGHT * view.scale, tilePixels,
+      weather: s.weather, daylight: s.tick > 4 ? daylight : Math.max(.64, daylight),
+      time: reduced ? 0 : (s.tick + blend) * C.tickDuration(s) * C.gameTimeScale, ink, sources: lights
+    });
     if (ink) {
       const vignette = g.createRadialGradient(width / 2, height / 2, Math.min(width, height) * .25,
         width / 2, height / 2, Math.hypot(width, height) * .53);
-      vignette.addColorStop(0, '#24171d00'); vignette.addColorStop(1, '#2b1e27a3');
+      vignette.addColorStop(0, '#24171d00');
+      vignette.addColorStop(1, lightingPass ? '#2b1e2770' : '#2b1e27a3');
       rect(g, vignette, 0, 0, width, height);
     }
     if (!placing) for (const label of siteLabels(canvas, view, s)) {
@@ -2407,15 +4298,24 @@
       g.lineWidth = 1;
       g.strokeRect(left, top, right - left, bottom - top);
     }
-    if (!lowDetail && (s.weather === 'rain' || s.weather === 'cold')) {
+    if (!lowDetail && ['rain', 'storm', 'cold'].includes(s.weather)) {
       g.save();
-      g.beginPath(); g.rect(mapX, mapY, WIDTH * view.scale, HEIGHT * view.scale); g.clip();
-      precipitation(g, width, height, s.weather === 'rain', reduced ? 0 : timestamp);
+      g.beginPath();
+      g.rect(mapX, mapY, WIDTH * view.scale, HEIGHT * view.scale);
+      if (!showRoofs) {
+        const indoors = C.indoorTiles(s);
+        for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
+          if (indoors[row * W + col]) g.rect(mapX + col * tilePixels, mapY + row * tilePixels, tilePixels, tilePixels);
+        }
+      }
+      g.clip('evenodd');
+      precipitation(g, width, height, s.weather !== 'cold', reduced ? 0 : timestamp, s.weather === 'storm');
       g.restore();
     }
     drawEffectLabels(g, viewport, view, effects, timestamp, reduced);
   }
   const icons = {
+    bucket:'M5 10h14l-2 10H7L5 10Zm2 0a5 5 0 0 1 10 0M6 13h12',
     danger:'M12 3 2.5 20h19L12 3Zm0 6v5m0 3h.01',
     work:'M7 5h12M7 12h12M7 19h12M3 5h.1M3 12h.1M3 19h.1',
     hunt:'M4 20 20 4m-6 0h6v6M8 16l-4-1v5h5z',
@@ -2441,6 +4341,7 @@
     collapse:'M4 9h5V4m6 0v5h5M4 15h5v5m11-5h-5v5',
     quill:'M4 20c4-8 8-13 16-16 0 6-4 13-12 13m2-3h6m-3-3h5',
     chevron:'m9 5 7 7-7 7',camp:'M3 20 12 4l9 16H3Zm6 0 3-6 3 6m-3-6V4',
+    roof:'M2 12 12 4l10 8M5 10v9h14v-9M5 14h14M9 10v4m6 0v5',
     hammer:'m5 19 8-9m0 0-4-4 3-3 8 7-3 3-4-3m-9 9 1 2 2-1',
     axe:'m5 20 9-11m-6 9-2 3-2-1 8-11m-1-4 5 1 4-3c2 4 1 8-2 11l-3-4-4-1z',
     book:'M12 6C8 3 5 4 3 5v14c4-1 6-1 9 1 3-2 5-2 9-1V5c-3-1-6-1-9 1v14',
@@ -2454,6 +4355,6 @@
   function icon(element, id) {
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
-  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, setMap, T,
+  window.ColonyArt = { render, portrait, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, setMap, axeContacts, woodLandingPhase, T,
     get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
 })();

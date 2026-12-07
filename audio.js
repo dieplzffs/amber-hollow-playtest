@@ -2,12 +2,13 @@
   'use strict';
   const Audio = window.AudioContext || window.webkitAudioContext;
   const themes = {
-    clear: [.11, .015], fog: [.15, .035], rain: [.15, .33], cold: [.28, .09]
+    clear: [.11, .015], fog: [.15, .035], rain: [.15, .33], storm: [.24, .38], cold: [.28, .09]
   };
   const motifs = {
     dispatch: [[220, 0, .09, .18], [277.18, .09, .15, .16]],
     event: [[196, 0, .18, .16], [164.81, .14, .26, .13]],
     perk: [[329.63, 0, .11, .2], [392, .09, .13, .18], [523.25, .19, .32, .2]],
+    perkChoose: [[392, 0, .08, .14], [587.33, .05, .13, .13]],
     build: [[123.47, 0, .055, .2], [146.83, .075, .13, .19]],
     returned: [[261.63, 0, .16, .19], [329.63, .1, .24, .16], [392, .2, .25, .16]],
     warning: [[130.81, 0, .18, .2], [116.54, .22, .3, .19]],
@@ -15,6 +16,13 @@
     loss: [[196, 0, .25, .17], [155.56, .23, .31, .16], [116.54, .43, .58, .15]]
   };
   const scores = {
+    dawn: {
+      tempo: 72,
+      chords: [[38,57,62,65], [46,53,60,65], [41,57,60,65], [48,55,62,64],
+        [43,58,62,67], [46,53,60,65], [45,55,60,64], [38,57,62,64]],
+      melody: [[74,null,77,76], [72,null,69,null], [72,74,77,81], [79,76,null,null],
+        [77,74,79,null], [77,null,72,74], [76,72,69,null], [64,null,74,null]]
+    },
     hearth: {
       tempo: 76,
       chords: [[45,57,60,64], [41,53,57,60], [48,55,60,64], [43,55,59,62],
@@ -34,6 +42,7 @@
     }
   };
   const impact = {
+    lightning: [160, 1.1, .32, 54],
     hit: [670, .075, .19, 138], doubleHit: [770, .12, .20, 175],
     crit: [1180, .12, .23, 205], fell: [390, .42, .30, 74], wood: [460, .16, .15, 96],
     hammer: [1500, .085, .14, 250], stone: [2340, .18, .16, 220], barricade: [560, .21, .17, 84],
@@ -46,7 +55,7 @@
   };
   const hz = midi => 440 * 2 ** ((midi - 69) / 12);
   function create(enabled, musicEnabled = false) {
-    let context, effects, music, buffer, wind, drops, currentWeather = 'clear', isNight = false, danger = false;
+    let context, effects, music, buffer, wind, drops, currentWeather = 'clear', timeOfDay = 'dawn', danger = false;
     let active = false, resumePending, timer = null, bar = 0, beat = 0, nextBeat = null, score;
     const lastImpact = new Map();
     let layeredFor = '';
@@ -88,10 +97,11 @@
       drops = layer(buffer, 'bandpass', 3300, 1.1);
       context.addEventListener('statechange', syncClock);
     }
-    function update(weather, night, fighting = false) {
+    function update(weather, period, fighting = false) {
       currentWeather = weather;
-      isNight = night;
+      timeOfDay = period;
       danger = fighting;
+      const night = period === 'night';
       if (!wind || !drops || layeredFor === weather + ':' + night) return;
       layeredFor = weather + ':' + night;
       const [windGain, rainGain] = themes[weather] ?? themes.clear;
@@ -109,7 +119,7 @@
             syncClock();
           }).catch(() => {}).finally(() => { resumePending = null; });
         }
-        update(currentWeather, isNight, danger);
+        update(currentWeather, timeOfDay, danger);
         syncClock();
       } catch (_) { /* Some devices disallow AudioContext. Gameplay is independent of audio. */ }
     }
@@ -158,8 +168,12 @@
       if (nextBeat === null || nextBeat < now - .15) nextBeat = now + .045;
       while (nextBeat < now + .22) {
         if (beat === 0 || !score) {
-          score = danger ? scores.danger : isNight || currentWeather === 'cold' ? scores.dusk : scores.hearth;
-          bar %= score.chords.length;
+          const nextScore = danger ? scores.danger : timeOfDay === 'night' || currentWeather === 'cold' ? scores.dusk :
+            timeOfDay === 'dawn' ? scores.dawn : scores.hearth;
+          if (score !== nextScore) {
+            score = nextScore;
+            bar = 0;
+          }
         }
         const length = 60 / score.tempo;
         const chord = score.chords[bar], lead = score.melody[bar][beat];
@@ -208,7 +222,7 @@
       const source = context.createBufferSource();
       source.buffer = buffer;
       const filter = context.createBiquadFilter();
-      filter.type = kind === 'fell' ? 'lowpass' : 'bandpass';
+      filter.type = kind === 'fell' || kind === 'lightning' ? 'lowpass' : 'bandpass';
       filter.frequency.value = frequency;
       filter.Q.value = .8;
       const volume = context.createGain();
