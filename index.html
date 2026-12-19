@@ -9,19 +9,32 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Янтарная долина</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=5ed3aa0f4bce">
-  <script defer src="trail.js?v=5ed3aa0f4bce"></script>
-  <script defer src="sim.js?v=5ed3aa0f4bce"></script>
-  <script defer src="lighting.js?v=5ed3aa0f4bce"></script>
-  <script defer src="art.js?v=5ed3aa0f4bce"></script>
-  <script defer src="audio.js?v=5ed3aa0f4bce"></script>
-  <script defer src="app.js?v=5ed3aa0f4bce"></script>
+  <link rel="stylesheet" href="style.css?v=a39bcd095c25">
+  <link rel="stylesheet" href="multiplayer.css?v=a39bcd095c25">
+  <script defer src="trail.js?v=a39bcd095c25"></script>
+  <script defer src="civilization.js?v=a39bcd095c25"></script>
+  <script defer src="climate.js?v=a39bcd095c25"></script>
+  <script defer src="life.js?v=a39bcd095c25"></script>
+  <script defer src="generations.js?v=a39bcd095c25"></script>
+  <script defer src="health.js?v=a39bcd095c25"></script>
+  <script defer src="frame-timing.js?v=a39bcd095c25"></script>
+  <script defer src="tutorial.js?v=a39bcd095c25"></script>
+  <script defer src="sim.js?v=a39bcd095c25"></script>
+  <script defer src="lighting.js?v=a39bcd095c25"></script>
+  <script defer src="illustration.js?v=a39bcd095c25"></script>
+  <script defer src="abilities.js?v=a39bcd095c25"></script>
+  <script defer src="combat-motion.js?v=a39bcd095c25"></script>
+  <script defer src="roofs.js?v=a39bcd095c25"></script>
+  <script defer src="art.js?v=a39bcd095c25"></script>
+  <script defer src="audio.js?v=a39bcd095c25"></script>
+  <script defer src="app.js?v=a39bcd095c25"></script>
 </head>
 <body>
   <main class="game" aria-label="Янтарная долина">
     <section class="map" aria-label="Карта поселения">
       <canvas width="432" height="360" id="world" aria-label="Карта долины"></canvas>
       <canvas id="world-lighting" aria-hidden="true" hidden></canvas>
+      <div id="lesson-map" aria-hidden="true" hidden></div>
       <div id="level-up-marker" class="level-up-marker" aria-hidden="true" hidden></div>
     </section>
     <div class="hud-top">
@@ -40,6 +53,18 @@
         <button class="icon-button glass" id="menu" aria-label="Меню"><i data-icon="settings"></i></button>
       </div>
     </div>
+    <div id="roster" class="roster glass" aria-label="Поселенцы" role="group">
+      <label id="roster-filter" title="Фильтр поселенцев"><span aria-hidden="true">☰</span>
+        <select id="roster-view" aria-label="Фильтр поселенцев">
+          <option value="all">Все жители</option><option value="pins">Избранные</option>
+          <option value="help">Нужна помощь</option><option value="care">На лечении</option>
+          <option value="idle">Без дела</option><optgroup id="roster-jobs" label="Профессии"></optgroup>
+        </select>
+      </label>
+      <div class="people" id="people" aria-label="Поселенцы"></div>
+      <span id="roster-empty" hidden>Никого</span>
+      <button id="roster-fold" type="button" aria-expanded="true" aria-label="Свернуть портреты">⌃</button>
+    </div>
     <button id="perk-queue" class="glass perk-queue" type="button" hidden>
       <i data-icon="mark" aria-hidden="true"></i><span>Перки</span><b id="perk-count"></b>
     </button>
@@ -49,8 +74,28 @@
     <button id="health-alert" class="glass health-alert" type="button" hidden>
       <i data-icon="meds" aria-hidden="true"></i><span aria-live="polite"><b id="health-person"></b><small id="health-reasons"></small></span>
     </button>
+    <section class="beauty-panel glass" id="beauty-panel" aria-label="Красота местности" hidden>
+      <div class="beauty-title">
+        <i data-icon="flower" aria-hidden="true"></i><b>Красота</b>
+        <span id="beauty-rank"></span><strong id="beauty-score"></strong>
+      </div>
+      <div id="beauty-scale" aria-label="Шкала красоты"></div>
+      <div id="beauty-effect"></div>
+      <div id="beauty-room" hidden></div>
+      <div id="beauty-hint"></div>
+    </section>
+    <section class="beauty-panel glass" id="temperature-panel" aria-label="Температура воздуха" hidden>
+      <div class="beauty-title">
+        <i data-icon="thermometer" aria-hidden="true"></i><b id="air-reading"></b><span id="air-outdoor"></span>
+      </div>
+      <div id="air-scale" aria-label="Шкала температуры в градусах Цельсия"></div>
+      <div id="air-effect"></div>
+      <div id="air-hint"></div>
+    </section>
     <div class="map-tools">
       <button class="glass auto-colony" id="auto-colony" aria-label="Остановить автобота" type="button" hidden>Автобот</button>
+      <button class="icon-button glass" id="show-beauty" aria-label="Показать красоту" aria-keyshortcuts="F" aria-pressed="false" title="Показать красоту (F)" type="button"><i data-icon="flower" aria-hidden="true"></i></button>
+      <button class="icon-button glass" id="show-temperature" aria-label="Показать температуру" aria-keyshortcuts="U" aria-pressed="false" title="Показать температуру (U)" type="button"><i data-icon="thermometer" aria-hidden="true"></i><span id="outdoor-value"></span></button>
       <button class="icon-button glass" id="show-roofs" aria-label="Показать крыши" aria-keyshortcuts="V" aria-pressed="false" title="Показать крыши (V)" type="button"><i data-icon="roof"></i></button>
       <button class="icon-button glass" id="show-stockpiles" aria-label="Показать складские зоны" aria-keyshortcuts="Z" aria-pressed="false" title="Показать складские зоны (Z)" type="button"><i data-icon="stockpile" aria-hidden="true"></i></button>
       <button class="icon-button glass" id="center" aria-label="Центрировать карту"><i data-icon="center"></i></button>
@@ -60,12 +105,24 @@
     <div class="map-actions glass" id="map-actions" role="menu" aria-label="Действия на карте" hidden></div>
     <output class="glass" id="draft-total" aria-live="off" hidden></output>
     <div class="hud-bottom">
+      <aside class="lesson glass" id="lesson" aria-label="Обучение" hidden>
+        <div class="lesson-caption">
+          <strong id="lesson-title"></strong>
+          <span id="lesson-step"></span>
+        </div>
+        <div class="lesson-progress" aria-hidden="true"><i></i></div>
+        <p id="lesson-text" role="status"></p>
+        <div class="lesson-controls">
+          <button id="lesson-action"></button>
+          <button id="lesson-index" aria-label="Шаги обучения"><i data-icon="book"></i>Шаги</button>
+        </div>
+      </aside>
       <button class="arrival glass" id="arrival" hidden><i data-icon="camp"></i><span>Первый лагерь</span></button>
       <button class="notice glass" id="notice" hidden>
         <i data-icon="quill"></i><span id="headline"></span>
       </button>
       <div class="quick-row">
-        <div class="people glass" id="people" aria-label="Поселенцы"></div>
+        <button id="learn" class="glass" hidden><i data-icon="book"></i><span>Обучение</span></button>
         <div class="clock-controls glass">
           <button id="play" aria-label="Запустить время" aria-keyshortcuts="Space"><i data-icon="play"></i><span>Пуск</span></button>
           <button id="speed" aria-label="Скорость 1×" aria-keyshortcuts="1 2 3" title="Скорости 1×, 3× и 6×">1×</button>
@@ -96,8 +153,89 @@
       <div class="handle" aria-hidden="true"></div>
       <header class="sheet-header"><h2 id="sheet-title"></h2><button class="icon-button" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></header>
       <div class="sheet-body" id="sheet-body"></div>
-      <footer id="perk-footer" class="perk-footer" hidden><button id="perk-defer" class="perk-defer" type="button">Выбрать позже</button></footer>
+      <footer id="perk-footer" class="perk-footer" hidden>
+        <button id="perk-redraw" type="button">Обновить</button>
+        <button id="perk-defer" class="perk-defer" type="button">Выбрать позже</button></footer>
     </div>
   </dialog>
+  <dialog id="network" aria-labelledby="net-title">
+    <div class="net-head">
+      <div>
+        <span class="net-kicker" id="net-status">Сетевая игра</span>
+        <h2 id="net-title">Сетевая игра</h2>
+      </div>
+      <button id="net-close" aria-label="Закрыть"><i data-icon="close"></i></button>
+    </div>
+    <div class="net-content">
+      <div id="net-error" role="status" hidden></div>
+      <section id="net-browser">
+        <label>Имя игрока<input id="net-name" maxlength="20" placeholder="Ваше имя" autocomplete="nickname"></label>
+        <div id="net-restore" hidden></div>
+        <form id="net-create">
+          <label>Новая комната<input id="net-room-name" maxlength="32" placeholder="Название долины"></label>
+          <button class="net-main">Создать</button>
+        </form>
+        <form id="net-join">
+          <label>Код приглашения<input id="net-code" placeholder="6 знаков" maxlength="6" autocapitalize="characters" autocomplete="off"></label>
+          <button>Войти</button>
+        </form>
+        <details id="net-import">
+          <summary>Принять лагерь с другого устройства</summary>
+          <p>На прежнем устройстве откройте меню комнаты и получите код переноса.</p>
+          <form id="net-claim">
+            <label>Одноразовый код<input id="net-key" placeholder="XXXXX-XXXXX" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+            <button>Принять</button>
+          </form>
+        </details>
+        <h3>Открытые комнаты</h3>
+        <div id="net-list"></div>
+      </section>
+      <section id="net-game" hidden>
+        <div id="net-finale" hidden>
+          <strong id="net-outcome"></strong>
+          <p id="net-record"></p>
+        </div>
+        <div class="net-line">
+          <span id="net-count"></span>
+          <button id="net-copy"></button>
+        </div>
+        <ol id="net-slots"></ol>
+        <p id="net-hint"></p>
+        <p id="net-goal"></p>
+        <details id="net-finish" hidden>
+          <summary id="net-voting">Завершить партию</summary>
+          <p id="net-ballot"></p>
+          <button id="net-vote">Голосовать за завершение</button>
+        </details>
+        <details id="net-export" hidden>
+          <summary>Перенести лагерь на другое устройство</summary>
+          <p>Откройте на втором устройстве этот сервер и выберите «Сетевая игра → Принять лагерь». После переноса игра здесь закроется. Не сообщайте код другим игрокам.</p>
+          <div class="net-line">
+            <div id="net-ticket" hidden>
+              <strong id="net-secret"></strong>
+              <small id="net-expires"></small>
+            </div>
+            <button id="net-issue">Получить код</button>
+            <button id="net-revoke" hidden>Отменить</button>
+          </div>
+        </details>
+        <div id="net-log" role="log"></div>
+        <form id="net-chat">
+          <input id="net-text" aria-label="Сообщение" maxlength="180" placeholder="Чат комнаты" autocomplete="off">
+          <button aria-label="Отправить">➤</button>
+        </form>
+      </section>
+    </div>
+    <div id="net-actions" hidden>
+      <button id="net-leave">Выйти</button>
+      <button id="net-extend" class="net-main" hidden>Продолжить</button>
+      <button id="net-ready" class="net-main">Готов</button>
+    </div>
+  </dialog>
+  <div id="save-error" role="alert" hidden>
+    <span>Игра не сохранена. Проверьте свободное место перед выходом.</span>
+    <button id="save-retry" type="button">Повторить сохранение</button>
+    <button id="save-dismiss" type="button" aria-label="Скрыть ошибку до следующего сохранения">×</button>
+  </div>
 </body>
 </html>

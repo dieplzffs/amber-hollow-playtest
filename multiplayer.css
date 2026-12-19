@@ -1,0 +1,122 @@
+.game[data-graphics] + dialog .action.network-entry {
+  border-color: #b9945d;
+  background: linear-gradient(110deg, #324c45, #253d3e);
+  color: #ffda95;
+}
+#network {
+  --rim: #657160;
+  --line: #454f43;
+  --mint: #9cdbbc;
+  --pad: clamp(13px, 3.8vw, 23px);
+  inset: 0;
+  transform: none;
+  height: fit-content;
+  margin: auto;
+  width: min(528px, calc(100vw - 20px));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  border: 1px solid #93906a;
+  border-radius: 17px;
+  background: #1d2722;
+  box-shadow: 0 25px 80px #09110ed9, inset 0 0 0 4px #313c31;
+}
+#network[open] { display: flex; flex-direction: column; }
+#network::backdrop { background: #0c1713b8; backdrop-filter: blur(4px); }
+#network button, #network input {
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 8px 13px;
+  color: #f0ebd6;
+  border: 1px solid var(--rim);
+  background: #32423a;
+  font-weight: 600;
+}
+#network button:hover:enabled { border-color: var(--gold); }
+#network button.net-main { background: #eabb78; border-color: #ffe3a2; color: #2e2618; }
+#network .net-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 17px var(--pad);
+  gap: 8px;
+  background: linear-gradient(116deg,#3b4c39,#293c34 65%,#354738);
+  border-bottom: 1px solid #767452;
+}
+.net-head h2 { font-size: clamp(23px, 6vw, 29px); overflow-wrap: anywhere; line-height: 1.15; }
+.net-kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #f5c485; }
+#network #net-close { width: 44px; flex: none; display: grid; place-content: center; }
+.net-content { padding: 0 var(--pad) 16px; overflow-y: auto; overscroll-behavior: contain; }
+#network section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 16px; }
+#network h3 { margin: 6px 0 0; font-size: 14px; color: var(--gold); }
+#network label { display: grid; min-width: 0; gap: 5px; color: #d6dac8; font-size: 13px; }
+#network input { width: 100%; min-width: 0; background: #141d18; font: 16px system-ui; }
+#network input:focus { outline: 1px solid var(--gold); }
+#network form { display: grid; grid-template-columns: minmax(0, 1fr) 98px; gap: 8px; align-items: end; }
+#network #net-chat { grid-template-columns: minmax(0, 1fr) 46px; }
+#net-code { text-transform: uppercase; letter-spacing: 2px; }
+#net-list { display: grid; gap: 7px; color: var(--muted); }
+#net-restore { display: grid; gap: 6px; max-height: 145px; overflow-y: auto; overflow-wrap: anywhere; }
+#net-list button { width: 100%; display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 10px; overflow-wrap: anywhere; }
+#net-list small { color: var(--mint); white-space: nowrap; }
+#net-error { margin-top: 12px; color: #ffc595; }
+#network details { padding: 0 11px; border: 1px solid var(--line); background: #16211c; border-radius: 9px; }
+#network summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: #f1ce94; font-weight: 600; }
+#network details[open] { padding-bottom: 12px; }
+#network details p { font-size: 13px; line-height: 1.45; color: var(--muted); margin: 0 0 10px; }
+#net-ticket { display: grid; gap: 4px; }
+#net-secret { font: bold 19px monospace; color: var(--mint); letter-spacing: 1px; user-select: all; -webkit-user-select: all; }
+#net-key { text-transform: uppercase; }
+#net-goal { font-size: 13px; line-height: 1.45; color: #e7d4a9; }
+#net-finale { padding: 14px; border: 1px solid #b0915d; border-radius: 10px; background: linear-gradient(110deg,#3b4030,#243c33); }
+#net-outcome { color: #ffda95; font: 23px Georgia, serif; }
+#net-record { margin-top: 6px; line-height: 1.4; overflow-wrap: anywhere; }
+#net-ballot { overflow-wrap: anywhere; }
+#network #net-vote { width: 100%; }
+#network #net-slots li.net-report {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 9px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+#net-slots .net-report .net-banner { grid-row: 1 / 4; }
+.net-report .net-player { display: flex; gap: 6px; justify-content: space-between; align-items: baseline; }
+.net-report .net-player small { flex: none; }
+.net-report .net-era { font-size: 13px; color: #f0cb8e; }
+.net-report > small { color: #c6d9cd; white-space: pre-wrap; }
+#net-actions:has(#net-extend:not([hidden])) { flex-wrap: wrap; }
+#network #net-extend { flex: 1 0 100%; order: -1; }
+#network #net-extend:not([hidden]) + #net-ready { background: #32423a; border-color: var(--rim); color: var(--cream); }
+#network .net-line, #net-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#net-count, #net-hint { color: var(--muted); font-size: 13px; line-height: 1.4; }
+#network #net-copy { color: #f5ca88; min-height: 42px; white-space: nowrap; font-size: 13px; padding: 6px 10px; }
+#net-slots { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+#net-slots li {
+  display: flex; gap: 10px; align-items: center; padding: 4px 6px 4px 10px;
+  background: #29372f; border: 1px solid #4f604d; border-radius: 9px; min-height: 54px;
+}
+#net-slots .net-mine { border-color: #cfab69; background: #3d4030; }
+#net-slots .net-free { background: #202c26; border-style: dashed; color: #a6b1a2; }
+#net-slots .net-banner {
+  width: 28px; height: 34px; flex: none; display: grid; place-content: center; padding-bottom: 4px;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+  background: var(--banner, #475b50); color: #16231b; font-size: 13px; font-weight: 800;
+}
+.net-player { min-width: 0; flex: 1; }
+.net-player b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.net-player small { color: var(--muted); font-size: 12px; }
+#net-slots button { font-size: 13px; padding: 6px 10px; min-width: 44px; }
+#net-slots em { font: 600 12px system-ui; color: #edbd89; margin-right: 4px; }
+#net-slots em.ok { color: var(--mint); }
+#net-log { font-size: 13px; overflow-wrap: anywhere; max-height: 86px; overflow-y: auto; }
+#net-log:empty { display: none; }
+#net-log b { color: #e6bf85; }
+#net-actions { border-top: 1px solid var(--line); padding: 12px var(--pad) 16px; }
+#net-ready { flex: 1; }
+@media (max-width: 370px), (max-height: 730px) {
+  #network section { gap: 7px; padding-top: 9px; }
+  #net-slots li { gap: 6px; min-height: 48px; padding: 2px 4px 2px 6px; }
+  #network .net-head, #net-actions { padding: 9px var(--pad); }
+  #net-slots .net-banner { width: 22px; height: 30px; }
+  #net-slots em { font-size: 11px; }
+  #network #net-copy { padding: 5px; }
+}

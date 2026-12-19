@@ -2,7 +2,7 @@
   'use strict';
   const palettes = {
     clear: [1, .995, .982], rain: [.943, .965, .995], storm: [.902, .945, .995],
-    cold: [.939, .961, .987], fog: [.97, .983, .977]
+    cold: [.939, .961, .987], fog: [.97, .983, .977], heat: [1, .968, .91], wind: [.934, .994, 1]
   };
   const surface = document.getElementById('world-lighting'), lightMap = document.createElement('canvas');
   const mask = lightMap.getContext('2d');
@@ -116,9 +116,14 @@
     }
     return resized ? 'resized' : 'updated';
   }
-  function draw(g, { width, height, x, y, worldWidth, worldHeight, tilePixels, weather, daylight, time, ink, sources }) {
+  const cloudDensity = weather => weather === 'storm' ? .103 : weather === 'rain' ? .063 : .029;
+  const shadowStrength = weather => weather === 'heat' ? .39 : weather === 'clear' ? .33 : weather === 'cold' ? .25 : .13;
+  const skyValue = (season, read) => read(season.from)*(1-season.sky) + read(season.to)*season.sky;
+  function draw(g, { width, height, x, y, worldWidth, worldHeight, tilePixels, weather, season, daylight, time, ink, sources }) {
     if (renderer === undefined) renderer = createRenderer();
-    const tone = palettes[weather] ?? palettes.clear;
+    const target = palettes[weather] ?? palettes.clear;
+    const previous = palettes[season?.from] ?? target;
+    const tone = season && season.sky < 1 ? target.map((value,i)=>previous[i]+(value-previous[i])*season.sky) : target;
     const night = 1 - daylight;
     g.save();
     g.beginPath(); g.rect(x, y, worldWidth, worldHeight); g.clip();
@@ -136,10 +141,10 @@
         ...sources.flatMap(light => [light.x, light.y, light.radius])].join(',');
       const now = performance.now();
       const cameraChanged = position !== renderer.position || surface.hidden;
-      const atmosphereChanged = time !== renderer.time || daylight !== renderer.daylight;
+      const atmosphereChanged = time !== renderer.time || daylight !== renderer.daylight || season?.sky !== renderer.sky;
       // The light layer moves with the camera. Slow weather effects can refresh less often than actors.
       if (cameraChanged || (atmosphereChanged && now - renderer.lastDraw >= 125)) {
-        Object.assign(renderer, { position, time, daylight, lastDraw: now });
+        Object.assign(renderer, { position, time, daylight, sky:season?.sky, lastDraw: now });
         const { uniforms: u } = renderer;
         const scale = Math.min(1, 640 / Math.max(width, height));
         size(surface, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
@@ -153,7 +158,7 @@
         gl.uniform4f(u.view, -x / tilePixels, -y / tilePixels, width / tilePixels, height / tilePixels);
         gl.uniform4f(u.bounds, x / width, y / height, (x + worldWidth) / width, (y + worldHeight) / height);
         gl.uniform1f(u.night, night);
-        gl.uniform1f(u.clouds, weather === 'storm' ? .103 : weather === 'rain' ? .063 : .029);
+        gl.uniform1f(u.clouds, season ? skyValue(season,cloudDensity) : cloudDensity(weather));
         gl.uniform1f(u.drift, time / 26000);
         gl.uniform1f(u.ink, Number(ink));
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -167,5 +172,106 @@
     }
     g.restore();
   }
-  window.ColonyLighting = { draw, hide };
+  // Composite a single silhouette so overlapping canopies cast one shadow.
+  // The same bounded buffer becomes the moonlight wash once the sun sets.
+  const wash = document.createElement('canvas'), brush = wash.getContext('2d');
+  function prepareWash(view, width, height) {
+    const ratio = Math.min(1, 960 / Math.max(width, height));
+    const w = Math.ceil(width * ratio), h = Math.ceil(height * ratio);
+    if (!size(wash, w, h)) {
+      brush.resetTransform();
+      brush.clearRect(0, 0, w, h);
+    }
+    const sx = w / width, sy = h / height;
+    brush.setTransform(view.scale * sx, 0, 0, view.scale * sy, view.x * sx, view.y * sy);
+    return brush;
+  }
+  function finishWash(g, view, width, height) {
+    g.drawImage(wash, -view.x / view.scale, -view.y / view.scale, width / view.scale, height / view.scale);
+  }
+  function sunlight(g, view, width, height, hour, season, daylight, silhouettes) {
+    if (daylight <= .03) return;
+    const alpha = typeof season === 'string' ? shadowStrength(season) : skyValue(season,shadowStrength);
+    const tilt = Math.max(-1, Math.min(1, (13.5 - hour) / 6));
+    const dx = .14 + tilt * 1.02, dy = .29 + .22 * tilt * tilt;
+    const ctx = prepareWash(view, width, height);
+    ctx.save();
+    silhouettes(ctx, dx, dy);
+    ctx.resetTransform();
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#172d50';
+    ctx.fillRect(0, 0, wash.width, wash.height);
+    ctx.restore();
+    g.save();
+    g.globalAlpha = alpha * daylight;
+    finishWash(g, view, width, height);
+    g.restore();
+  }
+
+  // Traverse grid boundaries to light the inside face of a wall. A door admits light
+  // as soon as its leaf is open. The lamp, wall tests and pool use world coordinates.
+  const rays = Array.from({ length: 80 }, (_, i) => {
+    const a = (i + .5) * Math.PI / 40;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    return [dx, dy, Math.sign(dx), Math.sign(dy), Math.abs(1 / dx), Math.abs(1 / dy)];
+  });
+  function lightBoundary(x, y, radius, tile, blocked) {
+    const edge = new Path2D();
+    for (const [dx, dy, sx, sy, ix, iy] of rays) {
+      let col = Math.floor(x / tile), row = Math.floor(y / tile);
+      let tx = ((col + (sx > 0 ? 1 : 0)) * tile - x) / dx;
+      let ty = ((row + (sy > 0 ? 1 : 0)) * tile - y) / dy;
+      let length = radius;
+      while (Math.min(tx, ty) < radius) {
+        const d = Math.min(tx, ty);
+        if (tx < ty) { col += sx; tx += tile * ix; }
+        else { row += sy; ty += tile * iy; }
+        if (blocked(col, row)) {
+          length = Math.min(radius, d + tile * .4);
+          break;
+        }
+      }
+      edge.lineTo(x + length * dx, y + length * dy);
+    }
+    edge.closePath();
+    return edge;
+  }
+  function moonlight(g, view, width, height, darkness, sources, tile, blocked) {
+    const ctx = prepareWash(view, width, height);
+    ctx.save();
+    ctx.resetTransform();
+    const night = ctx.createLinearGradient(0, 0, 0, wash.height);
+    night.addColorStop(0, '#091d4b8c');
+    night.addColorStop(.58, '#10295c7c');
+    night.addColorStop(1, '#171b478e');
+    ctx.fillStyle = night;
+    ctx.fillRect(0, 0, wash.width, wash.height);
+    ctx.restore();
+    for (const { x, y, radius, power } of sources) {
+      ctx.save();
+      ctx.clip(lightBoundary(x, y, radius, tile, blocked));
+      const pool = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      pool.addColorStop(0, '#000');
+      pool.addColorStop(.36, '#000e');
+      pool.addColorStop(.76, '#0005');
+      pool.addColorStop(1, '#0000');
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = power;
+      ctx.fillStyle = pool;
+      ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+      ctx.globalCompositeOperation = 'source-over';
+      const warmth = ctx.createRadialGradient(x, y, 1, x, y, radius);
+      warmth.addColorStop(0, '#ffe58249');
+      warmth.addColorStop(.42, '#ff962c28');
+      warmth.addColorStop(1, '#ec552900');
+      ctx.fillStyle = warmth;
+      ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+      ctx.restore();
+    }
+    g.save();
+    g.globalAlpha = darkness;
+    finishWash(g, view, width, height);
+    g.restore();
+  }
+  window.ColonyLighting = { draw, hide, sunlight, moonlight };
 })();

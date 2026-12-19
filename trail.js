@@ -38,7 +38,8 @@
     careful: { name: 'С запасом', food: 2, steps: 8, safety: .25 },
     survey: { name: 'С разметкой тропы', food: 1, steps: 4, returnPace: .6, safety: .12 }
   };
-  const itemNames = { wood: 'древесины', food: 'пищи', grain: 'порций зерна', jerky: 'порций сушёного мяса', meds: 'лекарств' };
+  const itemNames = { wood: 'древесины', food: 'пищи', grain: 'порций зерна', jerky: 'порций сушёного мяса', meds: 'лекарств',
+    ironOre: 'железной руды', copperOre: 'медной руды' };
   const medication = new Intl.PluralRules('ru');
   const medicationForms = { one: 'лекарство', few: 'лекарства' };
   const supplies = stock => Object.entries(stock).map(([item, value]) => {

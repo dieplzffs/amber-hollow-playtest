@@ -2,7 +2,8 @@
   'use strict';
   const Audio = window.AudioContext || window.webkitAudioContext;
   const themes = {
-    clear: [.11, .015], fog: [.15, .035], rain: [.15, .33], storm: [.24, .38], cold: [.28, .09]
+    clear: [.11, .015], fog: [.15, .035], rain: [.15, .33], storm: [.24, .38], cold: [.28, .09],
+    wind: [.42, .015], heat: [.055, .004]
   };
   const motifs = {
     dispatch: [[220, 0, .09, .18], [277.18, .09, .15, .16]],
@@ -48,6 +49,7 @@
     hammer: [1500, .085, .14, 250], stone: [2340, .18, .16, 220], barricade: [560, .21, .17, 84],
     doorOpen: [690, .17, .10, 102], doorClose: [420, .10, .14, 79],
     meleeHit: [1120, .105, .24, 110], sling: [1780, .16, .22, 240], counter: [410, .17, .24, 82], windup: [1130, .15, .10],
+    parry: [2850, .19, .17, 740], heavyHit: [660, .17, .27, 128],
     harvest: [1880, .19, .085], delivery: [530, .12, .14, 101],
     bowl: [960, .075, .10, 525], twoBowls: [1380, .13, .13, 659],
     ingredient: [1200, .08, .085, 392], aroma: [1300, .18, .06, 330],
@@ -58,7 +60,7 @@
     let context, effects, music, buffer, wind, drops, currentWeather = 'clear', timeOfDay = 'dawn', danger = false;
     let active = false, resumePending, timer = null, bar = 0, beat = 0, nextBeat = null, score;
     const lastImpact = new Map();
-    let layeredFor = '';
+    let layeredFor = '', currentSeason;
     function layer(buffer, type, frequency, offset) {
       const source = context.createBufferSource();
       source.buffer = buffer;
@@ -97,14 +99,20 @@
       drops = layer(buffer, 'bandpass', 3300, 1.1);
       context.addEventListener('statechange', syncClock);
     }
-    function update(weather, period, fighting = false) {
+    function update(weather, period, fighting = false, season) {
       currentWeather = weather;
+      currentSeason = season;
       timeOfDay = period;
       danger = fighting;
       const night = period === 'night';
-      if (!wind || !drops || layeredFor === weather + ':' + night) return;
-      layeredFor = weather + ':' + night;
-      const [windGain, rainGain] = themes[weather] ?? themes.clear;
+      const sky = season?.sky ?? 1;
+      const previous = sky === 1 ? weather : season.from;
+      const key = [weather,previous,sky,night].join(':');
+      if (!wind || !drops || layeredFor === key) return;
+      layeredFor = key;
+      const before = themes[previous] ?? themes.clear, after = themes[weather] ?? themes.clear;
+      const windGain = before[0] + (after[0] - before[0]) * sky;
+      const rainGain = before[1] + (after[1] - before[1]) * sky;
       wind.gain.setTargetAtTime(windGain * (night ? .8 : 1), context.currentTime, .8);
       drops.gain.setTargetAtTime(rainGain, context.currentTime, .5);
     }
@@ -119,7 +127,7 @@
             syncClock();
           }).catch(() => {}).finally(() => { resumePending = null; });
         }
-        update(currentWeather, timeOfDay, danger);
+        update(currentWeather, timeOfDay, danger, currentSeason);
         syncClock();
       } catch (_) { /* Some devices disallow AudioContext. Gameplay is independent of audio. */ }
     }
