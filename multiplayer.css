@@ -19,6 +19,10 @@
   background: #1d2722;
   box-shadow: 0 25px 80px #09110ed9, inset 0 0 0 4px #313c31;
 }
+.telegram #network {
+  inset: var(--top) var(--right) var(--bottom) var(--left);
+  width: min(528px, calc(100vw - var(--left) - var(--right)));
+}
 #network[open] { display: flex; flex-direction: column; }
 #network::backdrop { background: #0c1713b8; backdrop-filter: blur(4px); }
 #network button, #network input {
@@ -119,4 +123,50 @@
   #net-slots .net-banner { width: 22px; height: 30px; }
   #net-slots em { font-size: 11px; }
   #network #net-copy { padding: 5px; }
+}
+@media (max-width: 649px), (max-height: 500px) and (pointer: coarse) {
+  #network {
+    --rim: #658189;
+    --line: #405e65;
+    --mint: #ace6c5;
+    --pad: clamp(10px, 3.5vw, 16px);
+    inset: var(--top) var(--right) var(--bottom) var(--left);
+    width: min(528px, calc(100vw - var(--left) - var(--right)));
+    color: #ffefd1;
+    background: #14272f;
+    border-color: #bf985c;
+    box-shadow: inset 0 0 0 2px #0e2028, 0 12px 40px #09111dc9;
+    overflow: hidden;
+  }
+  #network .net-head {
+    flex: none;
+    padding: 10px var(--pad);
+    background: linear-gradient(120deg, #31545b, #1a333d);
+    border-color: #907549;
+  }
+  #network .net-head > div { min-width: 0; }
+  #network #net-close, #net-actions { flex: none; }
+  #network #net-title { color: #ffe1a2; font-size: 23px; }
+  #network .net-kicker { font-size: 10px; letter-spacing: 1px; }
+  #network button { background: linear-gradient(#36525a, #20343d); }
+  #network button.net-main { background: linear-gradient(#ffde87, #e5a945); color: #352422; }
+  #network input, #network details { background: #0e2028; }
+  #network label, #net-list, #net-count, #net-hint { color: #d3e2df; }
+  #network #net-copy, #net-slots button { min-height: 44px; }
+  #net-slots li { background: #223b43; border-color: var(--rim); }
+  #net-slots .net-free { background: #172f37; border-color: #4b6870; }
+  #net-slots .net-mine { background: #473728; border-color: #e7b467; }
+  #network #net-actions { padding: 9px var(--pad); background: #1b333b; }
+  #network .net-content { min-height: 0; scroll-padding-block: 12px; }
+  #net-export .net-line { flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+  #network form { grid-template-columns: minmax(0, 1fr) 84px; }
+  #network button, #network input { padding-inline: 8px; }
+  #network #net-actions { gap: 5px; font-size: 13px; }
+}
+@media (max-height: 500px) {
+  #network .net-kicker { display: none; }
+  #network .net-head, #network #net-actions { padding-block: 5px; }
+  #network #net-title { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

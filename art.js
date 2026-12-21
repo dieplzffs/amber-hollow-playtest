@@ -108,11 +108,11 @@
     }));
   }
   const storyPalettes = {
-    grass: ['#769b61', '#afc479', '#447965'],
+    grass: ['#689b5c', '#a8c873', '#387468'],
     frost: ['#b2ccdc', '#f1f0dc', '#839fc0'],
     path: ['#c5955b', '#e7bf7f', '#a57247'],
     water: ['#24778a', '#369d9c', '#21496e'],
-    meadow: ['#84aa66', '#bbcb7c', '#528863'],
+    meadow: ['#77ab5f', '#b6cf72', '#39846a'],
     marsh: ['#579673', '#88bd70', '#3b796e'],
     ridge: ['#aa956d', '#c6b881', '#717958'],
     heath: ['#a7a154', '#cfc267', '#778749'],
@@ -121,7 +121,7 @@
     springbank: ['#58a675', '#a0c96b', '#398477'],
     slate: ['#797e87', '#afb29c', '#585e71'],
     willow: ['#5b9c6e', '#9abd6b', '#387f68'],
-    pinewood: ['#598560', '#89aa64', '#3c685f'],
+    pinewood: ['#538459', '#87ad5e', '#306464'],
     upland: ['#819d62', '#b5c478', '#507e5d']
   };
   const valleyRamps = shadeRamps(valleyPalettes), inkRamps = shadeRamps(inkPalettes), storyRamps = shadeRamps(storyPalettes);
@@ -203,13 +203,14 @@
   const groundFern = new Path2D('M-4 3Q-3-3 3-5M-3 0L-5-3M-3 0 1 0M-1-2V-5M-1-2 3-2M1-4 4-4');
   const groundLitter = new Path2D('M-6 2Q-4-1-1 0L-3 2ZM0-2Q3-5 5-3L2-1ZM2 4 5 2 7 3Z');
   function groundCover(g, x, y, key, biome, shade, ink) {
-    const roll = noise(key + 412);
+    const scatter = story() ? illustration.sample : noise;
+    const roll = scatter(key + 412);
     if (roll > (story() ? .23 : .38)) return;
-    const px = x + 6 + noise(key + 413) * 12, py = y + 6 + noise(key + 419) * 12;
+    const px = x + 6 + scatter(key + 413) * 12, py = y + 6 + scatter(key + 419) * 12;
     g.save();
     g.translate(px, py);
-    g.rotate((noise(key + 431) - .5) * .53);
-    g.scale(noise(key + 429) < .5 ? -.87 : .87, .65 + noise(key + 428) * .46);
+    g.rotate((scatter(key + 431) - .5) * .53);
+    g.scale(scatter(key + 429) < .5 ? -.87 : .87, .65 + scatter(key + 428) * .46);
     if (roll < .19) inkShape(g, groundLitter, shade < 10 ? '#52654445' : '#dbca8050', null);
     else {
       inkOval(g, '#3a372825', 0, 1, 4.2, 1.6);
@@ -410,10 +411,9 @@
   const conifers = ['spruce', 'pine', 'youngFir'];
   const treeWidths = { spruce: 26, pine: 26, youngFir: 21, alder: 26, birch: 23, maple: 28, willow: 27, bentWillow: 29 };
   const treePrints = new Map(), berryPrints = new Map(), propPrints = new Map();
-  function drawCachedSprite(g, prints, key, left, top, width, height, paint) {
+  function drawCachedSprite(g, prints, key, left, top, width, height, paint, density = 3) {
     let surface = prints.get(key);
     if (!surface) {
-      const density = 3;
       surface = document.createElement('canvas');
       surface.width = width * density;
       surface.height = height * density;
@@ -440,7 +440,9 @@
     const growth = noise(index * 53 + 113);
     const width = .84 + growth * .23;
     const height = .89 + noise(index * 29 + 121) * .23 + (kind === 'spruce' || kind === 'pine' ? .07 : 0);
-    const facing = noise(index * 83 + 309) > .5 ? 1 : -1;
+    // The illustrated variants already vary their branches. Keep the sunlit
+    // shoulder on the same side of each tree, including its reflection.
+    const facing = story() || noise(index * 83 + 309) > .5 ? 1 : -1;
     g.translate((noise(index * 67 + 103) - .5) * 3, 0);
     g.scale(width * facing, height);
     g.rotate((noise(index * 43 + 241) - .5) * .12);
@@ -792,17 +794,18 @@
     verge: trackFootprint(mask, 8.5, bend), soil: trackFootprint(mask, 6.4, bend),
     wear: trackFootprint(mask, 4.3, bend)
   })));
-  function drawTrack(g, x, y, col, row, tiles, variation, shade, ink) {
+  function drawTrack(g, x, y, col, row, tiles, variation, shade, ink, snow) {
     const mask = (track(neighbor(tiles, col - 1, row)?.type) ? wallLeft : 0) |
       (track(neighbor(tiles, col + 1, row)?.type) ? wallRight : 0) |
       (track(neighbor(tiles, col, row - 1)?.type) ? wallUp : 0) |
       (track(neighbor(tiles, col, row + 1)?.type) ? wallDown : 0);
-    const { verge, soil, wear } = trackArt[mask][Math.floor(noise(variation + 84) * 3)];
+    const bend = story() ? illustration.sample(variation + 84) : noise(variation + 84);
+    const { verge, soil, wear } = trackArt[mask][Math.floor(bend * 3)];
     const offset = noise(variation + 44) * 5;
     g.save();
     g.translate(x, y);
     if (story()) {
-      illustration.road(g, mask, variation, soil, wear);
+      illustration.road(g, mask, variation, verge, soil, wear, snow);
       g.restore();
       return;
     }
@@ -2129,7 +2132,7 @@
           illustration.footbridge(ctx, x, y, mask, index, snow);
         } else if (tile.type === 'bridge' || tile.type === 'wreck') drawBridge(ctx, x, y, tile.type);
       } else if (tile.type === 'path') {
-        drawTrack(ctx, x, y, col, row, s.tiles, variation, shade, ink);
+        drawTrack(ctx, x, y, col, row, s.tiles, variation, shade, ink, snow);
       } else if (!isWater && !indoors[index]) {
         if (C.berryBush(tile)) {
           if (!movingTiles?.has(index) && !(animateFoliage && foliageMoves(s, index, indoors))) {
@@ -2322,16 +2325,32 @@
   const settlerCap = new Path2D('M-7-4Q-6-8-2-8L2-10Q4-8 5-6L8-5.3 7-4Q4-2.8-1-4Z');
   const settlerCapSeam = new Path2D('M-5-5.5Q-1.6-8 2-7M-2-6.1l1-.8m1 .5 1-.7M1-4l4-.2');
   const settlerGoggles = new Path2D('M-5-3Q0-5 5-3V-1.6Q2-2 0-2Q-2-1.6-5-1.5Z');
-  const headCache = new WeakMap();
+  const headCache = new WeakMap(), illustratedHeads = new WeakMap();
   const fieldHood = new Path2D('M-5.7 4.7Q-7.2.9-6.2-3.1Q-4.8-6.5-1.6-8.3L1.1-8.8 4.8-6.2 5.3-3.3Q2.7-4.6-.4-4.5Q-3.6-4.1-4.1-1.6L-4.4 2.7Z');
   const hoodStitches = new Path2D('M-5.5 .4Q-5.7-4.8-.6-7.6m-2.1 2.1.7.7m1-1.5.7.7m1-1.2.7.7');
-  function drawCrewHead(g, c) {
+  function drawCrewHead(g, c, illustrated, pose='awake') {
+    if (illustrated) {
+      let heads = illustratedHeads.get(c.appearance);
+      if (!heads) { heads = new Map(); illustratedHeads.set(c.appearance,heads); }
+      const resting = pose === 'resting';
+      const bare = resting || c.apparel?.head || c.raised !== undefined;
+      const feeling = resting ? 'quiet' : illustration.expression(c);
+      const key = [c.id,bare ? '' : (c.kind ?? c.job),c.raised !== undefined,feeling,pose].join(':');
+      if (heads.size >= 6 && !heads.has(key)) heads.delete(heads.keys().next().value);
+      drawCachedSprite(g,heads,key,-9,-10,18,18,brush=>{
+        illustration.characterHead(brush,c,feeling,pose);
+        if (!bare) illustration.finery(brush,c);
+      },8);
+      if (resting) illustration.restingEyes(g);
+      return;
+    }
     let sprite = headCache.get(c.appearance);
     if (!sprite) {
+      const density = 4;
       sprite = document.createElement('canvas');
-      sprite.width = sprite.height = 72;
+      sprite.width = sprite.height = 18 * density;
       const brush = sprite.getContext('2d');
-      brush.setTransform(4, 0, 0, 4, 36, 40);
+      brush.setTransform(density, 0, 0, density, 9 * density, 10 * density);
       drawSettlerHead(brush, c.appearance, .46);
       if (c.kind === 'raider') {
         inkShape(brush, settlerGoggles, '#5e454b');
@@ -2367,12 +2386,26 @@
   const buckle = new Path2D('M-.65-1.6 1.6-1.75 1.75-.25-.55-.05Z');
   const bootLaces = new Path2D('M-1-.05Q0-.3.85-.15m-1.8.98q.9-.25 1.75.05M-.85 3.55Q.65 3.25 2.6 3.45');
   const clothingPrints = new WeakMap();
-  function drawClothes(g, c, body, layer, chopping) {
+  function drawClothes(g, c, body, layer, chopping, illustrated, step, carrying) {
     const outfit = outfitFor(c), look = c.appearance;
     const role = C.equipment[c.gear]?.role;
     let prints = clothingPrints.get(look);
     if (!prints) { prints = new Map(); clothingPrints.set(look, prints); }
-    drawCachedSprite(g, prints, [c.kind ?? c.job, layer, chopping, role].join(':'), -10, -14, 20, 20, brush => {
+    if (illustrated) {
+      const job = c.kind ?? c.job;
+      drawCachedSprite(g,prints,[job, layer, chopping, role, !!c.apparel?.torso].join(':'),-12,-12,22,16,
+        brush=>illustration.uniform(brush,c,outfit,layer,role,chopping),5);
+      if (c.apparel?.torso) illustration.apparel(g, c.apparel.torso.kind);
+      g.save();
+      g.translate(-4.92,-6.66);
+      g.rotate((carrying ? -.66 : -.18) - .47 * step);
+      const armored = role==='tank' || job==='combat' || c.apparel?.torso?.kind==='barkVest';
+      drawCachedSprite(g,prints,['sleeve',job,layer,armored].join(':'),-4,-3,8,11,
+        brush=>illustration.sleeve(brush,c,outfit,layer,armored),5);
+      g.restore();
+      return;
+    }
+    drawCachedSprite(g, prints, ['legacy', c.kind ?? c.job, layer, chopping, role].join(':'), -12, -14, 22, 20, brush => {
       if (outfit.outer) inkMaterial(brush, outfit.outer, outfit.cloth, '#3c302c');
       if (layer === 'rain') inkMaterial(brush, oilskinTail, outfit.rain);
       if (layer === 'winter') inkMaterial(brush, longCoat, outfit.winter);
@@ -2411,7 +2444,7 @@
       inkShape(brush, new Path2D('M-3.5-6.7-6.8-4.9-8.3-2-5.8-2.8-5.8-1-2.5-4Z'), outfit.scarf, '#392932');
       inkOval(brush, '#ffe086', -2.05, -5.3, 1.21, 1.18, true);
       inkOval(brush, '#fff3d4', -2.46, -5.67, .46, .39);
-    });
+    }, 3);
   }
   const guardMantle = new Path2D('M-7.5-6.3-6.6-10.1-3.1-11.4-.8-8.5-2.6-5.8-5.6-4.9ZM1.25-9.75 4.35-10 7.65-7.6 7.05-5.15 4.25-4.7 2.45-6.45Z');
   const medicMantle = new Path2D('M-7.15-6.1Q-6.4-10.9-3.6-11L-.8-9 3.2-10.7Q6.3-9.65 7.1-6.65L4.1-5.2 1.15-6.85-1.6-5.45-3.6-3.4Z');
@@ -2448,9 +2481,20 @@
     g.lineWidth = 1.22;
     g.stroke();
   }
+  const bootPrints = new Map();
+  const shoulderWidths = [1,.93,1.06,1.02,1.11];
+  const bootPair = [[2,'#6d4e3b'],[-2.6,'#443530']];
+  const legacyBoots = bootPair.slice().reverse();
+  function drawBoot(g,near) {
+    drawCachedSprite(g,bootPrints,near,-3,-3,8,9,brush=>illustration.travelBoot(brush,near),5);
+  }
   function drawSettler(g, c, x, y, frame, facing = 1, portrait = false, seated = false, lean = 0, chopping = false, layer = 'coat', illustrated = story(), rig = null) {
     const look = c.appearance;
     const body = bodies[look.body];
+    const step = frame ? Math.sin(frame) : 0;
+    // Phase can span several cells. Keep the heel lift periodic and put
+    // both feet down at the boundary of each complete walking cycle.
+    const lift = frame && illustrated ? Math.cos(frame) * Math.min(1,3*Math.abs(Math.sin(frame*.5))) : 0;
     g.save();
     g.translate(x, y);
     if (!portrait) {
@@ -2459,21 +2503,25 @@
         if (story()) inkOval(g, '#18203945', 4 * facing, 4.5, 9.5, 3.4);
         objectShadow(g, 0, 4, 8.6, 2.9);
       }
-      const step = frame ? Math.sin(frame) : 0;
       if (seated) {
         g.save(); g.translate(2, 2);
         if (c.apparel?.legs) illustration.apparel(g, c.apparel.legs.kind);
+        else if (illustrated) drawBoot(g,true);
         else inkShape(g, boot, '#564239');
         g.restore();
         g.translate(0, 3);
       } else {
-        for (const [foot, tone] of [[-2.6, '#443530'], [2, '#6d4e3b']]) {
+        for (const [foot, tone] of illustrated ? bootPair : legacyBoots) {
           const transfer = foot < 0 ? -.8 : .45;
           g.save();
-          g.translate(foot + step * foot + transfer * (rig?.stride ?? 0),
-            transfer * (rig?.depth ?? 0) - Math.max(0, step * foot * .72) - (foot > 0 ? 1.65 * (rig?.lift ?? 0) : 0));
-          g.rotate(step * foot * .18);
+          const stride = illustrated ? step * Math.sign(foot)*2.67 : step*foot;
+          const rise = illustrated ? 1.63*Math.max(0,lift*Math.sign(foot)) : Math.max(0,step*foot*.72);
+          g.translate(foot + stride + transfer * (rig?.stride ?? 0),
+            transfer * (rig?.depth ?? 0) - rise - (foot > 0 ? 1.65 * (rig?.lift ?? 0) : 0));
+          g.rotate(illustrated ? -stride*.087 : stride*.18);
+          if (illustrated) g.translate(foot < 0 ? -.57 : .05, foot < 0 ? .35 : -.66);
           if (c.apparel?.legs) illustration.apparel(g, c.apparel.legs.kind);
+          else if (illustrated) drawBoot(g,foot<0);
           else {
             inkShape(g, boot, tone);
             if (foot > 0) inkShape(g, bootLaces, null, '#c497687d');
@@ -2495,23 +2543,31 @@
         g.rotate(lean);
       }
     }
-    g.scale(1.12, 1.16);
-    const outfit = outfitFor(c);
-    if (illustrated) illustration.mantle(g, outfit.coat, outfit.scarf, false);
-    drawClothes(g, c, body, layer, chopping);
-    if (c.apparel?.torso) illustration.apparel(g, c.apparel.torso.kind);
-    else if (illustrated) illustration.mantle(g, outfit.coat, outfit.scarf, true);
-    g.translate(.45, -12.1 + body.lift);
+    if (illustrated) {
+      g.translate(.32*step,-.61*lift*lift - (rig?.breath ?? 0)*.35);
+      g.scale(1.1,1.15);
+      g.save();
+      g.scale(shoulderWidths[look.body],1-body.lift*.035);
+      drawClothes(g,c,body,layer,chopping,true,step,!portrait && c.carry);
+      g.restore();
+      g.translate(.12,-13.31 + body.lift*.4);
+      g.rotate(.036*step + (rig?.breath ?? 0)*.014);
+    } else {
+      g.scale(1.12, 1.16);
+      drawClothes(g,c,body,layer,chopping,false,0,false);
+      if (c.apparel?.torso) illustration.apparel(g, c.apparel.torso.kind);
+      g.translate(.45, -12.1 + body.lift);
+    }
     if (rig?.tilt) g.rotate(rig.tilt);
     if (c.raised !== undefined) g.scale(1.49, 1.5);
+    else if (illustrated) g.scale(1.23,1.21);
     else g.scale(1.26, 1.28);
-    drawCrewHead(g, c);
+    drawCrewHead(g,c,illustrated,rig?.blink ? 'blink' : 'awake');
     if (c.apparel?.head) illustration.apparel(g, c.apparel.head.kind);
     else if (c.raised !== undefined) {
       inkShape(g, youngLeaf, '#72b493', '#273c33');
       inkOval(g,'#ffcf6a',-3.8,-5.7,1.15,1.05,true);
     }
-    else if (illustrated) illustration.finery(g, c);
     g.restore();
   }
   function drawSettlerHead(g, look, gaze, sleeping = false) {
@@ -2617,7 +2673,8 @@
     g.save(); g.translate(-.25, 8.6); g.scale(.8, .7);
     inkShape(g, scarf, outfitFor(c).scarf, '#40342d');
     g.restore();
-    drawSettlerHead(g, c.appearance, 0, true);
+    if (story()) drawCrewHead(g,c,true,'resting');
+    else drawSettlerHead(g, c.appearance, 0, true);
     if (c.apparel?.head) illustration.apparel(g, c.apparel.head.kind);
     inkOval(g, complexion[c.appearance.skin], 3.55, 3.7, 1.05, .72, true);
     g.restore();
@@ -2656,9 +2713,13 @@
       g.translate(13,16.3); g.rotate(-.29); g.scale(.94,.94);
       drawBaby(g,c);
     } else {
-      g.translate(12, 25);
-      if (illustrated(graphics)) g.scale(.88, .80);
-      else g.scale(1.14, 1.05);
+      if (illustrated(graphics)) {
+        g.translate(11.9,28.6);
+        g.scale(1.01,.974);
+      } else {
+        g.translate(12, 25);
+        g.scale(1.14, 1.05);
+      }
       drawSettler(g, c, 0, 0, 0, 1, true, false, 0, false, wardrobeLayer(weather), illustrated(graphics));
     }
     g.restore();
@@ -3555,6 +3616,16 @@
   }
   const fallenCoat = new Path2D('M-8-2Q-1-5 4-3L7-1 5 3Q2 5-6 3L-9 1Z');
   const fallenLining = new Path2D('M-6.75.75Q-3.1-1 1-1.6l.45 1.65-3.1.55-3.9 1.6Z');
+  const skull = new Path2D('M-2 2Q-4 1.5-4-.8C-4-5.3 4-5.3 4-.8Q4 1.5 2 2L1.8 3.8H-1.8Z');
+  function drawDeathBadge(g) {
+    g.save();
+    g.translate(0,-8);
+    inkOval(g,'#392b3e',0,0,5.2,5.2,true);
+    inkShape(g,skull,'#fff0cc',null);
+    for (const x of [-1.6,1.6]) inkOval(g,'#302333',x,-.4,1.05,1.2);
+    rect(g,'#302333',-.45,2,.9,2);
+    g.restore();
+  }
   function drawSettlerBody(g, person, carried = false, layer = 'coat') {
     const { appearance, body } = person;
     const clothed = body?.clothed ?? true;
@@ -3571,7 +3642,8 @@
     g.translate(6.4, -.4);
     g.rotate(Math.PI / 2);
     g.scale(.7, .7);
-    drawSettlerHead(g, appearance, 0, true);
+    if (story()) drawCrewHead(g,person,true,'resting');
+    else drawSettlerHead(g, appearance, 0, true);
     const hat = (body ?? person).apparel?.head;
     if (hat) illustration.apparel(g, hat.kind);
     g.restore();
@@ -3594,6 +3666,7 @@
     if (story() && count && !person) g.translate(0, -1.6);
     if (person) {
       drawSettlerBody(g, person, false, wardrobeLayer(s.weather));
+      if (count) drawDeathBadge(g);
     } else if (gear) {
       objectShadow(g, 0, 3.8, 7.5, 2);
       gearMark(g, gear, 0, 0);
@@ -4147,11 +4220,14 @@
   }
   function waterRipple(g, x, y, pos, type, time, gusts, daylight) {
     const pond = type === 'pond', crossing = type === 'bridge' || type === 'wreck';
-    const cycle = time / (gusts ? 1430 : pond ? 2600 : 1950) + noise(pos * 71 + 25);
-    const offset = noise(pos * 89 + 43), span = noise(pos * 113 + 73);
+    // The full-width illustrated deck can run along either axis.
+    if (story() && type === 'bridge') return;
+    const scatter = story() ? illustration.sample : noise;
+    const cycle = time / (gusts ? 1430 : pond ? 2600 : 1950) + scatter(pos * 71 + 25);
+    const offset = scatter(pos * 89 + 43), span = scatter(pos * 113 + 73);
     g.save();
     g.lineCap = 'round';
-    g.strokeStyle = '#c4ddd1';
+    g.strokeStyle = story() ? '#cbfff4' : '#c4ddd1';
     for (let band = 0; band < 2; band++) {
       const phase = (cycle + band * .48) % 1;
       g.globalAlpha = Math.sin(phase * Math.PI) * (.62 + .18 * daylight) * (band ? .55 : 1);
@@ -4167,13 +4243,38 @@
         const px = x + 3 + lane * (T - 6 - length);
         const py = y + (crossing ? (band ? 21 : 2) + phase * 1.8 : 5 + phase * 13 + (band ? 1 : -1));
         g.moveTo(px, py);
-        g.quadraticCurveTo(px + length * .48, py - 1.45, px + length, py - .38);
+        if (story() && !crossing) {
+          g.quadraticCurveTo(px + length * .38, py - offset * 1.8, px + length * .72, py - .38);
+          g.moveTo(px + length * .91, py - .7);
+          g.lineTo(px + length, py - .83);
+        } else g.quadraticCurveTo(px + length * .48, py - 1.45, px + length, py - .38);
       }
       g.stroke();
     }
     g.restore();
   }
   const personShade = new Path2D('M-3 0-5-6-6-12-4-15Q-8-22-1-25Q7-25 5-15L7-12 5-6 3 0Z');
+  // Extrude the exposed edges once. A joined run casts one strip of shade,
+  // without darkening its own top or stamping a shadow on each mineral face.
+  function castLedge(brush, x, y, mask, half, dx, dy) {
+    const side = dx > 0 ? wallRight : wallLeft;
+    if ((mask & wallDown) && (mask & side)) return;
+    const left = x - (mask & wallLeft ? 12 : half), right = x + (mask & wallRight ? 12 : half);
+    const top = y - (mask & wallUp ? 12 : half), bottom = y + (mask & wallDown ? 12 : half);
+    const edge = dx > 0 ? right : left, other = dx > 0 ? left : right;
+    brush.beginPath();
+    brush.moveTo(edge, bottom);
+    if (!(mask & wallDown)) {
+      brush.lineTo(other, bottom);
+      brush.lineTo(other + dx, bottom + dy);
+    }
+    brush.lineTo(edge + dx, bottom + dy);
+    if (!(mask & side)) {
+      brush.lineTo(edge + dx, top + dy);
+      brush.lineTo(edge, top);
+    }
+    brush.fill();
+  }
   function sunShadows(g, s, view, width, height, bounds, hour, daylight, blend, movingTiles, canSee, actors, season) {
     const { crew, visitors, animals } = actors;
     const { left, right, top, bottom } = bounds;
@@ -4191,18 +4292,15 @@
             brush.restore();
           } else if (wallType(tile.type) && !tile.doorOpen) {
             const mask = wallMask(offset => neighboringWalls(s.tiles, pos, offset));
-            const rim = wallShapes[mask].rim;
-            brush.save();
-            brush.translate(x + 12, y + 15);
-            for (let i = 0; i < 4; i++) {
-              brush.translate(4 * dx, 4 * dy);
-              brush.fill(rim);
-            }
-            brush.restore();
+            castLedge(brush, x + 12, y + 15, mask, 7, dx * 16, dy * 16);
           } else if (veinTypes.has(tile.type)) {
-            brush.beginPath();
-            brush.ellipse(x + 12 + dx * 8, y + 15 + dy * 8, 11, 7.5, 0, 0, 2 * Math.PI);
-            brush.fill();
+            const mask = veinConnections(s.tiles, pos);
+            if (mask) castLedge(brush, x + 12, y + 12, mask, 7, dx * 9, dy * 9);
+            else {
+              brush.beginPath();
+              brush.ellipse(x + 12 + dx * 8, y + 17 + dy * 8, 10, 5, 0, 0, 2 * Math.PI);
+              brush.fill();
+            }
           }
         }
       }
@@ -4359,8 +4457,20 @@
   const chatter = new Path2D('M-7-2Q-7-6-3-6H3Q7-6 7-2V0Q7 3 3 3H0L-3 5.5V3Q-7 3-7 0Z');
   const stressBolt = new Path2D('M.5-5L-2.6-.6H-.5L-1.6 2 2.8-2H.6L2-5Z');
   const smallHeart = new Path2D('M0 1.8Q-4-.7-3-3Q-2-5 0-3Q2-5 3-3Q4-.7 0 1.8Z');
+  const vigilFlame = new Path2D('M.3-7Q.2-5 1.5-4C3-2.2 1.1-.7 0-.8Q-2.6-1-2-3.1Q-1.6-4.9.3-7Z');
   function drawPastime(g, c, x, y, phase) {
     const t = c.task, worried = C.crisis(t);
+    if (t.kind === 'remembrance' && !t.path.length) {
+      g.save(); g.translate(x,y-25);
+      inkShape(g,chatter,'#443149','#241c2a');
+      rect(g,'#f9cd91',-1.7,-.85,3.4,2.7);
+      rect(g,'#fff2bf',-1.33,-.77,1.14,2.52);
+      g.scale(1,1+.06*Math.sin(phase*Math.PI*2));
+      inkShape(g,vigilFlame,'#ff9945',null);
+      inkOval(g,'#fff7b2',0,-2.36,1.02,1.43);
+      g.restore();
+      return;
+    }
     if (!worried && (t.partner === undefined || t.path.length || !t.work)) return;
     const support = t.kind === 'support';
     g.save();
@@ -4543,7 +4653,7 @@
   }
 
   function render(canvas, s, view, timestamp, blend, selected, target, placing, draft = [], validDraft = [], effects = [],
-    reduced = false, graphics = 'pixel', { rotation, group, formation, objectSelection, showRoofs, showStockpiles, beauty, temperature, selectionBox, zoneEdit, penPreview, reinstall,
+    reduced = false, graphics = 'pixel', { rotation, group, formation, objectSelection, showRoofs, showStockpiles, beauty, temperature, selectionBox, zoneEdit, penPreview, reinstall, walked,
       animal: selectedAnimal, cargo, body, defense, tactic, lighting = true, ambientTime = timestamp, ambientMotion = !reduced } = {}) {
     setMap(Colony.forMap(s.mapVersion));
     if (activeTileset !== graphics) {
@@ -5017,8 +5127,10 @@
       const activeHunt = hunting && !c.task.path.length;
       const combatTarget = track?.attack?.aim ?? staffWindup?.pos ?? hostile?.pos ??
         (activeHunt || c.task?.job === 'engage' ? c.task.pos : undefined);
+      const byFire = c.task?.warmRoom !== undefined && c.pos === c.task.pos && motion.arrived;
       const partner = c.task?.job === 'leisure' && c.task.partner !== undefined ?
-        crew.find(p => p.id === c.task.partner)?.pos : undefined;
+        crew.find(p => p.id === c.task.partner)?.pos : byFire ?
+          crew.find(p => p !== c && p.task?.warmRoom === c.task.warmRoom && p.pos === p.task.pos)?.pos ?? c.task.warmRoom : undefined;
       const station = work && (work.motion === 'block' || work.motion === 'steam') ? C.buildingCells(s, work.pos) : null;
       const facing = motion.moving && !track?.attack ? motion.facing :
         C.settlerFacing(c, combatTarget ?? station?.[Math.floor(station.length / 2)] ?? work?.pos ?? partner);
@@ -5051,12 +5163,12 @@
         const foreground = neighbor(s.tiles, Math.round(col), Math.floor(row) + 1);
         g.save();
         if (foreground?.type === 'tree' || wallType(foreground?.type) && row % 1 > .44) g.globalAlpha = .68;
-        const sleeping = ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
+        const sleeping = !byFire && ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
           !c.defense && motion.arrived;
         if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail);
         else {
           const eating = c.task?.job === 'eat' && c.task.eating && !c.task.path.length && motion.arrived;
-          const seated = eating && !c.task.ground && s.tiles[c.pos].type === 'bench' && s.tiles[c.task.pos].type === 'table';
+          const seated = byFire || eating && !c.task.ground && s.tiles[c.pos].type === 'bench' && s.tiles[c.task.pos].type === 'table';
           const swing = work && !reduced && blend < .44 ? Math.sin(Math.PI * blend / .55) : 0;
           const frame = motion.moving && !reduced ? motion.phase * 4 * Math.PI : 0;
           const armed = track?.attack || track?.guard || staffWindup || hunting || c.defense ||
@@ -5067,7 +5179,12 @@
             const workLean = chopping ? axePose(blend, work.strike).lean :
               work?.motion === 'block' && !reduced ? .18 * Math.sin((blend-.35)*Math.PI*2) :
               work?.motion === 'build' && !reduced ? hammerPose(blend).lean : -.13 * swing;
-            drawSettler(g,c,x,y,frame,facing,false,seated,workLean+(track?.dx ?? 0)*.05*facing,chopping,layer);
+            let idle;
+            if (story() && ambientMotion && !reduced && !lowDetail && !motion.moving && !work && !eating && !c.carry) {
+              const phase = ambientTime + (c.id+1)*1613;
+              idle = { breath:Math.sin(phase*.0022), blink:phase % (4050 + (c.id%7)*217) < 126 };
+            }
+            drawSettler(g,c,x,y,frame,facing,false,seated,workLean+(track?.dx ?? 0)*.05*facing,chopping,layer,story(),idle);
             if (c.gear === 'buckler') gearMark(g,c.gear,x+facing*4,y-3,.62);
             else if (c.gear === 'pike') gearMark(g,c.gear,x+facing*7,y-5,.94,-Math.PI/2+.31*facing);
             else if (c.gear === 'sling') gearMark(g,c.gear,x+facing*5,y-3,.87);
@@ -5242,11 +5359,57 @@
     }
     if (beauty?.reading && visibleTile(beauty.pos)) drawBeautyFocus(g, view, beauty.pos, beauty.reading.cells, beauty.room);
     if (temperature) drawTemperatures(g,s,view,bounds,temperature,canSee);
+    if (walked?.path.length > 1) drawWalkedRoute(g, walked, mapX, mapY, tilePixels);
     drawEffectLabels(g, viewport, view, effects, timestamp, reduced, tracks);
     const workTarget = selectedAnimal != null ? animals.find(a => a.id === selectedAnimal)?.pos : target;
     if (!lowDetail && !placing && workTarget != null && visibleTile(workTarget) && canSee(workTarget)) {
       drawWorkProgress(g, s, workTarget, view);
     }
+  }
+  function drawWalkedRoute(g, {path:cells,road}, left, top, size) {
+    const x = pos => left + (pos % W + .5) * size;
+    const y = pos => top + (Math.floor(pos / W) + .5) * size;
+    const ink = '#292a2a', gold = '#ffdc85', r = Math.max(4,Math.min(8,size*.24));
+    g.save();
+    g.lineJoin = g.lineCap = 'round';
+    if (road) for (const pos of road.cells) {
+      const a = x(pos) - size*.46, b = y(pos) - size*.46;
+      g.fillStyle = '#54d5be59';
+      g.fillRect(a,b,size*.92,size*.92);
+      g.strokeStyle = '#92f5d6';
+      g.lineWidth = 1.6;
+      g.strokeRect(a,b,size*.92,size*.92);
+    }
+    g.beginPath();
+    for (const pos of cells) g.lineTo(x(pos),y(pos));
+    g.lineWidth = r;
+    g.strokeStyle = ink;
+    g.stroke();
+    g.lineWidth = r * .56;
+    g.strokeStyle = gold;
+    g.setLineDash([r*.8,r]);
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = ink;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(x(cells[0]),y(cells[0]),r,0,Math.PI*2);
+    g.fillStyle = '#9bebe0';
+    g.fill();
+    g.stroke();
+    const end = cells.at(-1), before = cells.at(-2);
+    g.translate(x(end),y(end));
+    g.rotate(Math.atan2(y(end)-y(before),x(end)-x(before)));
+    g.beginPath();
+    g.moveTo(1.65*r,0);
+    g.lineTo(-r,-1.16*r);
+    g.lineTo(-r*.56,0);
+    g.lineTo(-r,r*1.16);
+    g.closePath();
+    g.fillStyle = gold;
+    g.fill();
+    g.stroke();
+    g.restore();
   }
   const icons = {
     flower:'M12 14c-5 5-9 0-5-3-7 0-5-7 1-5 0-6 8-6 8 0 6-2 8 5 1 5 4 3 0 8-5 3Zm0 1v7m0-1q-5 0-6-3 5-1 6 3Zm0 0q1-4 6-4-1 4-6 4ZM10 9a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z',

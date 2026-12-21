@@ -9,25 +9,25 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Янтарная долина</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=a39bcd095c25">
-  <link rel="stylesheet" href="multiplayer.css?v=a39bcd095c25">
-  <script defer src="trail.js?v=a39bcd095c25"></script>
-  <script defer src="civilization.js?v=a39bcd095c25"></script>
-  <script defer src="climate.js?v=a39bcd095c25"></script>
-  <script defer src="life.js?v=a39bcd095c25"></script>
-  <script defer src="generations.js?v=a39bcd095c25"></script>
-  <script defer src="health.js?v=a39bcd095c25"></script>
-  <script defer src="frame-timing.js?v=a39bcd095c25"></script>
-  <script defer src="tutorial.js?v=a39bcd095c25"></script>
-  <script defer src="sim.js?v=a39bcd095c25"></script>
-  <script defer src="lighting.js?v=a39bcd095c25"></script>
-  <script defer src="illustration.js?v=a39bcd095c25"></script>
-  <script defer src="abilities.js?v=a39bcd095c25"></script>
-  <script defer src="combat-motion.js?v=a39bcd095c25"></script>
-  <script defer src="roofs.js?v=a39bcd095c25"></script>
-  <script defer src="art.js?v=a39bcd095c25"></script>
-  <script defer src="audio.js?v=a39bcd095c25"></script>
-  <script defer src="app.js?v=a39bcd095c25"></script>
+  <link rel="stylesheet" href="style.css?v=c549cdb0e6c9">
+  <link rel="stylesheet" href="multiplayer.css?v=c549cdb0e6c9">
+  <script defer src="trail.js?v=c549cdb0e6c9"></script>
+  <script defer src="civilization.js?v=c549cdb0e6c9"></script>
+  <script defer src="climate.js?v=c549cdb0e6c9"></script>
+  <script defer src="life.js?v=c549cdb0e6c9"></script>
+  <script defer src="generations.js?v=c549cdb0e6c9"></script>
+  <script defer src="health.js?v=c549cdb0e6c9"></script>
+  <script defer src="frame-timing.js?v=c549cdb0e6c9"></script>
+  <script defer src="tutorial.js?v=c549cdb0e6c9"></script>
+  <script defer src="sim.js?v=c549cdb0e6c9"></script>
+  <script defer src="lighting.js?v=c549cdb0e6c9"></script>
+  <script defer src="illustration.js?v=c549cdb0e6c9"></script>
+  <script defer src="abilities.js?v=c549cdb0e6c9"></script>
+  <script defer src="combat-motion.js?v=c549cdb0e6c9"></script>
+  <script defer src="roofs.js?v=c549cdb0e6c9"></script>
+  <script defer src="art.js?v=c549cdb0e6c9"></script>
+  <script defer src="audio.js?v=c549cdb0e6c9"></script>
+  <script defer src="app.js?v=c549cdb0e6c9"></script>
 </head>
 <body>
   <main class="game" aria-label="Янтарная долина">
@@ -151,7 +151,13 @@
   <dialog id="sheet" aria-labelledby="sheet-title">
     <div class="sheet-frame">
       <div class="handle" aria-hidden="true"></div>
-      <header class="sheet-header"><h2 id="sheet-title"></h2><button class="icon-button" id="close" aria-label="Закрыть"><i data-icon="close"></i></button></header>
+      <header class="sheet-header">
+        <h2 id="sheet-title"></h2>
+        <button id="winter-back" aria-label="Вернуться к плану на холода" hidden>← План</button>
+        <button id="foundry-back" aria-label="Вернуться к снабжению проекта" hidden>← Проект</button>
+        <button id="journal-day" hidden>Итоги дня</button>
+        <button class="icon-button" id="close" aria-label="Закрыть"><i data-icon="close"></i></button>
+      </header>
       <div class="sheet-body" id="sheet-body"></div>
       <footer id="perk-footer" class="perk-footer" hidden>
         <button id="perk-redraw" type="button">Обновить</button>
