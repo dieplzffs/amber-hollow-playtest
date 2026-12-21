@@ -497,14 +497,20 @@
   };
   const equipmentSlots = { head: 'Голова', torso: 'Торс', legs: 'Ноги', weapon: 'Оружие' };
   const equipment = {
+    workHat: { slot: 'head', name: 'Рабочий головной убор', item: 'рабочий головной убор', cost: { wood: 1 }, time: 3,
+      detail: 'Фасон зависит от профессии поселенца.' },
+    workCoat: { slot: 'torso', name: 'Рабочая куртка', item: 'рабочая куртка', cost: { wood: 2 }, time: 4,
+      detail: 'Куртка в цветах поселения с отделкой по профессии.' },
+    workBoots: { slot: 'legs', name: 'Походные ботинки', item: 'походные ботинки', cost: { wood: 1 }, time: 3,
+      detail: 'Невысокие ботинки со шнуровкой.' },
     strawHat: { slot: 'head', name: 'Шляпа из лыка', item: 'шляпа из лыка', cost: { wood: 2 }, time: 4,
       detail: 'Широкие плетёные поля и зелёная лента.' },
     circlet: { slot: 'head', name: 'Медный венец', item: 'медный венец', cost: { copper: 2 }, time: 6,
       detail: 'Чеканный обруч с бирюзовой вставкой.' },
     barkVest: { slot: 'torso', name: 'Панцирь из коры', item: 'панцирь из коры', cost: { wood: 4 }, time: 6,
-      detail: 'Красные пластины на широком поясе.' },
-    surcoat: { slot: 'torso', name: 'Лазурная накидка', item: 'лазурная накидка', cost: { wood: 3, copper: 1 }, time: 7,
-      detail: 'Синий плащ с золотой застёжкой.' },
+      detail: 'Крашеные пластины на широком поясе.' },
+    surcoat: { slot: 'torso', name: 'Накидка поселения', item: 'накидка поселения', cost: { wood: 3, copper: 1 }, time: 7,
+      detail: 'Плащ в цветах поселения с золотой застёжкой.' },
     bastBoots: { slot: 'legs', name: 'Плетёные сапоги', item: 'плетёные сапоги', cost: { wood: 2 }, time: 4,
       detail: 'Светлое лыко и красные обмотки.' },
     greaves: { slot: 'legs', name: 'Железные поножи', item: 'железные поножи', cost: { iron: 2 }, time: 6,
@@ -1273,7 +1279,7 @@
     const mode = modes[wantedMode].unlock && !meta.unlocked.includes(modes[wantedMode].unlock) ? 'valley' : wantedMode;
     const scenario = options.scenario === 'pioneers' ? 'pioneers' :
       Object.hasOwn(layouts, options.scenario) && meta.unlocked.includes(options.scenario) ? options.scenario : 'standard';
-    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, cropClock: 0,
+    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, cropClock: 0, color: teamColors[0],
       stock: { wood: 18, food: 16, meds: 2 },
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', signal: null,
@@ -3779,6 +3785,7 @@
             animal.settler = raid.person.id;
             animal.name = raid.person.name;
             animal.appearance = raid.person.appearance;
+            animal.apparel = raid.person.apparel;
           }
         }
         actors.push(animal);
@@ -4393,8 +4400,10 @@
     if (live) live.workZones=zones;
     return zones;
   }
-  const factionNames = ['Вересковый двор', 'Союз переправы', 'Сторожа ключей', 'Серые тропы', 'Каменщики долины'];
-  const factionColors = ['#b77f63', '#b9a671', '#87aaa5', '#aa8496', '#9ea780'];
+  const factionNames = ['Вересковый двор', 'Союз переправы', 'Сторожа ключей', 'Серые тропы', 'Каменщики долины',
+    'Зелёный бор', 'Шиповник'];
+  const teamColors = Object.freeze(['#f44343', '#4285ff', '#16e0d0', '#a765ff', '#ffe238', '#ff9126', '#72dc39', '#ff73c8']);
+  const neutralColor = '#b7b7b7';
   const factionTrades = [
     { pay: 'wood', cost: 5, receive: 'food', cargo: 'grain', amount: 6 },
     { pay: 'food', cost: 5, receive: 'wood', cargo: 'wood', amount: 6 },
@@ -4405,6 +4414,9 @@
   // Shared map references are reattached after loading. Only local state is serialized per seat.
   function attachColony(world, g) {
     if (g.world === world) return;
+    // Older saves used muted flag colors. Network clients receive the actual
+    // seat color even when the server swaps the host and local colony IDs.
+    if (!teamColors.includes(g.color)) g.color = teamColors[g.id + 1];
     if (!g.stock) {
       const seed = (world.seed ^ Math.imul(g.id + 1, 0x9e3779b9)) >>> 0;
       Object.assign(g, {
@@ -4531,6 +4543,7 @@
   }
   function prepareFactions(s, count) {
     if (s.world) return s.valley;
+    if (!teamColors.includes(s.color)) s.color = teamColors[0];
     if (s.valley) {
       for (const g of s.valley.groups) attachColony(s, g);
       s.valley.wanderers ??= [];
@@ -4539,7 +4552,7 @@
       return s.valley;
     }
     const valley = s.valley = { rng: (s.seed ^ 0x4ab35c79) >>> 0, nextId: 1000, groups: [], prisoners: [], wanderers: [] };
-    const total = clamp(Number.isInteger(count) ? count : largeMap ? 6 : 5, 1, factionNames.length + 1);
+    const total = clamp(Number.isInteger(count) ? count : largeMap ? teamColors.length : 5, 1, teamColors.length);
     const botSlots = s.colonySlots
       ? s.colonySlots.flatMap((slot, id) => slot === 'bot' ? [id] : [])
       : Array.from({ length: total - 1 }, (_, id) => id);
@@ -4577,7 +4590,7 @@
       const chosen = frontierSites ? frontierSites[index] : chooseNearbyCamp(valley, candidates);
       if (!chosen) break;
       const { pos, clearing } = chosen;
-      const g = { id, pos, name: factionNames[id], color: factionColors[id], members: [],
+      const g = { id, pos, name: factionNames[id], members: [],
         reputation: id === 3 ? -18 : 0, links: {}, lastNews: 'Основали лагерь.', stance: 'neutral' };
       attachColony(s, g);
       for (const cell of clearing) if (plantBlocksBuilding(s.tiles[cell])) changeTile(s, cell, 'grass');
@@ -4656,22 +4669,30 @@
         if (group === s && !raider && !trading && !marching) continue;
         if (journeyOf(group, person) && away(group, person)) continue;
         const pos = raider?.pos ?? person.pos;
-        if (visible(pos)) visitors.push({ person, group, pos, raider, trading, marching, color: group.color ?? '#eabc61' });
+        if (visible(pos)) visitors.push({ person, group, pos, raider, trading, marching, color: group.color });
       }
     }
     for (const trip of s.valley?.wanderers ?? []) {
-      if (visible(trip.person.pos)) visitors.push({ person: trip.person, pos: trip.person.pos, trip,
-        color: trip.feral ? '#c76b4e' : '#f8ead2' });
+      if (visible(trip.person.pos)) visitors.push({ person: trip.person, pos: trip.person.pos, trip, color: neutralColor });
     }
     for (const prisoner of s.valley?.prisoners ?? []) {
       if (['down', 'ordered'].includes(prisoner.status) && visible(prisoner.pos)) {
-        visitors.push({ person: prisoner.person, pos: prisoner.pos, prisoner, group: groups.find(g => g.id === prisoner.faction) });
+        visitors.push({ person: prisoner.person, pos: prisoner.pos, prisoner, group: groups.find(g => g.id === prisoner.faction),
+          color: factionColor(s, prisoner.faction) });
       }
     }
     for (const person of stationTravelers(s)) {
-      if (visible(person.pos)) visitors.push({ person, pos: person.pos, courier: true, group: groups.find(g => g.id === person.faction) });
+      if (visible(person.pos)) visitors.push({ person, pos: person.pos, courier: true, group: groups.find(g => g.id === person.faction),
+        color: factionColor(s, person.faction) });
     }
     return visitors;
+  }
+  function factionColor(s, id) {
+    if (id == null) return neutralColor;
+    if (id === -1) return s.color;
+    // The prisoner's camp can still be hidden by fog of war.
+    const color = teamColors[id + 1];
+    return color === s.color ? teamColors[0] : color ?? neutralColor;
   }
   const knownFactions = s => (s.valley?.groups ?? []).filter(group => !group.disbanded &&
     (group.met || !s.visionEnabled || vision(s)?.visible[group.pos]));
@@ -10116,8 +10137,8 @@
     clearTactics(c);
   }
   function leaveBody(s, c) {
-    c.body = { clothed: true };
-    if (c.apparel) c.body.apparel = c.apparel;
+    c.body = { clothed: !!Object.keys(c.apparel ?? {}).length };
+    if (c.body.clothed) c.body.apparel = c.apparel;
     delete c.apparel;
     delete c.apparelOrders;
     if (c.gear) c.body.gear = c.gear;
@@ -10168,7 +10189,8 @@
     const { job, pos, key } = task, body = person.body;
     c.task = null;
     if (job === 'stripBody') {
-      if (body.clothed) addPile(s, pos, 'clothing', 1);
+      // Only legacy saves have a generic outfit instead of individual items.
+      if (body.clothed && !body.apparel) addPile(s, pos, 'clothing', 1);
       if (body.gear) addPile(s, pos, gearKey(body.gear), 1, undefined, body.gearWear);
       for (const item of Object.values(body.apparel ?? {})) addPile(s, pos, gearKey(item.kind), 1, undefined, item.wear);
       delete body.apparel;
@@ -14348,7 +14370,8 @@
     const framing = construction && s.bunkRoom && s.stock.wood >= 5;
     const study = s.research?.active && buildings(s, 'researchBench');
     const mining = ordered.some(pos => oreJobs.includes(s.tiles[pos].order));
-    const craft = [...tilePositions(s,'smelter')].some(pos => s.tiles[pos].smelt) ||
+    const craft = buildings(s,'gearBench') && crew.some(c => ordersFor(c).length) ||
+      [...tilePositions(s,'smelter')].some(pos => s.tiles[pos].smelt) ||
       [...tilePositions(s,'stonecutter')].some(pos => s.tiles[pos].cutNow);
     const project = study ? 'research' : mining ? 'mine' : craft ? 'craft' : 'build';
     const jobs = lowFood ? [collect ? 'haul' : 'farm', collect ? 'farm' : 'forage', framing ? 'build' : collect ? 'wood' : 'haul'] :
@@ -14522,7 +14545,18 @@
     const energy = climate.length ? ['powerStation', ...(!builtOrQueued('powerStation') ? ['generator'] : []), 'battery'] : [];
     if (!climate.length && !builtOrQueued('stove') && freeStock(s,'wood') >= 12 &&
         report.outlook.some(day => day.low < 5)) climate.push('hearth');
-    for (const type of ['researchBench', ...energy, ...facilities, ...climate, ...style.facilities, 'table', 'bench', 'shelf']) {
+    // Queue one garment at a time once food, beds and building timber are covered.
+    const wardrobe = report.foodDays >= 2 && freeStock(s,'wood') >= 16;
+    if (wardrobe && buildings(s,'gearBench')) {
+      const crew = campCrew(s);
+      if (!crew.some(c => ordersFor(c).length)) {
+        for (const kind of ['workCoat','workBoots','workHat']) {
+          const wearer = crew.find(c => !equipped(c,equipment[kind].slot) && !c.casualty);
+          if (wearer && setEquipmentOrder(s,wearer.id,kind)) break;
+        }
+      }
+    }
+    for (const type of ['researchBench', ...energy, ...facilities, ...climate, ...style.facilities, ...(wardrobe ? ['gearBench'] : []), 'table', 'bench', 'shelf']) {
       if (builtOrQueued(type) || buildRestriction(s, type)) continue;
       if ((energy.includes(type) || climate.includes(type)) && freeStock(s, material(type)) < builds[type].cost) continue;
       let eligible = sites;
@@ -15583,7 +15617,7 @@
     lines: Civ.lines, industryStatus, flightStatus, eras: Civ.eras, eraIndex, powerBuildings, gridStatus,
     roomReport, roomMood, ownsGrime, workProgress, beauty, cargoBeauty, objectBeauty, beautySurvey, surroundings, relaxation, pastimes, canPlanLeisure, planLeisure, moodFromLeisure, crisis,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, fishingStatus, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
-    vision, exploredCell, prepareFactions, knownFactions, visibleVisitors, factionRelation, factionBonds, factionTrade, tradeStatus, oreTrades, factionAction, prisonerAction,
+    vision, exploredCell, teamColors, neutralColor, factionColor, prepareFactions, knownFactions, visibleVisitors, factionRelation, factionBonds, factionTrade, tradeStatus, oreTrades, factionAction, prisonerAction,
     colonyCommand, ownerOf, colonyId, colonies, relation, acquainted, reliefStatus,
     buildLayer, layerOrders, cancelLayerOrder,
     walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride, settlerPoint, settlerMotion,

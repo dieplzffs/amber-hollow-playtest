@@ -1113,7 +1113,11 @@ window.ColonyIllustration = (() => {
   function weatherLight(g, weather, daylight, time, x, y, w, h) {
     g.save();
     if (weather === 'storm' || weather === 'rain') {
-      g.fillStyle = weather === 'storm' ? '#213d6028' : '#29516b1b';
+      // Night lighting already cools the scene. Keep timber and ground distinct.
+      g.globalAlpha *= .36 + .64*daylight;
+      g.fillStyle = weather === 'storm'
+        ? ramp(g,x,y,0,h,'#23345a65','#1a385640','#24577448')
+        : ramp(g,x,y,0,h,'#34547647','#29516b2b','#38728732');
       g.fillRect(x,y,w,h);
     } else if (weather === 'fog') {
       g.fillStyle = ramp(g,x,y,0,h,'#d7e9e560','#a2d4d326','#ceeaea56');
@@ -1609,7 +1613,7 @@ window.ColonyIllustration = (() => {
   function pin(g, x, y, tint, own) {
     g.save(); g.translate(Math.round(x),Math.round(y));
     line(g,pennant,'#1c1c2b',3.3);
-    paint(g,pennant,own ? '#994835' : tint,'#ffe19a',1.2);
+    paint(g,pennant,tint,'#ffe19a',1.2);
     if (own) paint(g,house,'#fff4bf','#432834',.76);
     else {
       g.translate(0,-12); g.scale(1.7,1.75);
@@ -1932,8 +1936,38 @@ window.ColonyIllustration = (() => {
   // Back layers, jacket and far arm form one print. The near sleeve and
   // boots move separately, anchored at the shoulder and hips.
   const coatInk='#30212d';
-  function uniform(g,c,outfit,layer,role,working) {
-    const {coat,cloth,scarf}=outfit, dye=outfit[layer], job=c.kind==='raider'?'raider':c.job;
+  function bareFoot(g, skin, near) {
+    const [light,base,shade]=skinTones[skin];
+    shape(g,'M-1.6-2 1.26-2 1.44 1.56Q3.56 2.12 3.26 3.65Q2.84 4.68-.98 4.07Q-1.98 3.82-1.81 2.32Z',
+      ramp(g,-1,-1,2.1,5,shade,base,near ? light : base,shade),coatInk,.76);
+    stroke(g,'M1.96 3.98 2.14 3.41M1 4.12 1.12 3.54',shade,.34);
+  }
+  function bareArm(g, skin) {
+    shape(g,'M-1.49-.55Q-.1-2.27 1.34-.55L1.23 3.15Q2.06 5.34.3 5.89Q-1.93 6.12-1.84 4.24L-1.67 3Z',
+      ramp(g,-1.62,0,3.8,1.8,...skinTones[skin]),coatInk,.77);
+    stroke(g,'M-.88 3.58Q-.17 3.61.16 4.36',skinTones[skin][2],.42);
+  }
+  function underclothes(g, c, team, working) {
+    const skin = c.appearance.skin;
+    const ink=coatInk, dye=team ?? '#aca892';
+    if (!working) {
+      g.save(); g.translate(4.66,-7.21); g.rotate(-.16);
+      bareArm(g,skin); g.restore();
+    }
+    shape(g,'M-4.4-7.9Q.2-10.74 4-8L3.71-4.6 3.99-.29Q1.5 1-3.85-.1L-3.5-4Z',
+      ramp(g,-3,-5,7,3,...skinTones[skin]),ink,.75);
+    if (c.id % 2 === 0) {
+      shape(g,'M-4.44-7.83Q0-6.57 4.19-7.75L4.04-5.22Q.1-4.13-4.24-5.13Z',
+        ramp(g,-4,-7,8,1,'#fff0c1',dye,dye,'#48314a'),ink,.53);
+    }
+    shape(g,'M-4.02-2.82Q.15-1.8 4.03-2.81L4.37.93 1 1.43.28.13-.36 1.42-4.34 1.03Z',
+      ramp(g,-4,-3,8.4,3,dye,dye,'#382442'),ink,.76);
+    stroke(g,'M-3.48-1.86Q.4-1.16 3.66-1.93','#fff1bb',.51);
+    stroke(g,'M.61-1.58 1.51-.49M.61-1.58.12-.54','#fff1bb',.37);
+  }
+  function uniform(g,c,outfit,layer,role,working,team) {
+    const coat=team ?? outfit.coat, dye=team ?? outfit[layer], scarf=team ?? outfit.scarf;
+    const cloth=outfit.cloth, job=c.kind==='raider'?'raider':c.job;
     const winter=layer==='winter', rain=layer==='rain';
     const infantry=job==='combat'||role==='tank', medic=job==='heal'||role==='heal';
     const travelling=['forage','research','hunt','raider'].includes(job);
@@ -1941,9 +1975,9 @@ window.ColonyIllustration = (() => {
     const leather=ramp(g,-4,-7,4,8,'#ffb95a','#aa5936','#532638');
     const wool=ramp(g,-3,-9,6,9,coat,dye,dye,'#392b4a');
     const ink=coatInk;
-    if (travelling || rain || winter) {
+    if (team || travelling || rain || winter) {
       shape(g,'M-3.6-9.28Q-7-8.1-7.34-4.96Q-8.4-1.6-10.12.16L-7.26-.26-7.85 1.14Q-2.7 2.4 3.04-1.23L3-6Z',
-        ramp(g,-8,-7,3,7,coat,dye,'#322445'),ink,.87);
+        ramp(g,-9,-6,5,7,coat,dye,dye,'#322445'),ink,.87);
       stroke(g,'M-8.14-.99Q-6.7-2.55-6.7-4.34M-6.8.25-5.15.09','#ffdf88',.39);
     }
     if (job==='build' || job==='wood') {
@@ -1968,7 +2002,7 @@ window.ColonyIllustration = (() => {
     shape(g,'M-2.6-7.52 2.42-7.4 1.63-4.45-2.06-3.83Z','#fff2bc3e',null);
     stroke(g,'M2-6.74 1.74-4.46M-3.32-1.25Q-.55-.35.7-.64','#ffdfac91',.38);
     if (apron) {
-      const fabric=job==='cook' ? ['#fff6d2','#ffdda4','#c08363'] : job==='farm' ?
+      const fabric=team ? ['#ffe2ac',team,team,'#362543'] : job==='cook' ? ['#fff6d2','#ffdda4','#c08363'] : job==='farm' ?
         ['#87b6a2','#477f7f','#27405c'] : ['#ffc573',cloth,'#653746'];
       shape(g,'M-2.8-8.74-1.35-8.75-.91-6.02 2.46-6.26 3-8.46 4.1-8 3.76-4.69 4.62-.39Q.65.65-3.22-.33L-2.26-4.41Z',
         ramp(g,-2,-7,4,8,...fabric),ink,.51);
@@ -2000,7 +2034,7 @@ window.ColonyIllustration = (() => {
       shape(g,'M-5.64-1.25-3.86-.75-2.34-1.16-.99-.42.77-.91 2.38-.44 5.11-1.52 5.52-.09 2.73.89 1.21.39-.68 1.11-2.56.59-4.39.81-5.76.1Z',
         '#ecd4a7',ink,.52);
     }
-    if (c.apparel?.torso) return;
+    if (c.apparel?.torso && c.apparel.torso.kind !== 'workCoat') return;
     if (medic || winter) {
       shape(g,'M-6.68-7.6Q-5.63-10.71-2.32-9.44L3.66-9.86Q5.6-9.65 6.33-7.18L5.12-5.52 3.51-5.7 1.01-4.43-.45-5.08-2.7-4.76-3.57-5.31-5.27-5.32Z',
         ramp(g,-2,-9,2,3.8,'#fff6d4','#ffdfa0','#a17269'),ink,.66);
@@ -2010,7 +2044,7 @@ window.ColonyIllustration = (() => {
         ramp(g,-4,-8,6,4,infantry?'#c5ecff':'#eee19e',infantry?cloth:coat,dye),ink,.69);
       stroke(g,'M-6.29-5.57Q-3.96-4.85.2-6.55','#ffe799',.49);
     }
-    if (travelling || job==='wood' || job==='haul') {
+    if (team || travelling || job==='wood' || job==='haul') {
       shape(g,'M-3.97-8.45Q-6.28-8-11.19-5.18L-9.11-4.85-10.44-3.07Q-5.09-3.57-3.45-6.43Z',scarf,ink,.57);
       stroke(g,'M-9.3-5.09-6.5-6.14','#fff1b7ab',.45);
     }
@@ -2019,10 +2053,10 @@ window.ColonyIllustration = (() => {
     oval(g,-2.62,-6.84,.93,.91,ink);
     oval(g,-2.64,-6.95,.68,.67,'#ffba47');oval(g,-2.86,-7.2,.35,.28,'#fff6cc');
   }
-  function sleeve(g,c,outfit,layer,armored) {
+  function sleeve(g,c,outfit,layer,armored,team) {
     const ink=coatInk, padding=layer==='winter';
     shape(g,'M-1.92-.28Q-1.01-2.4.77-1.8Q2.21-1.48 1.7 1.1L1.25 3.53-1.84 3.9Q-3.14 2.61-1.92-.28Z',
-      ramp(g,-1.7,-1,2.4,5,outfit.coat,outfit[layer],'#453550'),ink,.78);
+      ramp(g,-1.7,-1,2.4,5,team ?? outfit.coat,team ?? outfit[layer],'#453550'),ink,.78);
     if (armored) {
       shape(g,'M-2.9.22Q-2.17-2.53.65-2.36L2.3-.52 1.84 1.13-2.76 1.64Z',
         ramp(g,-2,-2,2,3,'#e1fdfe','#97b4ca','#4b4d79'),ink,.72);
@@ -2157,9 +2191,19 @@ window.ColonyIllustration = (() => {
   const braid = new Path2D('M-6.5-6Q-3.7-3.6 1-4.6L5.8-6M.9-4-1.5 1.4-5.6 1M1.3-3.9 4.3 1.1 5.3.9');
   const shoe = new Path2D('M-2.1-.6 1.65-1 1.8 2.3Q4.1 2.7 3.85 4.7L2.6 5.2-2.15 4.95Z');
   const shin = new Path2D('M-2.15.6 1.9.4 2.1 3.2-.3 3.8-2 2.8Z');
-  function apparel(g, kind) {
+  function apparel(g, kind, team) {
     const ink = '#2c1e2b';
-    if (kind === 'strawHat') {
+    if (kind === 'workHat') {
+      finery(g,{job:'wood'});
+    } else if (kind === 'workCoat') {
+      shape(g,'M-2.7-8.8Q0-6.1 2.7-8.8L5.5-7.9 8-3 5.2-1.6 4-4.1 4.6.7Q0 2-4.6.7L-4-4.1-5.2-1.6-8-3-5.5-7.9Z',
+        ramp(g,-4,-7,7,8,'#ffb76b','#da5337','#832e46'),ink,.83);
+      stroke(g,'M-2.7-8.6.2-5.7 2.7-8.6M.2-5.7V.5','#ffe1a3',.68);
+      stroke(g,'M-4.1-1.8Q0-1.1 4.1-1.8','#68352c',1.45);
+      oval(g,.3,-1.56,1,1,'#ffcd61');
+    } else if (kind === 'workBoots') {
+      travelBoot(g,true);
+    } else if (kind === 'strawHat') {
       paint(g,hatCrown,ramp(g,0,-9,1,6,'#ffe7a0','#ec962c','#ad592e'),ink,.95);
       paint(g,hatBand,'#198678',ink,.55);
       paint(g,hatBrim,ramp(g,-3,-5,1,3,'#ffec92','#e99835','#bd602d'),ink,.9);
@@ -2168,11 +2212,11 @@ window.ColonyIllustration = (() => {
       paint(g,jewel,'#16d2c1',ink,.67);
       oval(g,1.3,-4,.59,.65,'#d7fff1');
     } else if (kind === 'barkVest') {
-      paint(g,vest,ramp(g,-5,-7,8,7,'#ffa946','#c24927','#772839'),ink,1);
+      paint(g,vest,ramp(g,-5,-7,8,7,'#ffa946',team ?? '#c24927','#772839'),ink,1);
       line(g,scales,'#622435',.8);
       g.fillStyle = '#ffd276'; g.fillRect(-5,-.4,10.6,1.1);
     } else if (kind === 'surcoat') {
-      paint(g,cape,ramp(g,-4,-7,6,9,'#52ddeb','#296bb0','#283768'),ink,1);
+      paint(g,cape,ramp(g,-4,-7,6,9,team ?? '#52ddeb',team ?? '#296bb0','#283768'),ink,1);
       line(g,braid,'#ffe69c',.85);
       oval(g,1,-4,1.45,1.36,ink);
       oval(g,.92,-4.18,1,1,'#ffbd3e');
@@ -2185,5 +2229,5 @@ window.ColonyIllustration = (() => {
     }
   }
 
-  return { station, landmarks, miniature, pasture, apparel, uniform, sleeve, travelBoot, finery, portal, cornice, footbridge, road, furrows, plants, sample, rack, placeSetting, herbs, pollen, pin, atlasEdge, lantern, bench, emblem, ramp, visage, expression, characterHead, restingEyes, cameo, fur, pack, weatherLight, snowPattern, snowColor, timber, sill, boards, bed, table, river, canopy, treeShadow, bush, strata };
+  return { station, landmarks, miniature, pasture, apparel, uniform, sleeve, travelBoot, bareFoot, bareArm, underclothes, finery, portal, cornice, footbridge, road, furrows, plants, sample, rack, placeSetting, herbs, pollen, pin, atlasEdge, lantern, bench, emblem, ramp, visage, expression, characterHead, restingEyes, cameo, fur, pack, weatherLight, snowPattern, snowColor, timber, sill, boards, bed, table, river, canopy, treeShadow, bush, strata };
 })();

@@ -31,8 +31,8 @@
   const outfitKey = c => [state.weather, c.job, c.gear, c.apparel?.head?.kind, c.apparel?.torso?.kind,
     c.apparel?.legs?.kind, ColonyIllustration.expression(c)].join('/');
   const kitLabel = c => Object.keys(C.equipmentSlots).map(slot => C.equipment[C.equipped(c, slot)]?.name).filter(Boolean).join(' · ');
-  const portraitFor = c => {
-    const portrait = A.portrait(c, atlas(), state.weather);
+  const portraitFor = (c, team = state.color) => {
+    const portrait = A.portrait(c, atlas(), state.weather, team);
     portrait.dataset.settler = c.id;
     portrait.dataset.weather = state.weather;
     portrait.dataset.outfit = outfitKey(c);
@@ -83,7 +83,7 @@
   const isSelected = id => selected === id || selectedGroup.has(id);
   let elapsed = 0, hasAdvanced = false, savedAt = state.tick, peopleKey = '', tipTimer;
   let drawnBlend = 1;
-  const guestSlotCount = 5;
+  const guestSlotCount = Sim.teamColors.length - 1;
   let scenario, profession, mode, seedCode, kit, colonySlots, eraProgression, report = null;
   const command = order => C.colonyCommand(state, -1, order);
   let lastLog = state.log[0], unread = 0, noticeTimer;
@@ -1746,7 +1746,7 @@
     updatePanel = () => {
       if (person.dead) { paintSheet(); return; }
       const key = outfitKey(person);
-      if (look !== key) { look = key; model.replaceChildren(A.outfitPreview(person, state.weather)); }
+      if (look !== key) { look = key; model.replaceChildren(A.outfitPreview(person, state.weather, state.color)); }
       for (const { id, tab, name } of tabs) {
         const item = C.equipped(person, id), pending = C.equipmentOrder(person, id);
         const value = [item, pending].join('/');
@@ -1759,7 +1759,7 @@
       }
       const equipped = C.equipped(person, slot), order = C.equipmentOrder(person, slot);
       const current = equipped ? 'Надето · ' + C.equipment[equipped].name :
-        slot === 'weapon' ? 'Нет надетого снаряжения' : C.equipmentSlots[slot] + ' · Выберите предмет';
+        slot === 'weapon' ? 'Оружие не выбрано' : C.equipmentSlots[slot] + ' · Выберите предмет';
       if (worn.textContent !== current) worn.textContent = current;
       const status = C.gearStatus(state, person, slot);
       const label = status ? C.equipment[order].name + ' · ' + pendingLabels[status] : '';
@@ -5446,6 +5446,11 @@
     put(action('Повторить карту', state.result ? 'Загрузить условия этой экспедиции' : 'Доступно после завершения текущего забега',
       () => openNewExpedition(report), 'primary', !state.result), action('К архиву', '', () => open('archive')));
   }
+  function teamLabel(label, color) {
+    label.classList.add('team-label');
+    label.style.setProperty('--team', color);
+    return label;
+  }
   function openNewExpedition(replay, panelName = 'new') {
     if (net?.playing) return;
     const options = replay ?? state;
@@ -5499,7 +5504,7 @@
     section('Места в забеге');
     const slots = el('div', undefined, 'expedition-slots');
     const playerSlot = el('div', undefined, 'expedition-slot');
-    playerSlot.append(el('span', 'Место 1'), el('strong', 'Ты'));
+    playerSlot.append(teamLabel(el('span', 'Место 1'), C.teamColors[0]), el('strong', 'Ты'));
     slots.append(playerSlot);
     const summary = el('p');
     const updateSummary = () => {
@@ -5519,7 +5524,7 @@
         colonySlots[index] = select.value;
         updateSummary();
       });
-      row.append(el('span', 'Место ' + (index + 2)), select);
+      row.append(teamLabel(el('span', 'Место ' + (index + 2)), C.teamColors[index + 1]), select);
       slots.append(row);
     }
     updateSummary();
@@ -6396,13 +6401,14 @@
   }
   function paintVisitor() {
     const current = () => visitorsOnMap().find(entry => entry.person.id === inspectedId);
-    const c = current()?.person;
+    const visitor = current();
+    const c = visitor?.person;
     if (!c) { close(); return; }
     title(c.name + ' · ' + C.jobs[c.job]);
     const affiliation = el('p', undefined, 'shelter-status'), activity = el('p');
     const { stats, refresh } = personVitals(c);
     const portrait = el('div', undefined, 'person-heading');
-    portrait.append(portraitFor(c), el('p', c.bio));
+    portrait.append(portraitFor(c, visitor.color), el('p', c.bio));
     const details = el('p');
     put(affiliation, activity, stats, details, portrait);
     description(C.traits[c.trait].join(' · '));
@@ -6413,6 +6419,7 @@
       if (!entry) { close(); return; }
       if (entry.person !== c || c.perks.length !== perks) { paintSheet(); return; }
       const { group, raider } = entry;
+      teamLabel(affiliation, entry.color);
       affiliation.textContent = group === state ? 'Наше поселение' : group ?
         group.name + ' · ' + factionStance[group.stance] : entry.trip ? 'Без поселения' :
         entry.prisoner ? 'Пленный' : 'Дорожная станция';
@@ -6533,6 +6540,9 @@
           const scroll=body.scrollTop; paintSheet(); body.scrollTop=scroll;
         }
       };
+      const legend = el('p', undefined, 'team-legend');
+      legend.append(teamLabel(el('span', 'Наше поселение'), state.color), teamLabel(el('span', 'Без поселения'), C.neutralColor));
+      put(legend);
       if (!groups.length) description(state.colonyCount === 1 ? 'В этой экспедиции нет соседних поселений.' : 'Исследуйте долину, чтобы встретить её жителей.');
       for (const w of state.valley.wanderers) {
         if (w.origin === -1 || C.exploredCell(state, w.person.pos)) description(w.person.name +
@@ -6547,7 +6557,7 @@
       for (const {group,status} of cards) {
         if (group.disbanded) continue;
         const stance = factionStance[group.stance];
-        put(el('h3', group.name));
+        put(teamLabel(el('h3', group.name), group.color));
         description(stance + ' · отношения ' + group.reputation + ' · жителей ' + (group.population ?? C.living(group).length));
         reliefCard(group,status);
         const delay = group.visit || state.visit || group.mission || state.mission ? 'Сначала дождитесь возвращения посланника.' :

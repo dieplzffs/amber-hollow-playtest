@@ -269,6 +269,10 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .seed-label input{border:1px solid #646a51;border-radius:8px;background:#171e18;color:var(--cream);min-height:44px;padding:6px 9px;font:16px system-ui}
 .seed-label input[aria-invalid=true]{border-color:#e79675}
 .expedition-slots{display:grid;gap:4px}
+.team-legend{display:flex;flex-wrap:wrap;gap:6px 16px}
+.team-label::before{content:"";display:inline-block;width:12px;height:14px;margin-right:6px;vertical-align:-2px;
+  background:linear-gradient(110deg,#fff5,transparent 45%,#21223a33),var(--team);
+  clip-path:polygon(0 0,100% 0,94% 68%,50% 100%,6% 68%)}
 .expedition-slot{display:grid;grid-template-columns:1fr minmax(0,1.75fr);align-items:center;gap:8px;
   padding:4px 8px;min-height:44px;background:#293127;border:1px solid #474e3e;border-radius:8px}
 .expedition-slot select,.rescue-picker select{width:100%;min-height:44px;border:1px solid #646a51;border-radius:6px;padding:4px 8px;
