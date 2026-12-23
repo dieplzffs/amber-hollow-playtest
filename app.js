@@ -8719,7 +8719,7 @@
     }
     for (const event of events) {
       if (event.hammer) {
-        axeEffects.push({ event, phase: .36 });
+        axeEffects.push({ event, phase: A.hammerContact });
         continue;
       }
       if (!event.axe) {

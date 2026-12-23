@@ -13140,6 +13140,8 @@
     if (impact && s.tick < (task.nextStrike ?? 0)) return;
     if (impact) task.nextStrike = Math.max(s.tick - .99, task.nextStrike ?? s.tick) + strikeInterval(s, c, craft) + Number(heavy);
     const activity = { actor: c.id, origin: c.pos, pos, job, craft, work: task.work, type: tile.type, biome: tile.biome, variant: tile.variant };
+    // The last harvest frame can outlive the crop or show a newly sown row.
+    if (job === 'farm') activity.crop = plantedCrop(tile);
     workThisTick.get(s).push(activity);
     const specialist = craft === c.job || (craft === 'hunt' && c.job === 'forage');
     const experience = 1 + Math.min(.38, ((c.skills?.[craft]?.level ?? 1) - 1) * .045);

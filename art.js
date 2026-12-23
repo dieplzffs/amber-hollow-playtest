@@ -435,11 +435,13 @@
     if (biome === 'ridge' || biome === 'slate') return 'pine';
     return conifers[(variant + Math.floor(noise(index + 628) * 3)) % conifers.length];
   }
+  const treeHeightScale = (index, kind) => .89 + noise(index * 29 + 121) * .23 +
+    (kind === 'spruce' || kind === 'pine' ? .07 : 0);
   function drawTree(g, index, tile, snow, ink, sway = 0) {
     const kind = treeKind(index, tile);
     const growth = noise(index * 53 + 113);
     const width = .84 + growth * .23;
-    const height = .89 + noise(index * 29 + 121) * .23 + (kind === 'spruce' || kind === 'pine' ? .07 : 0);
+    const height = treeHeightScale(index, kind);
     // The illustrated variants already vary their branches. Keep the sunlit
     // shoulder on the same side of each tree, including its reflection.
     const facing = story() || noise(index * 83 + 309) > .5 ? 1 : -1;
@@ -2104,6 +2106,16 @@
       rect(g, '#917047', x + 8, y + 13, 11, 2);
     }
   }
+  function drawTileObject(g, s, pos, ink, snow) {
+    const tile = s.tiles[pos], x = pos % W * T, y = Math.floor(pos / W) * T;
+    const cells = C.footprintSizes[tile.type] ? C.buildingCells(s, pos).length : 1;
+    if (cells > 1) drawSizedBuilding(g, x, y, tile.type, tile.rotation, cells, ink, snow);
+    else {
+      const vein = veinTypes.has(tile.type) ? veinConnections(s.tiles, pos) : 0;
+      if (vein) drawConnectedVein(g, x, y, s.tiles, pos, vein, snow, ink);
+      else sprite(g, x, y, pos, tile, snow, ink, C.crops.includes(tile.type) ? C.cropStage(s, tile) : undefined, true);
+    }
+  }
   function paintLandscape(ctx, s, visible, ink, snow, indoors, movingTiles, animateFoliage) {
     if (!visible.length) return;
     paintGroundWash(ctx, s, visible, ink, snow);
@@ -2184,14 +2196,8 @@
       const tile = s.tiles[index];
       const x = index % W * T, y = Math.floor(index / W) * T;
       if (tile.type === 'tree' && treeBehindStructure(s, index)) ctx.globalAlpha = .58;
-      const cells = C.footprintSizes[tile.type] ? C.buildingCells(s, index).length : 1;
       if (!movingTiles?.has(index) && !(animateFoliage && tile.type === 'tree' && foliageMoves(s, index, indoors))) {
-        if (cells > 1) drawSizedBuilding(ctx, x, y, tile.type, tile.rotation, cells, ink, snow);
-        else {
-          const vein = veinTypes.has(tile.type) ? veinConnections(s.tiles, index) : 0;
-          if (vein) drawConnectedVein(ctx, x, y, s.tiles, index, vein, snow, ink);
-          else sprite(ctx, x, y, index, tile, snow, ink, C.crops.includes(tile.type) ? C.cropStage(s, tile) : undefined, true);
-        }
+        drawTileObject(ctx, s, index, ink, snow);
       }
       ctx.globalAlpha = 1;
       // Draw the complete doorway in the moving layer so opening the panels
@@ -2397,7 +2403,7 @@
   const buckle = new Path2D('M-.65-1.6 1.6-1.75 1.75-.25-.55-.05Z');
   const bootLaces = new Path2D('M-1-.05Q0-.3.85-.15m-1.8.98q.9-.25 1.75.05M-.85 3.55Q.65 3.25 2.6 3.45');
   const clothingPrints = new WeakMap();
-  function drawClothes(g, c, body, layer, chopping, illustrated, step, carrying, team) {
+  function drawClothes(g, c, body, layer, chopping, illustrated, step, carrying, team, twoHands) {
     const outfit = outfitFor(c), look = c.appearance;
     const role = C.equipment[c.gear]?.role;
     let prints = clothingPrints.get(look);
@@ -2405,6 +2411,7 @@
     if (!hasCoat(c)) {
       drawCachedSprite(g,prints,['linen',team,chopping,c.id%2].join(':'),-8,-11,17,14,
         brush=>illustration.underclothes(brush,c,team,chopping),5);
+      if (twoHands) return;
       g.save();
       g.translate(-4.3,-7);
       g.rotate((carrying ? -.66 : -.18) - .47 * step);
@@ -2418,6 +2425,7 @@
       drawCachedSprite(g,prints,[job, layer, chopping, role, outer, team].join(':'),-12,-12,22,16,
         brush=>illustration.uniform(brush,c,outfit,layer,role,chopping,team),5);
       if (outer && outer !== 'workCoat') illustration.apparel(g, outer, team);
+      if (twoHands) return;
       g.save();
       g.translate(-4.92,-6.66);
       g.rotate((carrying ? -.66 : -.18) - .47 * step);
@@ -2573,13 +2581,13 @@
       g.scale(1.1,1.15);
       g.save();
       g.scale(shoulderWidths[look.body],1-body.lift*.035);
-      drawClothes(g,c,body,layer,chopping,true,step,!portrait && c.carry,rig?.team);
+      drawClothes(g,c,body,layer,chopping,true,step,!portrait && c.carry,rig?.team,rig?.twoHands);
       g.restore();
       g.translate(.12,-13.31 + body.lift*.4);
       g.rotate(.036*step + (rig?.breath ?? 0)*.014);
     } else {
       g.scale(1.12, 1.16);
-      drawClothes(g,c,body,layer,chopping,false,step,!portrait && c.carry,rig?.team);
+      drawClothes(g,c,body,layer,chopping,false,step,!portrait && c.carry,rig?.team,rig?.twoHands);
       if (c.apparel?.torso && c.apparel.torso.kind !== 'workCoat') illustration.apparel(g,c.apparel.torso.kind,rig?.team);
       g.translate(.45, -12.1 + body.lift);
     }
@@ -3013,7 +3021,7 @@
     g.restore();
   }
   const openingMark = new Path2D('M-3.4-3.5L1-2.1 3.9-3.9 2.4-.2 4.1 2.9 .2 1.8-3.7 3.4-2.3-.1Z');
-  function drawAnimal(g, animal, x, y, blend, ink, track, reduced, layer, exposed, team) {
+  function drawAnimal(g, animal, x, y, blend, ink, track, reduced, layer, team) {
     const { kind } = animal;
     const step = reduced || animal.from === animal.pos ? 0 : Math.sin(blend * 2 * Math.PI);
     const {aim,ready=0,drive=0,follow=0}=track?.attack ?? {};
@@ -3054,6 +3062,9 @@
       rect(g, '#e3d6b99c', x + 5, top, 3, 1);
       rect(g, '#e3d6b972', x + 8, top - 3, 2, 1);
     }
+  }
+  function drawAnimalStatus(g, animal, x, y, exposed) {
+    const { kind } = animal;
     if (animal.threat || kind === 'wolf' || kind === 'boar' && (animal.order || animal.hp !== undefined)) {
       const top = y - (kind === 'raider' ? 38 : Math.max(21, (animalHeights[kind] ?? 20) + 1));
       rect(g, '#302a24', x - 8, top, 17, 4);
@@ -3075,40 +3086,75 @@
   }
   const researchNote = roundedPath(-3.2, -2.4, 6.4, 4.8, .65);
   const workAnimations = {
-    clean: 'sweep', firefight: 'splash', wood: 'wood', clearPlants: 'leaves', forage: 'leaves', farm: 'soil', sow: 'soil', herbs: 'leaves',
+    clean: 'sweep', firefight: 'splash', wood: 'wood', clearPlants: 'leaves', forage: 'pluck', gather: 'pluck', farm: 'pluck', sow: 'sow', herbs: 'pluck',
     build: 'build', cook: 'steam', smelt: 'fire', cutStone: 'stone', makeGear: 'forge',
     research: 'paper', dryMeat: 'rack', butcher: 'block', fish: 'water'
   };
   const workAnimation = ({ job, craft }) => job === 'build' && craft === 'farm' ? 'soil' :
-    workAnimations[job] ?? (craft === 'mine' ? 'stone' : undefined);
+    workAnimations[job] ?? (craft === 'mine' ? 'mine' : undefined);
   const workDebris = {
     leaves: ['#5b724a', '#c4be7d'], soil: ['#765039', '#c59462'],
     build: ['#8d634b', '#e7bf8a'], stone: ['#65616b', '#d2c7af'], forge: ['#b77854', '#fff0b0']
   };
-  const singleContact = [.39], doubleContact = [.29, .66];
+  const singleContact = [.39], doubleContact = [.29, .66], secondSwing = .48;
+  const hammerContact = .36;
   const axeContacts = kind => kind === 'doubleHit' ? doubleContact : singleContact;
   const woodLandingPhase = kind => mix(axeContacts(kind).at(-1), 1, .72);
-  function axePose(blend, kind) {
-    const contacts = axeContacts(kind);
-    const second = contacts.length > 1 && blend >= .48;
-    const start = second ? .48 : 0, contact = contacts[Number(second)], end = contacts.length > 1 && !second ? .48 : 1;
-    const down = Math.max(0, Math.min(1, (blend - contact + .15) / .15));
-    const lift = Math.sin(Math.max(0, Math.min(1, (blend - start) / (contact - start - .15))) * Math.PI / 2);
-    const recovery = Math.max(0, (blend - contact) / (end - contact));
-    const backswing = lift * (1 - down ** 2);
-    const follow = down ** 2 * (1 - recovery);
-    return { backswing, follow, lean: .20 * follow - .22 * backswing };
+  // The tool edge, recoil, debris and the target all use the same contact clock.
+  // Coordinates are in the worker's local space, facing right, relative to the feet.
+  const strokes = {
+    wood:  { tool:'axe',    edge:[16,1],    lift:1,   twoHands:true },
+    mine:  { tool:'pick',   edge:[15.4,5.6],lift:1.2, twoHands:true, contact:.46 },
+    soil:  { tool:'hoe',    edge:[12,5.5],  lift:.54, twoHands:true, contact:.43 },
+    build: { tool:'hammer', edge:[13.4,1],  lift:.82, contact:hammerContact },
+    forge: { tool:'hammer', edge:[13.4,1],  lift:.65, contact:hammerContact }
+  };
+  const workEase = (t, a, b) => Battle.ease((t-a)/(b-a));
+  function workContact(work, phase) {
+    if (work.motion === 'wood') {
+      const hits = axeContacts(work.strike);
+      return hits.length > 1 && phase >= secondSwing ? hits[1] : hits[0];
+    }
+    return strokes[work.motion]?.contact ?? (work.motion === 'pluck' ? .48 : .36);
+  }
+  function strokePose(work, phase) {
+    const { motion, origin, aim, contact, strike } = work;
+    const { tool, edge, lift, twoHands } = strokes[motion];
+    const twice = strike === 'doubleHit';
+    const start = twice && phase >= secondSwing ? secondSwing : 0;
+    const end = twice && phase < secondSwing ? secondSwing : 1;
+    const up = (phase-start)/(contact-start), after = (phase-contact)/(end-contact);
+    const wind = workEase(up,0,.61);
+    const swing = workEase(up,.63,1);
+    const pull = workEase(after,.1,.6);
+    const recover = workEase(after,motion === 'soil' ? .46 : .13,1);
+    const raised = wind*(1-swing), reach = swing*(1-recover);
+    const bounce = Math.sin(Math.PI * workEase(after,.035,.36));
+    const weight = strike === 'crit' || strike === 'fell' ? 1.18 : 1;
+    const row = Math.sign(Math.floor(aim/W) - Math.floor(origin/W));
+    const side = aim % W !== origin % W;
+    const low = motion === 'soil' || aim === origin;
+    // Keep the head of a raised tool outside the face, including on an uphill strike.
+    const uphill = row < 0 && !side, downhill = row > 0 && !side;
+    const hitAngle = uphill ? -1.93 : downhill ? 1.42 : row ? row*.76 : low ? .84 : motion === 'mine' ? -.1 : .16;
+    const hitX = uphill ? 7.6 : downhill ? 3.6 : low ? 3.9 : 7.6;
+    const hitY = row ? -5 + row*3.2 : low ? -5.7 : motion === 'mine' ? -5.8 : -4.2;
+    const scrape = motion === 'soil' ? pull*reach : 0;
+    const lean = uphill ? .17*raised - .18*reach : -.18*raised*lift + .23*reach*weight - .07*scrape;
+    return { tool, twoHands, lean, tilt:.12*raised - .09*reach,
+      drop: reach*(low ? 2.4 : 1.18) + .43*bounce - .48*raised,
+      stride: 1.15*(raised+reach), depth:.55*reach,
+      hx: 5 + (uphill ? 4 : 2.35)*raised + (hitX-5)*reach - 3.9*scrape - .8*bounce,
+      hy: -5 - 4.7*raised*lift + (hitY+5)*reach - 1.45*bounce,
+      angle: -.48 + (uphill ? .68 : -Math.min(1.09,lift))*raised + (hitAngle+.48)*reach + (uphill ? .17 : -.14)*bounce,
+      impactX: hitX + edge[0]*Math.cos(hitAngle) - edge[1]*Math.sin(hitAngle),
+      impactY: hitY + edge[0]*Math.sin(hitAngle) + edge[1]*Math.cos(hitAngle),
+      age: phase-(twice && phase<doubleContact[1] ? doubleContact[0] : contact), scrape };
   }
   const woodChip = new Path2D('M-2.8 .5-.9-1.6 2.3-1 1.2.3-.1 1.25Z');
   const barkCut = new Path2D('M-2.3-.7 2.8-1.8 1.5.15 2.6.7-2 1.05Z');
-  function drawWoodImpact(g, activity, phase) {
-    const { pos, origin, strike } = activity;
-    const direction = Math.sign(pos % W - origin % W) || 1;
-    const contact = axeContacts(strike).findLast(at => at <= phase);
-    if (contact === undefined) return;
-    const age = phase - contact;
+  function drawWoodImpact(g, strike, age) {
     g.save();
-    g.translate(-direction * 2.7, 2.5);
     if (age < .24) {
       g.globalAlpha = 1 - age / .25;
       inkShape(g, barkCut, '#e0b779');
@@ -3119,8 +3165,8 @@
       g.globalAlpha = 1 - t;
       for (let i = 0; i < count; i++) {
         g.save();
-        g.translate(-direction * t * (4 + i * 2.5), 14 * t ** 2 - (10 + i % 4 * 4) * t);
-        g.rotate((i - 2) * .65 + direction * t * 1.8);
+        g.translate((i%2 ? -1 : 1)*t*(8 + i*1.6), 23*t*t - (15+i%4*5)*t);
+        g.rotate((i - 2) * .65 + t * 1.8);
         g.scale(i % 3 === 0 ? .7 : .95, .8);
         inkShape(g, woodChip, i % 2 ? '#dfb67c' : '#9a6243');
         g.restore();
@@ -3128,15 +3174,17 @@
     }
     g.restore();
   }
-  function workDebrisAt(g, phase, colors, direction, x = 0, y = 0) {
-    const time = (phase - .36) / .64;
+  function workDebrisAt(g, time, colors, direction) {
     if (time < 0 || time >= 1) return;
     g.save();
-    g.globalAlpha = 1 - time;
+    g.globalAlpha *= 1 - time*time;
     for (let i = 0; i < 6; i++) {
-      const dx = (i - 2) * (1.2 + time * 3) + direction * time * 8;
-      const dy = time * time * 16 - time * (18 + i % 3 * 9);
-      poly(g, colors[i % 2], x + dx, y + dy, [[-2,0],[1,-1.7],[2.5,-1],[-.3,1.35]]);
+      const dx = (i - 2.5) * (.5 + time * 4) + direction * time * 6;
+      const dy = time * time * 30 - time * (18 + i % 3 * 8);
+      g.save(); g.translate(dx,dy); g.rotate(i+time*3);
+      g.scale(.65,.76);
+      inkShape(g,woodChip,colors[i%2],'#3e2d2b88');
+      g.restore();
     }
     g.restore();
   }
@@ -3255,6 +3303,7 @@
 
   function drawActivity(g, s, activity, phase, reduced, time) {
     const { pos, origin, motion } = activity;
+    if (strokes[motion] || motion === 'pluck' || motion === 'sow') return;
     const tile = s.tiles[pos];
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 12;
     const direction = Math.sign(pos % W - origin % W) || 1;
@@ -3268,7 +3317,7 @@
     } else if (motion === 'fire') {
       const end = C.buildingCells(s, pos).at(-1) ?? pos;
       g.translate((end % W - pos % W) * T / 2, (Math.floor(end / W) - Math.floor(pos / W)) * T / 2);
-    } else if (['rack', 'steam', 'forge'].includes(motion)) {
+    } else if (['rack', 'steam'].includes(motion)) {
       const cells = C.footprintSizes[tile.type] ? C.buildingCells(s, pos).length : 1;
       g.rotate((tile.rotation ?? 0) * Math.PI / 2);
       g.translate((cells - 1) * T / 2, 0);
@@ -3285,8 +3334,6 @@
     } else if (motion === 'sweep' && !reduced) {
       g.globalAlpha = .68 * swing;
       for (const sign of [-1,1]) inkOval(g,'#f3d9aa',sign*(4+swing*5),4-phase*5,2.3,1.3);
-    } else if (motion === 'wood') {
-      if (!reduced) drawWoodImpact(g, activity, phase);
     } else if (motion === 'steam') {
       stirPot(g, reduced ? .3 : phase, reduced);
     } else if (motion === 'block') {
@@ -3316,22 +3363,11 @@
     } else if (motion === 'water') {
       g.strokeStyle = '#d1e4ce'; g.lineWidth = 1.15; g.globalAlpha = 1 - phase * .72;
       g.beginPath(); g.ellipse(2, 4, 3 + 7 * phase, 1 + 3 * phase, 0, 0, 2 * Math.PI); g.stroke();
-    } else if (motion === 'build') {
-      const impact = (phase - .36) / .23;
-      if (impact >= 0 && impact < 1) {
-        g.save();
-        g.translate(direction * -3, 3);
-        const size = activity.strike === 'crit' ? 1.3 : .63;
-        g.scale(size, size);
-        g.globalAlpha = 1 - impact;
-        inkShape(g, hammerImpact, activity.strike === 'crit' ? '#f5cb91' : '#cda878');
-        g.restore();
-      }
     } else if (motion === 'stone' && tile.type === 'stonecutter') {
       g.save(); g.translate(4 * (swing - .5), -2); inkShape(g, workSaw, '#bcc8bc'); g.restore();
     }
     const colors = workDebris[motion];
-    if (colors) workDebrisAt(g, phase, colors, direction, 0, motion === 'forge' ? -9 : 0);
+    if (colors) workDebrisAt(g, (phase-activity.contact)/.55, colors, direction);
     g.restore();
   }
   function drawMovingTile(g, s, activity, blend, ink, snow) {
@@ -3342,7 +3378,8 @@
     const felled = type === 'tree' && tile.type === 'stump';
     const contacts = axeContacts(activity.strike);
     const contact = felled ? contacts.at(-1) : contacts.findLast(at => at <= blend) ?? contacts[0];
-    const hit = Math.max(0, (blend - (type === 'tree' ? contact : .35)) / .65);
+    const at = type === 'tree' ? contact : activity.contact;
+    const hit = Math.max(0, (blend-at)/(1-at));
     if (felled && blend >= contact) sprite(g, x, y, pos, tile, snow, ink);
     g.save();
     const pivot = type === 'tree' ? treeFootY : 20;
@@ -3353,8 +3390,10 @@
       g.rotate(direction * (fall ** 1.55) * 1.55);
       drawTree(g, pos, activity, snow, ink);
     } else {
-      g.rotate(Math.sin(hit * Math.PI * 4) * (1 - hit) ** 2 * .18 * direction);
-      g.scale(1 + .07 * Math.sin(Math.PI * hit), 1 - .11 * Math.sin(Math.PI * hit));
+      const rigidity = activity.motion === 'mine' ? .16 : 1;
+      const flex = Math.sin(Math.PI * hit) * rigidity;
+      g.rotate(Math.sin(hit * Math.PI * 4) * (1 - hit) ** 2 * .18 * rigidity * direction);
+      g.scale(1 + .07 * flex, 1 - .11 * flex);
       if (C.berryBush(tile)) berries(g, -12, -20, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow);
       else sprite(g, -12, -pivot, pos, tile, snow, ink, C.crops.includes(type) ? C.cropStage(s, tile) : undefined, true);
     }
@@ -3407,29 +3446,100 @@
     inkMaterial(g, toolShaft, '#aa7950');
     inkShape(g, toolGrain, null, '#63432d');
     inkMaterial(g, head, '#778688');
-    inkShape(g, bevel, '#d1d7c7', null);
+    inkShape(g, bevel, '#f4f1d7', null);
     inkShape(g, scratches, null, '#414a48');
   }
-  function drawAxeGrip(g, c, pose, targetAngle, coat) {
-    const { backswing, follow } = pose;
-    const hx = 1 - 4.2 * backswing + 2.4 * follow;
-    const hy = 1 - 6.5 * backswing - 1.75 * follow;
-    const elbowX = -2.35 - 1.8 * backswing, elbowY = 2.4 - 3.4 * backswing;
+  function fieldPose(work, phase) {
+    const sow = work.motion === 'sow';
+    const row = Math.sign(Math.floor(work.pos/W) - Math.floor(work.origin/W));
+    const reach = workEase(phase,.06,work.contact)*(1-workEase(phase,work.contact+.06,.91));
+    const gather = workEase(phase,work.contact,.72)*(1-workEase(phase,.72,1));
+    const stretch = work.origin === work.pos ? 3 : row ? 2.8 : 9.7;
+    const bend = row < 0 ? -.16 : sow ? .15 : .34;
+    return { lean:bend*reach, tilt:.12*reach-.16*gather,
+      drop:(row < 0 ? -1 : sow ? 1 : 3.1)*reach, stride:1.1*reach, depth:row*reach*3,
+      hx:4.7 + stretch*reach + .9*gather, hy:-4+(sow ? -3 : row < 0 ? -12 : row ? 16 : 5)*reach-1.6*gather,
+      age:phase-work.contact, gather };
+  }
+  function drawWorkingArm(g, c, team, pose, side, hx, hy) {
+    const sx = side*3.6 + 7*pose.lean, sy = -7 + pose.drop;
+    const elbowX = mix(sx,hx,.42) - 1.65;
+    const elbowY = mix(sy,hy,.42) + Math.max(.65,3.8-Math.hypot(sx-hx,sy-hy)*.27);
     g.lineCap = g.lineJoin = 'round';
     g.beginPath();
-    g.moveTo(-2.2, -2.05); g.quadraticCurveTo(elbowX, elbowY, hx, hy);
-    g.strokeStyle = contour; g.lineWidth = 3.85; g.stroke();
-    g.strokeStyle = coat; g.lineWidth = 2.55; g.stroke();
-    g.translate(hx, hy);
-    g.rotate(-.53 - 1.75 * backswing + (targetAngle + .53) * follow);
-    drawWorkTool(g, 'axe');
-    inkOval(g, complexion[c.appearance.skin], .1, -.2, 1.45, 1.35, true);
-    if (backswing + follow > .15) inkOval(g, complexion[c.appearance.skin], 2.4, -.1, 1.15, 1.08, true);
+    g.moveTo(sx,sy); g.lineTo(elbowX,elbowY); g.lineTo(hx,hy);
+    g.strokeStyle = contour; g.lineWidth = 4.4; g.stroke();
+    g.strokeStyle = armColor(c,team); g.lineWidth = 2.65; g.stroke();
+    g.beginPath(); g.moveTo(elbowX,elbowY-.78); g.lineTo(hx,hy-.78);
+    g.strokeStyle = '#ffdf9a8a'; g.lineWidth = .72; g.stroke();
   }
-  function hammerPose(phase) {
-    const lift = phase < .28 ? Math.sin(Math.min(1, phase / .28) * Math.PI / 2) : Math.max(0, (.36 - phase) / .08);
-    const follow = phase < .28 ? 0 : phase < .36 ? (phase - .28) / .08 : Math.max(0, (.62 - phase) / .26);
-    return { lift, follow, lean: lift * -.23 + follow * .19 };
+  function drawStrokeImpact(g, work, pose) {
+    const { age, impactX, impactY, scrape } = pose;
+    if (age < 0 || age > .48) return;
+    g.save();
+    g.translate(impactX-3.9*scrape,impactY);
+    if (work.motion === 'wood') drawWoodImpact(g,work.strike,age);
+    else {
+      const mine = work.motion === 'mine', soil = work.motion === 'soil';
+      const colors = workDebris[mine ? 'stone' : work.motion];
+      workDebrisAt(g,age/.45,colors,soil ? -1 : .45);
+      if (!soil && age < .17) {
+        g.globalAlpha *= 1-age/.17;
+        const size = work.strike === 'crit' ? 1.15 : .68;
+        g.scale(size,size);
+        inkShape(g,hammerImpact,mine ? '#e2f5fc' : '#ffe3a2',mine ? '#53636a' : '#9d592f');
+      }
+    }
+    g.restore();
+  }
+  const pickedRoot = new Path2D('M-1.6-1.6Q.6-3 2.4-1.8Q3.4-.7 1.1 3.8Q-1.9 1-1.6-1.6Z');
+  function drawFieldHand(g, c, work, pose) {
+    const { hx, hy, age, gather } = pose;
+    if (work.motion === 'sow') {
+      // Each seed leaves the open palm a little later and lands in the row.
+      for (let i=0;i<5;i++) {
+        const t = (age-i*.035)/.31;
+        if (t<0 || t>=1) continue;
+        g.save();
+        g.globalAlpha *= 1-workEase(t,.75,1);
+        inkOval(g,'#ffe19a',7.7+(i*2.3-5)*t,-7-5*t+19*t*t,1.14,.91,true);
+        g.restore();
+      }
+    } else if (gather > 0) {
+      g.save(); g.translate(hx,hy); g.scale(gather,gather);
+      g.rotate(.5-gather*.9);
+      const grain = work.job === 'farm' && (!work.crop || work.crop === 'grain');
+      inkOval(g,grain ? '#eab760' : '#9abb58',1,-3,1.3,3,true);
+      g.rotate(-.7);
+      inkOval(g,grain ? '#ffe4a0' : '#64934d',0,-2.8,1.25,2.7,true);
+      if (work.job === 'forage') inkOval(g,'#df4941',1.8,-1.7,1.65,1.5,true);
+      if (work.crop === 'roots') inkShape(g,pickedRoot,'#ed9351');
+      g.restore();
+    }
+    inkOval(g,complexion[c.appearance.skin],hx,hy,1.8,1.55,true);
+  }
+  function drawWorkPose(g,c,x,y,facing,work,pose,team) {
+    const { hx, hy, angle, twoHands, tool } = pose;
+    g.save();
+    g.translate(x,y); g.scale(facing,1);
+    if (!tool) {
+      drawWorkingArm(g,c,team,pose,1,hx,hy);
+      drawFieldHand(g,c,work,pose);
+    } else {
+      const grip = twoHands ? 1.65 : 0;
+      const dx = grip*Math.cos(angle), dy = grip*Math.sin(angle);
+      drawWorkingArm(g,c,team,pose,1,hx+dx,hy+dy);
+      if (twoHands) drawWorkingArm(g,c,team,pose,-1,hx-dx,hy-dy);
+      g.save();
+      g.translate(hx,hy); g.rotate(angle);
+      drawWorkTool(g,tool);
+      const skin = complexion[c.appearance.skin];
+      inkOval(g,skin,-grip,0,1.58,1.53,true);
+      if (twoHands) inkOval(g,skin,grip,0,1.44,1.46,true);
+      g.restore();
+      drawStrokeImpact(g,work,pose);
+    }
+    g.restore();
   }
   function workTool(g, c, x, y, swing, facing, activity, blend, reduced, team) {
     const task = c.task;
@@ -3490,26 +3600,15 @@
     const branch = activity?.craft ?? Colony.workType(job, task?.project);
     const butchering = job === 'butcher' && (!!activity || task?.source === undefined);
     const tool = butchering ? 'cleaver' : branch === 'wood' ? 'axe' : branch === 'mine' ? 'pick' :
-      branch === 'farm' ? 'hoe' : job === 'cutStone' ? 'chisel' : ['makeGear', 'build'].includes(job) ? 'hammer' : null;
+      job === 'build' && branch === 'farm' ? 'hoe' : job === 'cutStone' ? 'chisel' : ['makeGear', 'build'].includes(job) ? 'hammer' : null;
     if (!tool) return;
     g.save();
     g.translate(x + facing * 3, y - 6);
     g.scale(facing, 1);
-    if (activity?.motion === 'wood' && !reduced) {
-      const { origin, pos } = activity;
-      const rows = Math.floor(pos / W) - Math.floor(origin / W);
-      drawAxeGrip(g, c, axePose(blend, activity.strike), rows ? Math.sign(rows) * 1.08 : .25, armColor(c,team));
-    } else if (activity?.motion === 'build' && !reduced) {
-      const { lift, follow } = hammerPose(blend);
-      g.translate(-3.2 * lift + 2.9 * follow, -5.2 * lift + 2.4 * follow);
-      g.rotate(-.45 - 1.62 * lift + .7 * follow);
-      drawWorkTool(g, tool);
-      inkOval(g, complexion[c.appearance.skin], .2, 0, 1.42, 1.35, true);
-    } else {
-      g.rotate(-.48 - swing * 1.12);
-      drawWorkTool(g, tool);
-      inkOval(g, complexion[c.appearance.skin], .2, 0, 1.42, 1.35, true);
-    }
+    if (tool !== 'cleaver' && tool !== 'chisel') g.translate(2,1);
+    g.rotate(-.48 - swing * 1.12);
+    drawWorkTool(g, tool);
+    inkOval(g, complexion[c.appearance.skin], .2, 0, 1.42, 1.35, true);
     g.restore();
   }
   const sparks = { hit: '#f1c591', doubleHit: '#f2d18c', crit: '#ffad69', fell: '#ffe1a0', bonus: '#ffd483',
@@ -4399,31 +4498,103 @@
     g.globalAlpha = opacity;
   }
   const gustStrength = sky => sky === 'storm' ? 1.48 : sky === 'rain' ? 1.2 : 1;
-  function drawWindFoliage(g, s, indoors, movingTiles, left, right, top, bottom, timestamp, ink, season) {
-    const strength = timestamp === null ? 0 :
-      gustStrength(season.from) * (1-season.sky) + gustStrength(season.to) * season.sky;
-    const time = timestamp / 590;
+  function drawWindPlant(g, s, pos, ink, season, time, strength) {
+    const col = pos % W, row = Math.floor(pos / W), tile = s.tiles[pos];
+    const wind = Math.sin(time + col * .23 + row * .31) * .72 +
+      Math.sin(time * 2.1 + noise(pos * 71 + 17) * 3.8) * .28;
+    // Crowns at different exposures warm up at slightly different rates.
+    const cover = season.snow + (noise(pos * 13 + 19) - .5) * season.snow * (1-season.snow);
+    snowDetail(g, cover, snow => {
+      if (tile.type === 'tree') {
+        g.save();
+        g.translate(col * T + 12, row * T + treeFootY);
+        drawTree(g, pos, tile, snow, ink, wind * strength * .155);
+        g.restore();
+      } else {
+        berries(g, col * T, row * T, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow, wind * strength * .34);
+      }
+    });
+  }
+  function drawWindFoliage(g, s, indoors, movingTiles, left, right, top, bottom, time, strength, ink, season) {
     const orders = [];
     for (let row = top; row < bottom; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col, tile = s.tiles[pos];
       if (movingTiles?.has(pos) || !foliageMoves(s, pos, indoors)) continue;
-      const wind = Math.sin(time + col * .23 + row * .31) * .72 +
-        Math.sin(time * 2.1 + noise(pos * 71 + 17) * 3.8) * .28;
-      // Crowns at different exposures warm up at slightly different rates.
-      const cover = season.snow + (noise(pos * 13 + 19) - .5) * season.snow * (1-season.snow);
-      snowDetail(g, cover, snow => {
-        if (tile.type === 'tree') {
-          g.save();
-          g.translate(col * T + 12, row * T + treeFootY);
-          drawTree(g, pos, tile, snow, ink, wind * strength * .155);
-          g.restore();
-        } else {
-          berries(g, col * T, row * T, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow, wind * strength * .34);
-        }
-      });
+      drawWindPlant(g, s, pos, ink, season, time, strength);
       if (tile.order) orders.push(pos);
     }
     for (const pos of orders) drawOrder(g, pos % W * T, Math.floor(pos / W) * T, s.tiles[pos].order);
+  }
+  // Terrain is already lit and cached. Cut the silhouettes of nearer objects
+  // out of the actor instead of repainting those objects above the lighting.
+  const depthLayer = document.createElement('canvas');
+  const depthBrush = depthLayer.getContext('2d');
+  const raisedProps = new Set(['hut','damagedHut','pantry','infirmary','beacon','oldMill','ruins','barricade',
+    'smelter','stove','heater','cooler','generator','battery','powerStation','kitchen','butcherTable',
+    'shelf','lamp','stonecutter','gearBench','researchBench','dryingRack','cistern','latrine','privacyScreen',
+    'washstand','bathroom','table']);
+  function maskForeground(g, pos, depth) {
+    const { s, ink, season, movingTiles, blend, indoors, windTime, windStrength } = depth;
+    const tile = s.tiles[pos], work = movingTiles?.get(pos);
+    if (work) {
+      snowDetail(g,season.snow,snow => drawMovingTile(g,s,work,blend,ink,snow));
+    } else if (indoors && tile.type === 'tree' && foliageMoves(s,pos,indoors)) {
+      drawWindPlant(g,s,pos,ink,season,windTime,windStrength);
+    } else if (C.walls.includes(tile.type)) {
+      const mask = wallMask(offset => neighboringWalls(s.tiles,pos,offset));
+      drawWallRim(g,pos%W*T,Math.floor(pos/W)*T-(story() ? 3 : 0),mask);
+    } else if (tile.type === 'fence') {
+      drawFence(g,pos%W*T,Math.floor(pos/W)*T,wallMask(offset => neighboringWalls(s.tiles,pos,offset,false,true)));
+    } else {
+      if (tile.type === 'tree' && treeBehindStructure(s,pos)) g.globalAlpha = .58;
+      drawTileObject(g,s,pos,ink,season.snow >= .5);
+      g.globalAlpha = 1;
+    }
+  }
+  function drawWithDepth(g, actor, depth) {
+    if (!depth) return actor.draw(g);
+    const { x, y } = actor, { s, transform, movingTiles } = depth;
+    // Interpolate depth with the feet, not the destination tile. At equal
+    // depth a walker crossing a tree cell is in front of its trunk.
+    const first = Math.max(0, Math.floor((y-15)/T)+1);
+    const left = Math.max(0, Math.floor((x-22)/T));
+    const right = Math.min(W-1, Math.floor((x+22)/T));
+    let ox, oy, w, h, lastAnchor;
+    for (let row=first; row<Math.min(H,first+2); row++) for (let col=left; col<=right; col++) {
+      const cell = row*W+col, pos = C.buildingAnchor(s,cell);
+      if (pos === lastAnchor) continue;
+      const tile = s.tiles[pos], type = tile.type;
+      if (type === 'tree') {
+        // The cached crown extends 41 units above the trunk, plus a small
+        // allowance for rotation. Most trees cannot reach across two rows.
+        const top = row*T + treeFootY - 41*treeHeightScale(pos,treeKind(pos,tile)) - 2;
+        if (top > y+8 && !movingTiles?.has(pos)) continue;
+      } else if (movingTiles?.get(pos)?.type !== 'tree' && (row*T > y+20 ||
+          !(raisedProps.has(type) || veinTypes.has(type) || C.walls.includes(type) || type === 'fence'))) continue;
+      lastAnchor = pos;
+      if (ox === undefined) {
+        // Match the main canvas pixel grid, including fractional pans and retina scaling.
+        const { a, d, e, f } = transform;
+        w = Math.ceil(4*T*a)+2;
+        h = Math.ceil(4*T*d)+2;
+        if (depthLayer.width < w) depthLayer.width = w;
+        if (depthLayer.height < h) depthLayer.height = h;
+        ox = Math.floor(a*(x-2*T)+e);
+        oy = Math.floor(d*(y-2*T)+f);
+        depthBrush.clearRect(0,0,w,h);
+        depthBrush.save();
+        depthBrush.setTransform(a,0,0,d,e-ox,f-oy);
+        actor.draw(depthBrush);
+        depthBrush.globalCompositeOperation = 'destination-out';
+      }
+      maskForeground(depthBrush,pos,depth);
+    }
+    if (ox === undefined) return actor.draw(g);
+    depthBrush.restore();
+    g.save();
+    g.resetTransform();
+    g.drawImage(depthLayer,0,0,w,h,ox,oy,w,h);
+    g.restore();
   }
   const fogRaster = document.createElement('canvas');
   let fogFrame, fogTileset;
@@ -4815,6 +4986,14 @@
       const motion = workAnimation(activity);
       if (!motion) continue;
       const work = { ...activity, motion };
+      work.contact = workContact(work, blend);
+      work.aim = work.pos;
+      if (motion === 'forge' || motion === 'build') {
+        const cells = C.buildingCells(s, work.pos);
+        for (const cell of cells) {
+          if (C.distance(cell, work.origin) < C.distance(work.aim, work.origin)) work.aim = cell;
+        }
+      }
       activeWork.set(work.actor, work);
       if (motion === 'splash') continue;
       const tile = s.tiles[work.pos];
@@ -4892,8 +5071,11 @@
     }
     if (illustratedSky) sunShadows(g, s, view, width, height, bounds, hour, daylight, blend, movingTiles, canSee,
       { crew, visitors, animals }, season);
-    if (animateFoliage) drawWindFoliage(g, s, large ? C.enclosedTiles(s) : landscapeRooms,
-      movingTiles, left, right, firstRow, lastRow, ambientMotion ? ambientTime : null, ink, season);
+    const indoors = animateFoliage && (large ? C.enclosedTiles(s) : landscapeRooms);
+    const windTime = ambientTime / 590, windStrength = ambientMotion ?
+      gustStrength(season.from) * (1-season.sky) + gustStrength(season.to) * season.sky : 0;
+    if (animateFoliage) drawWindFoliage(g, s, indoors, movingTiles, left, right, firstRow, lastRow,
+      windTime, windStrength, ink, season);
     if (!reduced) for (const work of activeWork.values()) {
       if (visibleTile(work.pos) && movingTiles.has(work.pos)) {
         snowDetail(g, season.snow, snow => drawMovingTile(g, s, work, blend, ink, snow));
@@ -5155,6 +5337,7 @@
     }
     const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
       .map(person => [person.task.animal, person]));
+    const depth = lowDetail ? null : { s, transform:g.getTransform(), ink, season, movingTiles, blend, indoors, windTime, windStrength };
     for (const pile of seats.flatMap(seat => [...seat.piles, ...seat.stacks])) {
       if (!canSee(pile.pos)) continue;
       const harvest = movingTiles?.get(pile.pos);
@@ -5164,7 +5347,7 @@
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
         const x = col * T + 12, y = row * T + 13;
         if (pile === cargo || pile.key === body || objectSelection?.cargo?.has(pile)) selectionEllipse(g, x, y + 2, 11, 7, '#f7c481');
-        drawCargo(g, s, pile, x, y, view.scale >= .9, ink);
+        drawWithDepth(g,{x,y:y+2,draw:brush=>drawCargo(brush,s,pile,x,y,view.scale>=.9,ink)},depth);
       }
     }
     const actors = [];
@@ -5182,7 +5365,7 @@
       const {pos,person}=entry;
       if (entry.status!=='captive' || !visibleTile(pos) || !canSee(pos)) continue;
       const x=pos%W*T+12, y=Math.floor(pos/W)*T+15;
-      actors.push({x,y,draw(){
+      actors.push({x,y,draw(g){
         const team = C.factionColor(s, entry.faction);
         if (entry.bed===pos) drawSleepingSettler(g,s,person,x,y,timestamp,ink,reduced,lowDetail,team);
         else drawSettler(g,person,x,y,0,1,false,true,0,false,layer,story(),{team});
@@ -5199,7 +5382,7 @@
         if (!visibleTile(pos) || effects.some(e=>e.pos===pos && e.fallen?.kind==='raider' && !reduced &&
           !e.motion.still && Battle.sinceHit(e,timestamp)<275)) continue;
         const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 15;
-        actors.push({ x, y, draw() {
+        actors.push({ x, y, draw(g) {
           if (person.id === selected) selectionEllipse(g, x, y + 3, 10, 5, '#f7c481');
           g.save();
           g.translate(x, y);
@@ -5211,7 +5394,7 @@
         if (lowDetail || !visibleTile(pos)) continue;
         const [col, row] = C.settlerPoint(s, person, blend);
         const x = col * T + 12, y = row * T + 15, face = C.settlerFacing(person);
-        actors.push({ x, y, draw() {
+        actors.push({ x, y, draw(g) {
           if (person.id === selected) selectionEllipse(g, x, y + 3, 8, 4, '#f7c481');
           drawSettler(g, person, x, y, reduced || person.from === pos ? 0 : blend * Math.PI * 2,
             face, false, false, 0, false, layer, story(), {team:color});
@@ -5228,10 +5411,10 @@
       // Follow the rendered target between ticks, before applying recoil.
       if (track) track.point={x:x-dx,y:y-dy-4};
       if (x < left * T || x > right * T || y < firstRow * T || y > lastRow * T) continue;
-      actors.push({ x, y, draw() {
+      const targetMark = tactic?.role !== 'heal' && tacticalIds?.has(animal.id) ? tactic.role : null;
+      const orderMark = animal.id === combatFocus ? 'damage' : animal.challengeUntil > s.tick ? 'tank' : null;
+      actors.push({ x, y, draw(g) {
         if (animal.id === selectedAnimal || animal.settler !== undefined && animal.settler === selected || objectSelection?.animals?.has(animal.id)) selectionEllipse(g, x, y + 3, 12, 5, '#f7c481');
-        const targetMark = tactic?.role !== 'heal' && tacticalIds?.has(animal.id) ? tactic.role : null;
-        const orderMark = animal.id === combatFocus ? 'damage' : animal.challengeUntil > s.tick ? 'tank' : null;
         if (lowDetail) {
           drawThreatMarker(g, x, y, animal, true);
           if (targetMark || orderMark) drawTacticalMark(g, x, y - 12, targetMark ?? orderMark);
@@ -5248,19 +5431,22 @@
           g.restore();
         }
         const team = animal.kind === 'raider' ? C.factionColor(s, animal.faction) : undefined;
-        drawAnimal(g, animal, x, y, blend, ink, track, reduced, layer, animal.openUntil > s.tick, team);
+        drawAnimal(g, animal, x, y, blend, ink, track, reduced, layer, team);
+      }, status() {
+        if (lowDetail) return;
+        drawAnimalStatus(g,animal,x,y,animal.openUntil > s.tick);
         if (targetMark) drawTacticalMark(g, x + 7, y + 3, targetMark, .9);
         else if (orderMark) drawTacticalMark(g, x, y - 21, orderMark);
       } });
     }
     for (const event of effects) if (event.fallen && event.motion && !lowDetail) {
-      actors.push({ x: event.pos%W*T+12, y: Math.floor(event.pos / W) * T + 15, draw: () => drawFallenAnimal(g, event, timestamp, reduced, ink, layer) });
+      actors.push({ x: event.pos%W*T+12, y: Math.floor(event.pos / W) * T + 15, draw: g => drawFallenAnimal(g, event, timestamp, reduced, ink, layer) });
     }
     for (const child of s.children ?? []) {
       if (!child.appearance || !visibleTile(child.pos) && !visibleTile(child.from)) continue;
       const motion = C.settlerMotion(s, child, blend);
       const x = motion.point[0]*T+12, y = motion.point[1]*T+16;
-      actors.push({x,y,draw() {
+      actors.push({x,y,draw(g) {
         g.save();
         g.translate(x,y);
         drawChild(g,s,child,motion,timestamp,ink,reduced,lowDetail,layer);
@@ -5271,7 +5457,12 @@
       const motion = C.settlerMotion(s, c, blend);
       const [col, row] = motion.point;
       if (!visibleTile(c.pos) && !visibleTile(c.from)) continue;
-      const work = activeWork.get(c.id);
+      let work = activeWork.get(c.id);
+      // Heavy axes and hammers have rest ticks. Keep the same grip between blows.
+      if (!work && c.task?.nextStrike > s.tick && !c.task.path.length && !motion.moving &&
+          (c.task.job === 'wood' || c.task.job === 'build')) {
+        work = { motion:c.task.job, origin:c.pos, aim:c.task.pos, contact:1, waiting:true };
+      }
       const track=tracks.get(Battle.person(c.id));
       const hunting = c.task?.job === 'hunt';
       const staffWindup = c.staffCast?.at !== undefined && crew.find(person => person.id === c.staffCast.recipient);
@@ -5287,13 +5478,13 @@
           crew.find(p => p !== c && p.task?.warmRoom === c.task.warmRoom && p.pos === p.task.pos)?.pos ?? c.task.warmRoom : undefined;
       const station = work && (work.motion === 'block' || work.motion === 'steam') ? C.buildingCells(s, work.pos) : null;
       const facing = motion.moving && !track?.attack ? motion.facing :
-        C.settlerFacing(c, combatTarget ?? station?.[Math.floor(station.length / 2)] ?? work?.pos ?? partner);
+        C.settlerFacing(c, combatTarget ?? station?.[Math.floor(station.length / 2)] ?? work?.aim ?? partner);
       const angle = attackAngle(c.pos, combatTarget, facing);
       const x = col * T + 12 + (track?.dx ?? 0);
       const y = row * T + 15 + (track?.dy ?? 0);
       const team = outsiders.get(c) ?? s.color;
       if (track) track.point={x:col*T+12,y:row*T+11};
-      actors.push({ x, y, draw() {
+      actors.push({ x, y, draw(g) {
         if (c.id === selected || group?.has(c.id)) {
           selectionEllipse(g, x, y + 3, 8, 4, '#f7c481');
         }
@@ -5315,9 +5506,7 @@
           drawMedicalBadge(g, x, y - 12, c.casualty.stabilizedAt !== undefined);
           return;
         }
-        const foreground = neighbor(s.tiles, Math.round(col), Math.floor(row) + 1);
         g.save();
-        if (foreground?.type === 'tree' || wallType(foreground?.type) && row % 1 > .44) g.globalAlpha = .68;
         const sleeping = !byFire && ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
           !c.defense && motion.arrived;
         if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail, team);
@@ -5328,25 +5517,29 @@
           const frame = motion.moving && !reduced ? motion.phase * 4 * Math.PI : 0;
           const armed = track?.attack || track?.guard || staffWindup || hunting || c.defense ||
             c.task?.job === 'engage' || c.task?.job === 'guard' || c.patrol !== undefined;
+          const phase = reduced || work?.waiting ? 0 : blend;
+          const pose = !armed && work && !motion.moving &&
+            (strokes[work.motion] ? strokePose(work,phase) :
+              work.motion === 'pluck' || work.motion === 'sow' ? fieldPose(work,phase) : null);
           if (armed) drawFighter(g,c,x,y,frame,facing,angle,track,layer,team);
           else {
-            const chopping = work?.motion === 'wood' && !reduced;
-            const workLean = chopping ? axePose(blend, work.strike).lean :
-              work?.motion === 'block' && !reduced ? .18 * Math.sin((blend-.35)*Math.PI*2) :
-              work?.motion === 'build' && !reduced ? hammerPose(blend).lean : -.13 * swing;
-            const idle = {team};
+            const workLean = pose ? pose.lean :
+              work?.motion === 'block' && !reduced ? .18 * Math.sin((blend-.35)*Math.PI*2) : -.13 * swing;
+            const rig = pose || {};
+            rig.team = team;
             if (story() && ambientMotion && !reduced && !lowDetail && !motion.moving && !work && !eating && !c.carry) {
               const phase = ambientTime + (c.id+1)*1613;
-              idle.breath = Math.sin(phase*.0022);
-              idle.blink = phase % (4050 + (c.id%7)*217) < 126;
+              rig.breath = Math.sin(phase*.0022);
+              rig.blink = phase % (4050 + (c.id%7)*217) < 126;
             }
-            drawSettler(g,c,x,y,frame,facing,false,seated,workLean+(track?.dx ?? 0)*.05*facing,chopping,layer,story(),idle);
+            drawSettler(g,c,x,y,frame,facing,false,seated,workLean+(track?.dx ?? 0)*.05*facing,!!pose,layer,story(),rig);
             if (c.gear === 'buckler') gearMark(g,c.gear,x+facing*4,y-3,.62);
             else if (c.gear === 'pike') gearMark(g,c.gear,x+facing*7,y-5,.94,-Math.PI/2+.31*facing);
             else if (c.gear === 'sling') gearMark(g,c.gear,x+facing*5,y-3,.87);
             else if (c.gear === 'staff') gearMark(g,c.gear,x+facing*7,y-6,.92,-Math.PI/2+.18*facing);
           }
-          if (!track?.attack) workTool(g, c, x, y, swing, facing, work, blend, reduced, team);
+          if (pose) drawWorkPose(g,c,x,y,facing,work,pose,team);
+          else if (!track?.attack) workTool(g, c, x, y, swing, facing, work, blend, reduced, team);
           if (c.carry && !['steam','block'].includes(work?.motion) || c.task?.job === 'install' && c.task.moving) {
             if (c.carry) drawHeldCargo(g, s, c, x, y + (seated ? 3 : 0), facing, eating, timestamp, reduced, ink);
             else drawCargo(g, s, { key: 'boxedFurniture' }, x + facing * 7, y - 4, false, ink);
@@ -5395,7 +5588,10 @@
       }
     }
     actors.sort((a, b) => a.y - b.y);
-    for (const actor of actors) actor.draw();
+    for (const actor of actors) {
+      drawWithDepth(g,actor,depth);
+      actor.status?.();
+    }
     for (const [sky, opacity] of skies) if (sky === 'fog' || sky === 'cold') {
       g.save();
       g.globalAlpha *= opacity;
@@ -5607,5 +5803,5 @@
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
   window.ColonyArt = { render, beautyBands, beautyBand, temperatureBands, temperatureBand, portrait, itemArt, outfitPreview, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, setMap, axeContacts, woodLandingPhase, T,
-    get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
+    hammerContact, get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
 })();
