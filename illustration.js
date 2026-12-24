@@ -508,12 +508,18 @@ window.ColonyIllustration = (() => {
     g.translate(0,-1);
     const [, grain, shadow, deep] = beams[type];
     paint(g, rim, deep);
-    if (!(mask & 8)) {
-      const l = mask & 1 ? -12 : -6.3, r = mask & 2 ? 12 : 6.3;
+    // At a return, only the part behind the upright is hidden.
+    const fascia = (l, r) => {
       g.fillStyle = ramp(g,0,1,0,5,deep,shadow,deep);
       g.fillRect(l,1,r-l,5.9);
       g.fillStyle = grain; g.fillRect(l,3.8,r-l,.62);
       g.fillStyle = deep; g.fillRect(l,3.04,r-l,.65);
+    };
+    if (mask & 8) {
+      if (mask & 1) fascia(-12,-7);
+      if (mask & 2) fascia(7,12);
+    } else {
+      fascia(mask & 1 ? -12 : -6.3, mask & 2 ? 12 : 6.3);
       if (type !== 'wall' || mask & 4 || !(mask & 1) || !(mask & 2)) {
         g.fillStyle = deep; g.fillRect(-3,0,6,6.65);
         g.fillStyle = shadow; g.fillRect(-2,0,4,6);
@@ -527,23 +533,21 @@ window.ColonyIllustration = (() => {
     new Path2D('M-7-.8Q-4-.8-3 0Q-1 1.6 2 .3L8 0M-2-.7Q-.4-1.8 2-.7L5-1'),
     new Path2D('M-8 .5Q-.5 0 2-1L7-1.4M-2 1Q1 .3 6 .5')
   ];
-  const postCap = new Path2D('M-3.6-5H3.5L5-3.5V3.3L3.4 5H-3.3L-5 3.5V-3.5Z');
-  const capRim = new Path2D('M-4 2.4V-3L-3-4H3M-2.8-1V-2.6H1');
-  const capGrain = new Path2D('M-2.6.1V2.6H2.6V-2.4M-2.6 2.6-.6.7');
   function timber(g, type, mask, face, snow, key) {
     const [sun, grain, shadow, deep] = beams[type];
     const wood = type === 'wall';
     const vertical = mask & 12, horizontal = mask & 3;
     const tint = sample(key);
     g.save(); g.clip(face);
-    const surface = () => {
+    const surface = (arm = 0) => {
       g.fillStyle = ramp(g, 0,-6,0,12, snow ? '#e6f4f0' : sun, wood ? '#f5ad55' : grain, grain, shadow);
-      g.fillRect(-13, -6, 26, 12);
+      g.fillRect(-13, -5.6, 26, 11.2);
       g.fillStyle = deep; g.fillRect(-13, 4.3, 26, 1.3);
       g.fillStyle = snow ? '#ffffff' : sun; g.fillRect(-13,-5,26,.76);
       if (wood) {
         g.save();
-        g.translate(tint * 8 - 4,-.31);
+        g.translate(arm ? arm * (6 + tint * 2) : tint * 8 - 4,-.31);
+        if (arm) g.scale(.54,1);
         line(g, grainMarks[Math.floor(sample(key+1)*grainMarks.length)], '#773b29ad',.62);
         g.fillStyle = '#ffe3a57d'; g.fillRect(-6,-2.8,5+tint*4,.62);
         g.restore();
@@ -563,17 +567,27 @@ window.ColonyIllustration = (() => {
         }
       }
     };
-    if (vertical) {
-      g.save(); g.rotate(-Math.PI/2); surface(); g.restore();
-    }
-    if (horizontal || !vertical) surface();
-    // Keep the end grain visible where two runs meet on top of a support post.
-    if (wood && mask !== 3 && mask !== 12) {
-      paint(g,postCap,ramp(g,-3,-5,6,10,snow ? '#e6f4f0' : sun,grain,shadow),deep,1.16);
-      line(g,capRim,'#ffe396',.88);
-      line(g,capGrain,'#7a372c',.76);
-      oval(g,-.1,-.3,1.18,1.02,deep);
-      oval(g,-.38,-.64,.72,.52,'#ffc056');
+    const upright = arm => {
+      g.save(); g.rotate(-Math.PI/2); surface(arm); g.restore();
+    };
+    if (!vertical) surface();
+    else if (!horizontal) upright();
+    else if (vertical === 12 && horizontal !== 3) {
+      surface();
+      upright();
+    } else if (wood && horizontal !== 3) {
+      // Mitre both grain and bevels along the diagonal from outer to inner corner.
+      const dx = horizontal === 2 ? 1 : -1, dy = vertical === 8 ? 1 : -1;
+      upright(-dy);
+      g.beginPath();
+      g.moveTo(-13*dx,-13*dy); g.lineTo(13*dx,13*dy); g.lineTo(13*dx,-13*dy);
+      g.clip();
+      surface(dx);
+      g.strokeStyle = '#713532aa'; g.lineWidth = .85;
+      g.stroke();
+    } else {
+      upright();
+      surface();
     }
     g.restore();
   }
@@ -968,7 +982,7 @@ window.ColonyIllustration = (() => {
       shape(g,'M-2.7.9Q-1.1 2.4.14 2.29L1.3 1.9 2.18 2.15Q4.5 2.5 4.96.94Q5.35 3.95 2.16 5.5L.95 5.15.49 5.72Q-3 4.46-2.7.9Z',ramp(g,-2,2,1.1,3.8,tone,shadow),ink,.51);
       stroke(g,'M-1.94 2.37Q-1.48 3.86-.48 4.01M.05 3.9.63 4.59',rim,.32);
     }
-    if (pose!=='resting' && (sleeping || pose==='blink')) restingEyes(g);
+    if (pose!=='resting' && (sleeping || pose==='blink' || pose==='laugh')) restingEyes(g);
     else if (pose!=='resting') {
       const brow=worried ? 4 : raider ? 1 : child || feeling==='happy' ? 2 : look.head;
       line(g,browShapes[brow],shadow,beard ? .61 : .43);
@@ -1361,16 +1375,47 @@ window.ColonyIllustration = (() => {
     shape(g,'M0-.3Q5 5 0 6Q-5 5 0-.3Z','#5ccce5');
     oval(g,-.79,3,.54,1.13,'#dcfcff',.23);
   }
+  // The cached facade and the moving door share the same jamb and threshold.
+  const cabinPanel = new Path2D('M-8.4 6.7V-16.7H4V6.7Z');
+  function cabinDoor(g,plumbed,open=0) {
+    g.save();
+    g.translate(.2,-1);
+    g.scale(1.12,1.15);
+    if (open) {
+      paint(g,cabinPanel,'#342737',contour,1.3);
+      g.translate(-8.4,0);
+      g.transform(1-open*.86,open*.24,0,1,0,0);
+      g.translate(8.4,0);
+    }
+    paint(g,cabinPanel,plumbed ? ramp(g,-7,-15,4,7,'#92d6c6','#4d9d9e','#2d586d') :
+      ramp(g,-7,-15,4,7,'#f0b066','#bd7241','#83403a'),contour,1.18);
+    if (plumbed) {
+      stroke(g,'M-6 4V-14H1V4Z','#326172',.95);
+      shape(g,'M-2.4-14Q-9-6-2.4-5Q4-6-2.4-14Z','#b7faff');
+      stroke(g,'M-4-8Q-4-7-3-7','#ffffff',1.1);
+    } else {
+      stroke(g,'M-4.5-16V6M-.1-16V6','#8c4a34',.84);
+      stroke(g,'M-7-3H-4M-7 4H-4',contour,1.55);
+      stroke(g,'M-6 1L-5 3M-1-4V1','#e9a15d',.87);
+      shape(g,'M-.6-14Q-6-14-6-10Q-6-5-1-6Q.6-6 1-8Q-4-8-.6-14Z','#ffdf85','#653134',1);
+    }
+    stroke(g,'M-7-15.5H3M-7 5.4H3',plumbed?'#acdccc':'#f1ae60',1);
+    oval(g,2,-1,1.8,1.9,contour);
+    oval(g,2,-1.3,1.1,1.1,'#ffd77e');
+    g.restore();
+  }
   function outhouse(g,snow) {
-    shape(g,'M-8-7L-3-13 8-7V5L3 8H-8Z',burnish(g,'#f1bc72','#a35d39','#633748'));
-    shape(g,'M3-6L9-8V5L3 8Z','#593c4c');
-    shape(g,'M-7 7V-6H1V7Z',burnish(g,'#dfa05a','#b46d41','#774337'));
-    stroke(g,'M-4-5V6M-1-5V6','#8c5238',.8);
-    shape(g,'M-11-6L-4-15 6-16 11-8 3-6-4-11-9-4Z',burnish(g,'#88bd97','#477466','#364357'));
-    stroke(g,'M-10-6L-4-14 6-15 10-9',snow?'#e7f6fe':'#c3dca1',1.45);
-    shape(g,'M-2-5Q-6-4-5-1Q-4 1-1 0Q-4-1-2-5Z','#ffe495');
-    oval(g,0,3,1,1,'#ffdc86');
-    stroke(g,'M-7 7H2','#f1b66b',1.2);
+    shape(g,'M-10.6 8V-21L-2-29 10-23V5L6 8Z',burnish(g,'#f1bc72','#a35d39','#633748'));
+    shape(g,'M6-20L10-23V5L6 8Z','#58394b');
+    stroke(g,'M8-18V4M-10-19V6','#d8874f',.94);
+    cabinDoor(g,false);
+    stroke(g,'M-9 7.5H4.6','#efb568',1.1);
+    g.save();
+    g.translate(0,-3.5);
+    shape(g,'M-12-17L-3-28 4-30 12-20 7-17-2-25-10-15Z',ramp(g,-3,-28,3,-17,'#88bd97','#477466','#364357'));
+    stroke(g,'M-2-27L6.7-18M1-28L9-19','#294554',.94);
+    stroke(g,'M-11-17L-3-27.5 4-29.5 11-20',snow?'#e7f6fe':'#bdd890',snow?2.45:1.35);
+    g.restore();
   }
   function screen(g,snow) {
     shape(g,'M-10-8L-4-12 3-9 10-12V5L3 8-4 5-10 8Z',burnish(g,'#ffdc98','#c58950','#72444b'));
@@ -1388,12 +1433,14 @@ window.ColonyIllustration = (() => {
     oval(g,-2,-7,1,1.6,'#a7ffff');
   }
   function bath(g,snow) {
-    shape(g,'M-9-8L-4-12 9-10V5L4 8H-9Z',burnish(g,'#c2ffed','#468e99','#33405c'));
-    shape(g,'M4-7L9-10V5L4 8Z','#324964');
-    shape(g,'M-11-9L-6-14H8L11-10 4-6H-11Z',burnish(g,'#fff5cd','#c4d9d8','#7d83a4'));
-    stroke(g,'M-9-10L-5-13H8',snow?'#fff':'#fff7e2',1.4);
-    shape(g,'M-3-5Q-9 2-3 4Q3 3-3-5Z','#b7faff');
-    stroke(g,'M-8 6H3M2-3V2','#ffcf81',1.35);
+    shape(g,'M-10.6-23L-4-27 10-25V5L6 8H-10.6Z',burnish(g,'#c2ffed','#468e99','#33405c'));
+    shape(g,'M6-21L10-24V5L6 8Z','#324964');
+    stroke(g,'M8-20V2L10 3','#cc8050',1.65);
+    stroke(g,'M7-12H9M7 0H9','#ffda86',1.22);
+    cabinDoor(g,true);
+    shape(g,'M-11-25L-6-30H9L12-25 6-21H-11Z',ramp(g,0,-29,1,-21,'#fff5cd','#c4d9d8','#7d83a4'));
+    stroke(g,'M-10-25L-6-29H8',snow?'#fff':'#fff7e2',snow?2.4:1.4);
+    stroke(g,'M-10-24H5L10-26M-8 7.4H4','#ffcf81',1.3);
   }
   function stoneHearth(g,snow) {
     // Low fieldstone arch, broad hearthstone and a little terracotta flue.
@@ -2229,5 +2276,5 @@ window.ColonyIllustration = (() => {
     }
   }
 
-  return { station, landmarks, miniature, pasture, apparel, uniform, sleeve, travelBoot, bareFoot, bareArm, underclothes, finery, portal, cornice, footbridge, road, furrows, plants, sample, rack, placeSetting, herbs, pollen, pin, atlasEdge, lantern, bench, emblem, ramp, visage, expression, characterHead, restingEyes, cameo, fur, pack, weatherLight, snowPattern, snowColor, timber, sill, boards, bed, table, river, canopy, treeShadow, bush, strata };
+  return { station, landmarks, miniature, cabinDoor, pasture, apparel, uniform, sleeve, travelBoot, bareFoot, bareArm, underclothes, finery, portal, cornice, footbridge, road, furrows, plants, sample, rack, placeSetting, herbs, pollen, pin, atlasEdge, lantern, bench, emblem, ramp, visage, expression, characterHead, restingEyes, cameo, fur, pack, weatherLight, snowPattern, snowColor, timber, sill, boards, bed, table, river, canopy, treeShadow, bush, strata };
 })();

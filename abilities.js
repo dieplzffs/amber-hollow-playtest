@@ -51,6 +51,8 @@ window.ColonyAbilities = (() => {
     triageSweep: [['heart', -9, 5], ['heart', 10, -3], ['star', 0, -13]],
     secondCast: [['leaf', 12, 5], ['wind', -10, 9], ['star', 3, -12]],
     quietStalk: [['cloak', 2, 0], ['pine', -12, -5], ['leaf', 13, 10]],
+    trailReader: [['paw', -8, 7], ['paw', 6, -6], ['leaf', 13, 10]],
+    ambush: [['pine', -10, -5], ['paw', 7, 5], ['star', 11, -11]],
     herdMilk: [['flask', -9, 7], ['flask', 8, -2], ['sun', 8, -12]],
     riposte: [['shield', -6, 1], ['returnArc', 6, 0]],
     stoneReuse: [['hammer', -6, -4], ['beam', 8, 8], ['star', -14, 12]],

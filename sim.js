@@ -70,7 +70,7 @@
     cook: { name: 'Готовка', detail: 'Разделка, приготовление блюд и сушка мяса', icon: 'food' },
     heal: { name: 'Медицина', detail: 'Спасение раненых, лечение и сбор лекарственных трав', icon: 'meds' },
     forage: { name: 'Собирательство', detail: 'Ягоды, рыбалка, стоянки и дальние походы', icon: 'compass' },
-    hunt: { name: 'Охота', detail: 'Охота на отмеченных зверей', icon: 'hunt' },
+    hunt: { name: 'Охота', detail: 'Искать дичь, замечать следы, выслеживать и добывать зверей', icon: 'hunt' },
     tame: { name: 'Уход за животными', detail: 'Приручать зверей, отводить коз в загоны, кормить и доить', icon: 'goat' },
     craft: { name: 'Ремесло', detail: 'Плавка, камнеобработка и снаряжение', icon: 'hammer' },
     research: { name: 'Наука', detail: 'Работа за столом исследователя. Каждый участник получает опыт за свой вклад.', icon: 'compass' }
@@ -141,6 +141,8 @@
     ['cleanStrike', 'Точный удар', 'Редкая', 'По кабану с шансом 25% проходит двойной урон.', 'hunt'],
     ['fieldDress', 'Разделка на месте', 'Эпическая', 'После разделки добыча охотника даёт ещё 4 порции мяса.', 'hunt'],
     ['quietStalk', 'Тихое приближение', 'Обычная', 'Заяц или олень перестаёт убегать, когда охотник подкрадывается на три клетки.', 'hunt'],
+    ['trailReader', 'Чтение следов', 'Обычная', 'Шанс заметить след выше на 20 п. п. Различает старые отпечатки ещё 4 часа.', 'hunt'],
+    ['ambush', 'Засада', 'Редкая', 'После выслеживания первый удар по кабану наносит ещё 3 урона. На другую дичь охота начинается с половины прогресса.', 'hunt'],
     ['braceShield', 'Встречный блок', 'Обычная', 'Щит блокирует первый удар врага. Снова готов через 8 тактов без ударов.', 'combat'],
     ['sweep', 'Круговой удар', 'Редкая', 'В ближнем бою второй враг рядом получает 3 урона.', 'combat'],
     ['rally', 'Держать строй', 'Эпическая', 'Победа над врагом даёт +10 здоровья бойцу и союзникам в радиусе 3 клеток.', 'combat'],
@@ -292,7 +294,7 @@
     table: { name: 'Обеденный стол', cost: 5, time: 5, text: 'Место для еды. Поставьте рядом лавку, чтобы поселенцы могли сесть' },
     bench: { name: 'Лавка', cost: 1, time: 2, text: 'Одно место для еды рядом с обеденным столом. Под крышей улучшает настроение' },
     smelter: { name: 'Плавильня', cost: 8, material: 'stone', time: 9, text: 'Перерабатывает руду и древесину в металл' },
-    hearth: { name: 'Каменный очаг', cost: 2, material: 'stone', time: 4, text: 'Греет небольшую комнату без электричества. Нужны дрова и целая крыша' },
+    hearth: { name: 'Каменный очаг', cost: 2, material: 'stone', time: 4, text: 'В комнате даёт тепло. Вечером у очага можно собраться и во дворе. Оставьте рядом свободные места' },
     stove: { name: 'Медная жаровня', cost: 3, material: 'copper', time: 5, text: 'На тех же дровах греет большую комнату, чем очаг' },
     heater: { name: 'Обогреватель', cost: 3, material: 'iron', time: 6, text: 'Нагревает закрытую комнату до 20 °C. Нужна энергия' },
     cooler: { name: 'Охладитель', cost: 4, material: 'copper', time: 7, text: 'Охлаждает закрытую комнату до 24 °C. Нужна энергия' },
@@ -310,9 +312,9 @@
     researchBench: { name: 'Стол исследователя', cost: 6, time: 6, text: 'Исследователи изучают выбранный проект' },
     dryingRack: { name: 'Сушилка для мяса', cost: 4, time: 5, text: 'Сушит сырое мясо. В сухом месте сушёное мясо не портится' },
     cistern: { name: 'Бочка для полива', cost: 5, time: 5, text: 'Собирает дождь под открытым небом или наполняется рядом с водой. Поливает посевы в трёх клетках' },
-    latrine: {name:'Уборная',cost:3,time:4,text:'Одно место. Для уединения нужна ширма вплотную или отдельная комната. Умывальник рядом помогает поддерживать чистоту.'},
-    privacyScreen: {name:'Ширма',cost:2,time:2,text:'Скрывает соседнюю уборную от взглядов. Ставьте вплотную, по прямой.'},
-    washstand: {name:'Умывальник',cost:2,material:'stone',time:4,text:'Мытьё рук после посещения уборной в двух шагах без преград. Снижает загрязнение.'},
+    latrine: {name:'Уборная',cost:3,time:4,text:'Закрытая кабинка на одного человека. Дверь запирается изнутри. Умывальник в двух шагах позволяет вымыть руки.'},
+    privacyScreen: {name:'Ширма',cost:2,time:2,text:'За ширмой можно уединиться на природе, если нет свободной уборной. Оставьте рядом свободную клетку.'},
+    washstand: {name:'Умывальник',cost:2,material:'stone',time:4,text:'Мытьё рук после уборной и перед готовкой. Работает в двух шагах без преград.'},
     bathroom: {name:'Санузел',cost:3,material:'iron',time:7,text:'Кабинка со смывом, встроенным умывальником и водопроводом. Меньше времени на обслуживание.'},
     grave: { name: 'Могила', cost: 0, time: 4, text: 'Место для погребения одного поселенца' },
     blockWall: { name: 'Стена из блоков', cost: 2, material: 'blocks', time: 4, text: 'Ровная кладка из тёсаного камня' },
@@ -521,8 +523,22 @@
       detail: 'Удар по прямой через одну свободную клетку. 4 урона издалека, 6 вплотную.' },
     sling: { slot: 'weapon', name: 'Дозорная праща', item: 'дозорная праща', role: 'damage', icon: 'sling', cost: { wood: 6, stone: 4 }, time: 10,
       detail: 'На посту или по приказу атакует на расстоянии 2–5 клеток. 4 урона издалека, 3 вплотную. Стены и союзники перекрывают бросок.' },
-    staff: { slot: 'weapon', name: 'Посох лекаря', item: 'посох лекаря', role: 'heal', icon: 'meds', cost: { wood: 6, copper: 1 }, time: 8,
-      detail: 'На посту или по приказу лечит раненого союзника в пределах четырёх клеток.' }
+    staff: { slot: 'weapon', name: 'Посох лекаря', item: 'посох лекаря', role: 'heal', icon: 'meds', cost: { wood: 6, copper: 1 }, time: 8, roleResearch:'bronze',
+      detail: 'Восстанавливает 7 здоровья союзнику в пределах четырёх клеток.' },
+    willowStaff: { slot:'weapon', name:'Ивовый посох', item:'ивовый посох', role:'heal', family:'staff', icon:'meds',
+      cost:{wood:5}, time:6, healing:5, detail:'Восстанавливает 5 здоровья союзнику в пределах четырёх клеток.' },
+    towerShield: { slot:'weapon', name:'Окованный щит', item:'окованный щит', role:'tank', family:'buckler', icon:'shield',
+      cost:{wood:5,iron:3}, time:11, research:'ironwork', detail:'Блокирует половину урона каждые 2,5 игровых часа. Позволяет вызвать врага на себя.' },
+    warSling: { slot:'weapon', name:'Боевая праща', item:'боевая праща', role:'damage', family:'sling', icon:'sling',
+      cost:{wood:4,iron:2}, time:10, research:'ironwork', detail:'Железный снаряд наносит 6 урона с 2–5 клеток. Вплотную — 3 урона. Нужна свободная линия броска.' },
+    sunStaff: { slot:'weapon', name:'Янтарный посох', item:'янтарный посох', role:'heal', family:'staff', icon:'meds',
+      cost:{wood:5,copper:3,iron:1}, time:12, research:'clinics', healing:10, detail:'Восстанавливает 10 здоровья союзнику в пределах четырёх клеток.' }
+  };
+  const weaponKind = c => equipment[c?.gear]?.family ?? c?.gear;
+  const combatRoles = {
+    tank:{name:'Танк',hint:'Вызывает врагов на себя и блокирует удары.',weapons:['buckler','towerShield']},
+    heal:{name:'Хил',hint:'Держится за бойцами и лечит раненых с четырёх клеток.',weapons:['willowStaff','staff','sunStaff']},
+    damage:{name:'ДД',hint:'По цели вызова танка наносит на 3 урона больше. Для броска нужна свободная линия.',weapons:['sling','warSling']}
   };
   const weaponPerks = { coverLine: ['buckler'], braceShield: ['buckler'], interpose: ['buckler'], riposte: ['buckler'],
     pikeVolley: ['pike', 'sling'], breakStride: ['pike', 'sling'], measuredThrust: ['pike'], mendingLight: ['staff'] };
@@ -683,7 +699,7 @@
     return true;
   }
   const weather = { clear: 'Ясно', rain: 'Дождь', storm: 'Гроза', cold: 'Похолодание', fog: 'Туман', wind: 'Ветер', heat: 'Зной' };
-  const ailments = { fever: 'Лихорадка', frost: 'Обморожение', bruise: 'Ушиб' };
+  const ailments = { fever: 'Лихорадка', frost: 'Обморожение', bruise: 'Ушиб', poisoning: 'Пищевое отравление' };
   const focusLabels = { balanced: 'Баланс', wood: 'Древесина', farm: 'Пища', build: 'Стройка' };
   const rations = {
     full: { name: 'Полный паёк', text: 'Три трапезы в день, четыре в мороз.' },
@@ -1082,7 +1098,7 @@
     if (s.storageVersion !== 1) {
       const oldPiles = s.piles;
       s.piles = [];
-      for (const pile of oldPiles) addPile(s, pile.pos, pile.key, pile.amount, pile.urgent, pile.wear);
+      for (const pile of oldPiles) addPile(s, pile.pos, pile.key, pile.amount, pile.urgent, pile.wear, pile.badMeals);
       s.storageVersion = 1;
     }
     for (const c of s.colonists) if (c.dead && c.hp <= 0 && !c.body && s.tiles[c.pos]) leaveBody(s, c);
@@ -1114,6 +1130,7 @@
     connectOutlands(s);
     if (!s.outlandWildlife) addOutlandWildlife(s);
     separateStandingPeople(s, true);
+    migrateRoofs(s);
     if (!generatingMaps.has(s)) {
       if (s.valley) prepareFactions(s);
       // Older saves kept storage under blueprints until construction finished.
@@ -1279,7 +1296,7 @@
     const mode = modes[wantedMode].unlock && !meta.unlocked.includes(modes[wantedMode].unlock) ? 'valley' : wantedMode;
     const scenario = options.scenario === 'pioneers' ? 'pioneers' :
       Object.hasOwn(layouts, options.scenario) && meta.unlocked.includes(options.scenario) ? options.scenario : 'standard';
-    const s = { version: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, cropClock: 0, color: teamColors[0],
+    const s = { version: 1, roofVersion: 1, skillCurve: skillCurveVersion, seed: seed >>> 0, rng: seed >>> 0, tick: 0, cropClock: 0, color: teamColors[0],
       stock: { wood: 18, food: 16, meds: 2 },
       tiles: [], colonists: [], log: [], offers: [], bonds: {}, event: null, result: null,
       mode, scenario, profession: 'build', focus: 'balanced', rations: 'full', weather: 'clear', signal: null,
@@ -1381,6 +1398,12 @@
   const effects = new WeakMap();
   const workThisTick = new WeakMap();
   const workActivity = s => s.networkActivity ?? workThisTick.get(s) ?? [];
+  // Keep the visual handoff for one tick, including after the task or pile is gone.
+  function transferCargo(s, c, pos, lift, item, location) {
+    if (!item.amount || isBody(item.key)) return;
+    workThisTick.get(s)?.push({ actor:c.id, origin:c.pos, pos, job:lift ? 'haul' : 'deliver',
+      transfer:location, item:{ key:item.key, amount:item.amount } });
+  }
   function effect(s, pos, kind, label, also, actor, details) {
     if (!effects.has(s)) effects.set(s, []);
     const pending = effects.get(s);
@@ -1460,6 +1483,13 @@
     const via = person.stepVia ?? [];
     return start === person.pos && !via.length ? [start] : [start, ...via, person.pos];
   }
+  function restingInBed(s, person) {
+    if (!sleepFurniture(s.tiles[person.pos]?.type) || person.casualty || person.defense) return false;
+    if (person.outing?.kind === 'sleep') return person.outing.pos === person.pos && !Generations.infant(person);
+    const task = person.task;
+    return task?.pos === person.pos && !task.path?.length && !task.atFire && task.warmRoom == null &&
+      task.fireside == null && (task.job==='rest' || task.job==='convalesce' || task.job==='shelter' && task.asleep);
+  }
   function recordSettlerMotion(s, person) {
     const cells = motionCells(person);
     const previous = motionFrames.get(person);
@@ -1481,6 +1511,17 @@
     motionFrames.set(person, { tick: s.tick, cells, start, end, phase: phase % 1, firstFacing, lastFacing });
   }
   function settlerMotion(s, person, blend) {
+    // Plant both feet before the first stride, including in the position
+    // used for selection and camera tracking. Keep the same end of the walk.
+    let rise;
+    if (person.wakeFacing && sleepFurniture(s.tiles[person.from]?.type)) {
+      const duration = person.from === person.pos ? .94 : .39;
+      if (blend < duration) rise = blend / duration;
+      blend = Math.max(0, (blend-duration)/(1-duration));
+    }
+    // A brief outdoor stop fits inside the same half hour as a short walk.
+    if (person.lastRelief?.quick && person.lastRelief.tick===s.tick)
+      blend=Math.max(0,(blend-.4)/.6);
     const recorded = motionFrames.get(person);
     const frame = recorded?.tick === s.tick && recorded.cells.at(-1) === person.pos ? recorded : null;
     const cells = frame?.cells ?? motionCells(person);
@@ -1495,7 +1536,7 @@
     return {
       point: [from % W + (to % W - from % W) * fraction,
         Math.floor(from / W) + (Math.floor(to / W) - Math.floor(from / W)) * fraction],
-      moving: end > start && blend < 1, arrived: progress >= cells.length - 1,
+      moving: end > start && blend < 1, arrived: progress >= cells.length - 1, rise,
       phase: (frame?.phase ?? 0) + progress - start, facing, cells, segment
     };
   }
@@ -1593,7 +1634,8 @@
   function walkSteps(s, person, path, allows = pos => passable(s.tiles[pos]), fixedRate) {
     if (movementPaused(s,person)) return;
     const hauling = person.task?.job === 'haul' || person.task?.job === 'deliver';
-    const rate = (fixedRate ?? tempo(s, 'move') * (hauling ? tempo(s, 'haul') : 1)) * movementFactor(person);
+    const stride = (hauling || person.task?.score!=null) && rested(s,person) ? 4/3 : 1;
+    const rate = (fixedRate ?? tempo(s, 'move') * (hauling ? tempo(s, 'haul') : 1) * stride) * movementFactor(person);
     let credit = movementCredit(person, path[0]) + rate;
     let blocked;
     const whole = Math.round(credit);
@@ -1937,6 +1979,7 @@
     if (before === 'generator') delete tile.fueledAt;
     if (Climate.isFireplace(before)) {
       delete tile.fuel; delete tile.burning; delete tile.fireMode;
+      delete tile.firesideUntil;
     }
     if (Climate.isFireplace(type)) tile.fuel ??= 0;
     if (before === 'door') delete tile.ventMode;
@@ -2503,8 +2546,11 @@
   }
   function animalRestriction(s, animal, order) {
     if (s.result || !animal || animal.returnAt !== undefined || domesticated(animal)) return 'Животное недоступно.';
+    if (order==='hunt' && !inHuntSight(s,animal)) return 'Зверь скрылся. Ищите свежие следы.';
     if (animal.threat) return 'Цель враждебна. Поселенцы с работой «Бой» могут отбиваться.';
     if (animal.kind === 'wolf') return 'На волков отправляют дозор.';
+    if (order==='hunt' && distance(campPosition(s),animal.pos)>campHuntRange(s))
+      return 'Добыча слишком далеко. Предел погони · '+campHuntRange(s)+' кл. от лагеря.';
     const reachable = paths(s, campPosition(s));
     if (!neighbors(animal.pos).some(pos => reachable[pos] >= 0)) return 'К животному пока нет прохода.';
     if (['tame','watch','offer'].includes(order)) {
@@ -2538,6 +2584,8 @@
       delete animal.order;
       delete animal.foodHunt;
       delete animal.fieldHunt;
+      delete animal.lastSighting;
+      delete animal.huntStarted;
       delete animal.approach;
       delete animal.preferred;
       for (const c of s.colonists) if (c.task?.animal === id && c.task.job !== 'engage') c.task = null;
@@ -2560,56 +2608,416 @@
     }
     animal.order = order === 'hunt' ? order : 'tame';
     animal.handler = colonyId(s);
+    if (order==='hunt' && s.visionEnabled) animal.lastSighting=sighting(s,animal);
     return true;
   }
+  // A print records the cell the animal LEFT. Neither a destination nor a
+  // path to an unseen animal is available to the hunter.
+  const inHuntSight=(s,a)=>onMapAnimal(a) && (!s.visionEnabled || !!vision(s)?.visible[a.pos]);
+  const sighting=(s,a)=>({animal:a.id,kind:a.kind,pos:a.pos,tick:s.tick,until:s.tick+12});
+  const readerBonus=8;
+  // Distances count steps from home, not from the last sighting. One tick
+  // is half an hour. Each skill increase buys one more step and half an hour.
+  function huntLimits(c) {
+    const bonus=clamp((c?.skills?.hunt?.level ?? 1)-1,0,5);
+    return {search:16+bonus,pursuit:28+bonus};
+  }
+  function campHuntRange(s,fieldOnly=false) {
+    let reach=huntLimits().pursuit;
+    for (const c of foodHuntWorkers(campCrew(s)).hunters)
+      if (!fieldOnly || has(c,'trailButcher')) reach=Math.max(reach,huntLimits(c).pursuit);
+    return reach;
+  }
+  function huntStop(s,c,target,pos,path) {
+    const limit=c ? huntLimits(c).pursuit : campHuntRange(s,target.fieldHunt);
+    const camp=campPosition(s);
+    if (distance(camp,pos)>limit) return 'Добыча ушла слишком далеко';
+    if (path?.some(p=>distance(camp,p)>limit)) return 'Обход уведёт слишком далеко от лагеря';
+    // Let a stationary strike finish. If the quarry moves the clock still applies.
+    if (c && c.task?.animal===target.id && c.task.pos===pos && distance(c.pos,pos)<=1) return '';
+    if (target.huntStarted!=null && s.tick-target.huntStarted>=limit) return 'Время погони вышло';
+    if (c && (c.energy<20 || c.hunger>=48)) return 'Охотнику нужен отдых';
+    return '';
+  }
+  function hunterHome(s,c,reason) {
+    const pos=campGround(s), path=route(paths(s,c.pos,foodHazards(s)),c.pos,pos,false);
+    c.task=path?.length ? {job:'retreat',huntReturn:true,pos,path} : null;
+    const result=!path?' не может пройти в лагерь.':path.length?' возвращается в лагерь.':' уже в лагере.';
+    note(s,reason+'. '+c.name+result,path?'story':'bad','trails',{person:c.id});
+  }
+  function abandonGame(s,c,animal,reason) {
+    orderAnimal(s,animal.id,null);
+    if (c) hunterHome(s,c,reason);
+    else note(s,reason+'. Охота отменена.','story','trails');
+  }
+  const trailReader=c=>has(c,'trailReader') && workPriority(c,'hunt') && !c.casualty && !c.drafted;
+  function discoverTracks(s,crew) {
+    const prints=worldOf(s).gameTracks;
+    if (!s.visionEnabled || s.result || !prints?.length || guardingThreat(s)) return;
+    const hunters=crew.filter(c=>workPriority(c,'hunt') && !c.casualty && !c.drafted &&
+      !['rest','convalesce','shelter'].includes(c.task?.job));
+    if (!hunters.length) return;
+    const seat=colonyId(s), radius=sightRadius(s);
+    const announced=new Set();
+    for (const mark of prints) {
+      if (mark.foundBy?.[seat]!=null) continue;
+      for (const c of hunters) {
+        const reader=has(c,'trailReader');
+        if (s.tick>=mark.until && !reader) continue;
+        const d2=(c.pos%W-mark.pos%W)**2+(Math.floor(c.pos/W)-Math.floor(mark.pos/W))**2;
+        if (d2>radius*radius) continue;
+        const tracking=c.task?.tracking===mark.animal;
+        const skill=Math.min(30,6*((c.skills.hunt?.level ?? 1)-1));
+        const searching=c.task?.scouting && !c.task.returning;
+        const chance=(d2<=9?40:15)+skill+(reader?20:0)+(tracking?25:searching?30:0)-(s.tick-mark.tick>=4?10:0);
+        // A hunter gets one fixed roll per print. Closing the distance can
+        // beat it. Waiting, reloading or toggling work cannot reroll it.
+        const seed=s.seed ^ Math.imul(c.id+1,374761393) ^ Math.imul(mark.animal+1,668265263);
+        if (valleySample(seed,mark.pos,mark.tick)*100>=Math.min(95,chance)) continue;
+        (mark.foundBy ??= {})[seat]=c.name;
+        if (!s.autoColony && !tracking && !announced.has(mark.animal)) {
+          announced.add(mark.animal);
+          if (!s.animals.some(a=>a.id===mark.animal && inHuntSight(s,a)))
+            effect(s,mark.pos,'bonus','След! · '+c.name);
+        }
+        break;
+      }
+    }
+  }
+  function visibleTracks(s) {
+    if (!s.visionEnabled || s.result) return [];
+    const prints=worldOf(s).gameTracks;
+    if (!prints?.length) return [];
+    const sight=vision(s), extra=campCrew(s).some(trailReader) ? readerBonus : 0;
+    const readable=[];
+    for (const mark of prints) {
+      if (!sight.visible[mark.pos] || s.tick>=mark.until+extra) continue;
+      // Clients receive only their own finder. Keep other camps' discoveries
+      // out of both the projection and any orders copied from a print.
+      const {foundBy,...print}=mark;
+      const finder=print.finder ?? foundBy?.[colonyId(s)];
+      if (finder!=null) readable.push({...print,finder});
+    }
+    return readable;
+  }
+  function huntSigns(s,prints=visibleTracks(s)) {
+    const latest=new Map();
+    for (const mark of prints) latest.set(mark.animal,mark);
+    if (!latest.size) return [];
+    for (const a of s.animals) if (latest.has(a.id) && inHuntSight(s,a)) latest.delete(a.id);
+    for (const hunt of s.huntSearches ?? []) latest.delete(hunt.animal);
+    return [...latest.values()].sort((a,b)=>b.tick-a.tick || a.animal-b.animal);
+  }
+  function finishSearch(s,hunt,reason) {
+    s.huntSearches.splice(s.huntSearches.indexOf(hunt),1);
+    const hunter=s.colonists.find(c=>c.task?.tracking===hunt.animal);
+    if (hunter) hunter.task=null;
+    if (reason) {
+      const report=species[hunt.kind].name+' · '+reason;
+      if (hunter) hunterHome(s,hunter,report);
+      else note(s,report,'story','trails',{pos:hunt.pos});
+    }
+  }
+  function trackGame(s,id,tick) {
+    if (s.result || !Number.isInteger(id)) return false;
+    const hunt=s.huntSearches?.find(h=>h.animal===id);
+    if (tick===null) {
+      if (!hunt) return false;
+      finishSearch(s,hunt);
+      return true;
+    }
+    if (hunt || guardingThreat(s)) return false;
+    const mark=huntSigns(s).find(m=>m.animal===id && m.tick===tick);
+    if (!mark || distance(campPosition(s),mark.pos)>campHuntRange(s)) return false;
+    (s.huntSearches ??= []).push({...mark});
+    return true;
+  }
+  function followTracks(s) {
+    if (s.result) return;
+    const crew=campCrew(s);
+    for (const animal of s.animals) {
+      if (animal.order!=='hunt' || (animal.handler ?? -1)!==colonyId(s)) continue;
+      const hunter=crew.find(c=>c.task?.job==='hunt' && c.task.animal===animal.id);
+      if (inHuntSight(s,animal)) {
+        const reason=huntStop(s,hunter,animal,animal.pos);
+        if (reason) {
+          abandonGame(s,hunter,animal,reason);
+          continue;
+        }
+        if (s.visionEnabled) animal.lastSighting=sighting(s,animal);
+        continue;
+      }
+      const last=animal.lastSighting;
+      const hunt=last && {...last,foodHunt:animal.foodHunt,fieldHunt:animal.fieldHunt,huntStarted:animal.huntStarted};
+      orderAnimal(s,animal.id,null);
+      if (!hunt) continue;
+      (s.huntSearches ??= []).push(hunt);
+      if (hunter) hunter.task={job:'hunt',tracking:hunt.animal,pos:hunt.pos,path:[],work:0};
+      note(s,'Добыча скрылась · '+species[hunt.kind].name+'. Ищем следы.','story','trails',{pos:hunt.pos});
+    }
+    if (!s.huntSearches?.length) return;
+    const prints=visibleTracks(s);
+    for (const hunt of [...s.huntSearches]) {
+      const hunter=crew.find(c=>c.task?.tracking===hunt.animal);
+      if (guardingThreat(s) || hunt.foodHunt && !foodHuntEnabled(s)) {
+        finishSearch(s,hunt,'поиск остановлен'); continue;
+      }
+      const seen=s.animals.find(a=>a.id===hunt.animal && inHuntSight(s,a));
+      if (seen) {
+        const path=hunter && findPath(s,hunter.pos,seen.pos,true);
+        const reason=huntStop(s,hunter,hunt,seen.pos,path);
+        if (reason || hunter && !path) { finishSearch(s,hunt,reason || 'путь к добыче перекрыт'); continue; }
+        if (seen.order || domesticated(seen) || !orderAnimal(s,seen.id,'hunt')) {
+          finishSearch(s,hunt,'охота больше недоступна'); continue;
+        }
+        if (hunt.foodHunt) seen.foodHunt=true;
+        if (hunt.fieldHunt) seen.fieldHunt=true;
+        if (hunt.huntStarted!=null) seen.huntStarted=hunt.huntStarted;
+        finishSearch(s,hunt);
+        if (path) {
+          hunter.task={job:'hunt',animal:seen.id,pos:seen.pos,path,work:0,tracked:true};
+          if (s.tick>=(hunter.nextTrackingXp ?? 0)) {
+            award(s,hunter,'hunt',1);
+            hunter.nextTrackingXp=s.tick+DAY;
+          }
+          effect(s,hunter.pos,'bonus','По следу!');
+          note(s,hunter.name+' снова видит цель · '+animalName(seen)+'.','good','trails',{person:hunter.id});
+        }
+        continue;
+      }
+      if (rainy(s)) hunt.until-=s.weather==='storm'?2:1;
+      for (const mark of prints) if (mark.animal===hunt.animal && mark.tick>hunt.tick) Object.assign(hunt,mark);
+      const reason=huntStop(s,hunter,hunt,hunt.pos);
+      if (reason) { finishSearch(s,hunt,reason); continue; }
+      if (s.tick>=hunt.until) {
+        if (!crew.some(trailReader) || s.tick>=hunt.until+readerBonus) {
+          finishSearch(s,hunt,'след остыл'); continue;
+        }
+        if (hunter && !trailReader(hunter)) { hunter.task=null; continue; }
+      }
+      if (!hunter) continue;
+      const task=hunter.task;
+      if (task.pos!==hunt.pos || !task.path.length) {
+        if (distance(hunter.pos,hunt.pos)<=1) { finishSearch(s,hunt,'след оборвался'); continue; }
+        task.pos=hunt.pos;
+        task.path=findPath(s,hunter.pos,hunt.pos,true);
+        if (!task.path) finishSearch(s,hunt,'путь к следу перекрыт');
+      }
+    }
+  }
+  const foodHuntEnabled = s => s.foodHunt ?? true;
   function setFoodHunt(s, enabled) {
-    if (s.result || typeof enabled !== 'boolean' || !!s.foodHunt === enabled) return false;
+    if (s.result || typeof enabled !== 'boolean' || s.foodHunt === enabled) return false;
     s.foodHunt = enabled;
-    if (!enabled) for (const animal of s.animals) if (animal.foodHunt) orderAnimal(s, animal.id, null);
+    if (!enabled) {
+      if (s.huntOuting?.auto) setHuntOuting(s,false);
+      for (const animal of s.animals) if (animal.foodHunt) orderAnimal(s, animal.id, null);
+      for (const hunt of [...(s.huntSearches ?? [])]) if (hunt.foodHunt) finishSearch(s,hunt);
+    }
     return true;
   }
-  const foodHuntRadius = 16;
+  const nearbyFoodRadius = 16;
+  function huntOutingBlock(s) {
+    if (s.result || !s.visionEnabled) return 'Поиск недоступен.';
+    if (guardingThreat(s)) return 'Дождитесь отбоя тревоги.';
+    if (unsafeOuting(s)) return 'Для выхода нужен светлый день без грозы и сильной жары.';
+    if (s.huntSearches?.length || activeAnimals(s).some(a=>a.order==='hunt')) return 'Уже есть цель для охоты.';
+    if (!foodHuntWorkers(campCrew(s)).hunters.length) return 'Назначьте охотника в работах.';
+    return '';
+  }
+  function setHuntOuting(s,enabled) {
+    if (s.result || typeof enabled!=='boolean' || !!s.huntOuting===enabled) return false;
+    if (!enabled) {
+      if (s.huntOuting.recall) return false;
+      if (s.huntOuting.hunter==null) delete s.huntOuting;
+      else s.huntOuting.recall=true;
+      return true;
+    }
+    if (huntOutingBlock(s)) return false;
+    s.huntOuting={until:s.tick+16};
+    return true;
+  }
+  // Select an edge of the hunter's own view. Score only known terrain
+  // and unexplored space beyond it, never the positions of hidden prey.
+  function gameLookout(s,c) {
+    const radius=sightRadius(s), camp=campPosition(s), sight=vision(s);
+    const range=huntLimits(c).search;
+    const previous=paths(s,c.pos,foodHazards(s));
+    let best, score=-Infinity;
+    for (let dy=-radius;dy<=radius;dy++) for (let dx=-radius;dx<=radius;dx++) {
+      const d2=dx*dx+dy*dy;
+      if (d2>radius*radius || d2<9) continue;
+      const pos=c.pos+dx+dy*W;
+      if (!sight.visible[pos] || pos%W!==c.pos%W+dx || distance(camp,pos)>range ||
+          !standable(s.tiles[pos],s.tiles) || !availableTo(s,pos) || s.tiles[pos].order ||
+          previous[pos]<0 || previous.steps[pos]>10 || workCellTaken(s,c,pos)) continue;
+      const edge=neighbors(pos);
+      const novelty=edge.filter(p=>!exploredCell(s,p)).length;
+      const cover=edge.some(p=>sight.visible[p] && ['tree','pond','fishing'].includes(s.tiles[p].type));
+      const value=novelty*5+(cover?3:0)+distance(camp,pos)*.5+d2/16+
+        valleySample(s.seed,pos,s.tick)-(s.lastLookout===pos?10:0);
+      if (value<=score) continue;
+      const path=route(previous,c.pos,pos,false);
+      if (!path || path.some(p=>!sight.visible[p] || distance(camp,p)>range)) continue;
+      best={path,pos};
+      score=value;
+    }
+    return best;
+  }
+  function updateHuntOuting(s,group) {
+    const outing=s.huntOuting;
+    if (!outing) return;
+    if (outing.hunter!=null && !group.some(c=>c.id===outing.hunter && c.task?.scouting)) {
+      delete s.huntOuting;
+      return;
+    }
+    if (outing.recall) return;
+    const reason=huntOutingBlock(s);
+    if (reason || s.tick>=outing.until) {
+      if (outing.hunter==null) note(s,reason || 'Никто не успел выйти на охоту.','story','trails');
+      else if (!reason) outing.timedOut=true;
+      setHuntOuting(s,false);
+    }
+  }
+  function scoutForGame(s,c,task) {
+    const outing=s.huntOuting;
+    if (!outing) { c.task=null; return; }
+    const range=huntLimits(c).search;
+    if (outing.hunter==null) {
+      outing.hunter=c.id;
+      outing.huntStarted=s.tick;
+      outing.until=s.tick+range;
+    }
+    const blocked=foodHazards(s);
+    const cutOff=task.path.some(p=>!passable(s.tiles[p]) || blocked.has(p) ||
+      !task.returning && distance(campPosition(s),p)>range);
+    if (!task.returning && !outing.recall && !cutOff && c.energy>=25 && c.hp>=50 && c.hunger<48) {
+      if (takeNearbyGame(s,outing.fieldOnly,outing.auto,c)) {
+        delete s.huntOuting;
+        return;
+      }
+      if (!task.path.length && task.legs<4) {
+        const next=gameLookout(s,c);
+        if (next) {
+          Object.assign(task,next);
+          task.legs++;
+          s.lastLookout=next.pos;
+        }
+      }
+      if (task.path.length) { walkSteps(s,c,task.path); return; }
+    }
+    if (!task.returning || cutOff) {
+      if (!task.returning) {
+        const reason=outing.timedOut?'Зайцев и оленей не нашли за отведённое время':outing.recall?'Поиск остановлен':cutOff?'Дорога перекрыта':
+          task.path.length?'Нужен отдых':task.legs?'Зайцев и оленей не нашли':'Нет безопасного пути для поиска';
+        note(s,reason+'. '+c.name+' возвращается в лагерь.','story','trails',{person:c.id});
+      }
+      outing.recall=task.returning=true;
+      task.pos=campGround(s);
+      task.path=route(paths(s,c.pos,blocked),c.pos,task.pos,false);
+      if (!task.path) note(s,c.name+' не может пройти в лагерь.','bad','trails',{person:c.id});
+    }
+    if (task.path?.length) walkSteps(s,c,task.path);
+    if (!task.path?.length) { delete s.huntOuting; c.task=null; }
+  }
   function foodHuntWorkers(crew) {
     const workers = crew.filter(c => !c.casualty && !c.drafted);
     const hunters = workers.filter(c => workPriority(c, 'hunt'));
     return { hunters, cook: workers.some(c => workPriority(c, 'cook')), fieldHunter: hunters.some(c => has(c, 'trailButcher')) };
   }
   function foodHuntStatus(s, crew, workers) {
-    if (!s.foodHunt || s.result) return 'off';
+    if (!foodHuntEnabled(s) || s.result) return 'off';
     if (guardingThreat(s)) return 'danger';
+    if (s.huntOuting) return 'scouting';
     crew ??= campCrew(s);
     workers ??= foodHuntWorkers(crew);
-    if (!workers.fieldHunter && !buildings(s, 'butcherTable')) return 'butcher';
     if (!workers.hunters.length) return 'hunter';
-    if (!workers.fieldHunter && !workers.cook) return 'cook';
-    if (activeAnimals(s).some(animal => animal.order === 'hunt') || !workers.fieldHunter && carcassCount(s)) return 'processing';
+    if (s.huntSearches?.length || activeAnimals(s).some(animal => animal.order === 'hunt')) return 'processing';
     const camp = campPosition(s), reserve = s.stock.food + mealCount(s);
-    if (reserve >= crew.length * 2) return 'covered';
+    const target = crew.length * 8;
+    if (reserve >= target) return 'covered';
     const nearby = s.piles.reduce((total, pile) => total +
-      (stockKey(pile.key) === 'food' && distance(camp, pile.pos) <= foodHuntRadius ? pile.amount : 0), 0);
-    if (reserve + nearby >= crew.length * 2) return 'covered';
-    return s.tick < (s.foodHuntAt ?? 0) ? 'rest' : 'looking';
+      (stockKey(pile.key) === 'food' && distance(camp, pile.pos) <= nearbyFoodRadius ? pile.amount : 0), 0);
+    if (reserve + nearby >= target) return 'covered';
+    if (s.tick < (s.foodHuntAt ?? 0)) return 'rest';
+    if (unsafeOuting(s)) return 'weather';
+    const dedicated=workers.hunters.some(c=>workPriority(c,'hunt')===1);
+    if (!dedicated && !workers.fieldHunter && !buildings(s,'butcherTable')) {
+      // When the crew has another food source, finish the first shelter
+      // and bring in the next crop before sending a generalist into the woods.
+      if (reserve+nearby>=crew.length && shelters(s)<crew.length &&
+          [...orderedPositions(s)].some(pos=>['wall','door','roof','bed','sleepSpot'].includes(blueprint(s.tiles[pos])))) return 'building';
+      if (crew.some(c=>!c.casualty && workPriority(c,'farm'))) {
+        const fields=crops.flatMap(type=>[...tilePositions(s,type)]).filter(pos=>
+          distance(pos,camp)<=nearbyFoodRadius && !hasObjectOrder(s.tiles[pos]));
+        // A long blind search can cost a small crew the harvest. A fresh
+        // print gives them a lead worth checking before it disappears.
+        if (fields.length>=Math.max(2,crew.length-1) && fields.some(pos=>cropNeedsSowing(s.tiles[pos]) ||
+            cropRemaining(s,s.tiles[pos])<=DAY/2) && !visibleTracks(s).some(mark=>
+              ['rabbit','deer'].includes(mark.kind) && mark.until>s.tick && distance(camp,mark.pos)<=campHuntRange(s))) return 'harvest';
+      }
+    }
+    return 'looking';
   }
   function scheduleFoodHunt(s) {
-    if (!s.foodHunt || s.result) return;
+    if (!foodHuntEnabled(s) || s.result) return;
     const crew = campCrew(s), workers = foodHuntWorkers(crew), status = foodHuntStatus(s, crew, workers);
-    if (status === 'danger') for (const animal of s.animals) if (animal.foodHunt) orderAnimal(s, animal.id, null);
+    if (status === 'danger' || status==='processing' && unsafeOuting(s)) {
+      for (const animal of s.animals) if (animal.foodHunt && (status==='danger' || animal.huntStarted==null))
+        orderAnimal(s, animal.id, null);
+    }
     if (status !== 'looking') return;
-    const camp = campPosition(s), field = paths(s, camp), animals = activeAnimals(s);
-    const butcher = workers.cook && [...tilePositions(s, 'butcherTable')].some(pos => !s.tiles[pos].order &&
-      routeEnd(field, pos, outsideBuilding(buildingCells(s, pos))) !== undefined);
-    const fieldOnly = !butcher || workers.fieldHunter && carcassCount(s) > 0;
-    if (fieldOnly && !workers.fieldHunter) return;
-    const danger = animals.filter(activeHostile);
+    const fieldOnly = workers.fieldHunter && (!canProcessGame(s,workers) || carcassCount(s)>0);
+    if (!takeNearbyGame(s,fieldOnly,true) && setHuntOuting(s,true)) {
+      Object.assign(s.huntOuting,{auto:true,fieldOnly});
+      s.foodHuntAt=s.tick+DAY;
+      note(s,'Пополняем запасы. Охотник проверит окрестности лагеря.','story','trails');
+    }
+  }
+  function canProcessGame(s,workers=foodHuntWorkers(campCrew(s))) {
+    if (!workers.cook || !buildings(s,'butcherTable')) return false;
+    const field=paths(s,campPosition(s));
+    return [...tilePositions(s,'butcherTable')].some(pos=>!s.tiles[pos].order &&
+      routeEnd(field,pos,outsideBuilding(buildingCells(s,pos)))!==undefined);
+  }
+  function takeNearbyGame(s,fieldOnly,auto,hunter) {
+    const camp=campPosition(s), animals=activeAnimals(s);
+    const reach=hunter ? huntLimits(hunter).pursuit : campHuntRange(s,fieldOnly);
+    const danger = animals.filter(a=>activeHostile(a) && inHuntSight(s,a));
+    let access;
+    const pathTo=pos=>{
+      if (!hunter) return [];
+      const path=route(access ??= paths(s,hunter.pos,foodHazards(s)),hunter.pos,pos,true);
+      return path && !path.some(p=>distance(camp,p)>reach) ? path : null;
+    };
     const prey = animals.filter(animal => ['rabbit', 'deer'].includes(animal.kind) && !animal.order && !animal.threat &&
-      !domesticated(animal) && distance(camp, animal.pos) <= foodHuntRadius && !danger.some(enemy => distance(enemy.pos, animal.pos) < 5))
+      !domesticated(animal) && distance(camp, animal.pos) <= reach && inHuntSight(s,animal) && !danger.some(enemy => distance(enemy.pos, animal.pos) < 5))
       .sort((a, b) => distance(camp, a.pos) - distance(camp, b.pos) || a.id - b.id);
-    const animal = prey.find(candidate => orderAnimal(s, candidate.id, 'hunt'));
-    if (!animal) return;
-    animal.foodHunt = true;
+    let path;
+    const animal = prey.find(candidate => (path=pathTo(candidate.pos)) && orderAnimal(s, candidate.id, 'hunt'));
+    if (!animal) {
+      const mark=huntSigns(s).find(m=>['deer','rabbit'].includes(m.kind) && distance(camp,m.pos)<=reach &&
+        !danger.some(enemy=>distance(enemy.pos,m.pos)<5) && (m.until>s.tick ||
+          (hunter ? trailReader(hunter) : campCrew(s).some(c=>trailReader(c) && (!fieldOnly || has(c,'trailButcher'))))) &&
+        (path=pathTo(m.pos)));
+      if (!mark || !trackGame(s,mark.animal,mark.tick)) return false;
+      Object.assign(s.huntSearches.at(-1),{foodHunt:!!auto,fieldHunt:!!fieldOnly});
+      if (hunter) {
+        s.huntSearches.at(-1).huntStarted=s.huntOuting.huntStarted;
+        hunter.task={job:'hunt',tracking:mark.animal,pos:mark.pos,path,work:0};
+      }
+      if (auto) s.foodHuntAt=s.tick+DAY;
+      note(s,hunter?hunter.name+' берёт след.':'Охотники ищут дичь по следам.','story','trails',{pos:mark.pos});
+      return true;
+    }
+    if (hunter) {
+      animal.huntStarted=s.huntOuting.huntStarted;
+      hunter.task={job:'hunt',animal:animal.id,pos:animal.pos,path,work:0};
+    }
+    if (auto) { animal.foodHunt=true; s.foodHuntAt=s.tick+DAY; }
     if (fieldOnly) animal.fieldHunt = true;
-    s.foodHuntAt = s.tick + DAY;
-    note(s, 'Запас пищи мал. Отмечена охота рядом с лагерем.', 'story', 'trails');
+    note(s,hunter?hunter.name+' замечает добычу · '+animalName(animal)+'.':'Охота для запасов · '+animalName(animal)+'.', 'story', 'trails');
+    return true;
   }
   function milkReady(s, animal) {
     if (animal.kind !== 'goat' || animal.pen === undefined || s.tick < (animal.milkAt ?? 0) || s.stock.food >= protectedFood(s)) return false;
@@ -2623,6 +3031,11 @@
     return forward.length ? forward : available;
   }
   function stepAnimal(s, animal, pos, occupied) {
+    if (s.visionEnabled && pos!==animal.pos && !animal.threat && wildlifeHabitat[animal.kind] && !domesticated(animal)) {
+      const mark=sighting(s,animal);
+      if (s.weather==='cold') mark.until+=6;
+      (s.gameTracks ??= []).push(mark);
+    }
     occupied.delete(animal.pos);
     if (pos !== animal.pos) animal.facing = settlerFacing(animal, pos);
     if (standable(s.tiles[pos], s.tiles)) delete animal.transitFrom;
@@ -2766,6 +3179,11 @@
     stepAnimal(s, animal, pos, occupied);
   }
   function moveAnimals(s) {
+    if (s.gameTracks?.length) {
+      const wash=s.weather==='storm' ? 2 : s.weather==='rain' ? 1 : 0;
+      if (wash) for (const mark of s.gameTracks) mark.until-=wash;
+      s.gameTracks=s.gameTracks.filter(mark=>s.tick<mark.until+readerBonus);
+    }
     const animals = s.animals.filter(onMapAnimal);
     const wild = animals.filter(animal => !animal.threat && !domesticated(animal));
     const occupied = new Set(animals.map(animal => animal.pos));
@@ -3037,6 +3455,7 @@
   function stopAttack(s, ids) {
     let stopped = 0;
     for (const c of campCrew(s)) if (ids.includes(c.id) && c.task?.job === 'engage') {
+      if (c.task.autoDefense && guardingThreat(s)) (s.threats.active.stoodDown ??= []).push(c.id);
       c.task = null;
       delete c.defense;
       clearTactics(c);
@@ -3052,8 +3471,8 @@
     let ordered = 0;
     for (const c of campCrew(s)) {
       if (!ids.includes(c.id) || !canPursue(s, c) || c === enemy.person ||
-          c.task?.job === 'engage' && c.combatFocus === enemy.id) continue;
-      const allies = c.gear === 'sling' ? alliesInLine(s, c) : null;
+          c.task?.job === 'engage' && c.task.manual && c.combatFocus === enemy.id) continue;
+      const allies = weaponKind(c) === 'sling' ? alliesInLine(s, c) : null;
       const path = canStrikeHostile(s, c, enemy, allies) ? [] : findPath(s, c.pos, enemy.pos, true);
       if (!path) continue;
       dropCarried(s, c);
@@ -3076,10 +3495,29 @@
     return ordered;
   }
   const guardingThreat = s => !s.result && s.threats?.active && s.threats.active.phase !== 'retreat';
+  const attackResponse = c => c.attackResponse ?? 'fight';
+  const readyToFight = c => attackResponse(c)==='fight' && workPriority(c,'combat') && c.hp>=27 && c.energy>=14 && !isRecovering(c);
+  function endResponse(c) {
+    if (!c.task?.autoDefense) return;
+    clearTactics(c);
+    c.task=null;
+    delete c.defense;
+  }
+  function setAttackResponse(s,id,response) {
+    const c=living(s).find(person=>person.id===id);
+    if (!c || !['fight','flee'].includes(response) || attackResponse(c)===response) return false;
+    c.attackResponse=response;
+    const threat=s.threats?.active;
+    if (threat?.stoodDown) threat.stoodDown=threat.stoodDown.filter(person=>person!==id);
+    endResponse(c);
+    if (c.task?.job==='hide' || response==='flee' && c.task?.autoPost) c.task=null;
+    if (!c.drafted && !committed(c) && c.task?.job!=='guard') delete c.defense;
+    return true;
+  }
   function canGuard(s, c) {
     return !committed(c) && !c.dead && !c.casualty && !c.drafted && !isRecovering(c) && c.patrol === undefined && !journeyOf(s, c) &&
       c.hp >= 45 && c.energy >= 24 && workPriority(c, 'combat') &&
-      !['heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'move', 'engage'].includes(c.task?.job);
+      (c.task?.autoDefense || !['heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'move', 'engage'].includes(c.task?.job));
   }
   function availableGuards(s) {
     return guardingThreat(s) ? campCrew(s).filter(c => canGuard(s, c)) : [];
@@ -3094,12 +3532,20 @@
   function releaseGuard(s) {
     let released = 0;
     for (const c of s.colonists) if (c.task?.job === 'guard') {
+      if (c.task.watch) c.watchRecall = Math.floor(s.tick / DAY);
       c.task = null;
       clearTactics(c);
       released++;
     }
     delete s.guardPoint;
     return released;
+  }
+  function standDown(s) {
+    releaseGuard(s);
+    for (const c of s.colonists) {
+      endResponse(c);
+      if (c.task?.job==='hide') c.task=null;
+    }
   }
   const guardPlanPosts = s => s.guardPlan?.posts ?? [];
   const shelterGround = (s, pos, indoors) => {
@@ -3135,21 +3581,21 @@
   function raidShelterStatus(s) {
     const pos = s.guardPlan?.shelter;
     if (pos === undefined) return null;
-    const refugees = campCrew(s).filter(person => person.task?.job === 'hide');
+    const refugees = campCrew(s).filter(person => person.task?.job === 'hide' && !person.task.autoDefense);
     const sheltered = refugees.filter(person => person.task.pos === person.pos).length;
     return { pos, slots: raidShelterCells(s, pos).length, sheltered, moving: refugees.length - sheltered };
   }
-  function routeCivilians(s, crew) {
+  function routeCivilians(s, crew, directAttack) {
     const anchor = s.guardPlan?.shelter;
     if (anchor === undefined) return;
     const threat = guardingThreat(s) ? s.threats.active : null;
-    const cells = threat ? raidShelterCells(s, anchor) : [];
+    const cells = threat || directAttack ? raidShelterCells(s, anchor) : [];
     const warning = threat?.phase === 'warning' ? threat.until - s.tick : 0;
     const planned = new Set(guardPlanPosts(s).map(post => post.id));
     const holdsPost = person => {
       if (person.task?.withdrew) return false;
       if (person.task?.job === 'guard') return person.hp >= 27 && person.energy >= 14 && workPriority(person, 'combat');
-      return planned.has(person.id) && canGuard(s, person);
+      return readyToFight(person) && (!planned.has(person.id) || canGuard(s,person) || person.task?.autoDefense);
     };
     const unsafe = cells.length ? rescueHazards(s) : null;
     const available = new Set(cells.filter(pos => !unsafe.has(pos)));
@@ -3162,7 +3608,7 @@
     }
     for (const person of crew) {
       const task = person.task;
-      if (task?.job !== 'hide') continue;
+      if (task?.job !== 'hide' || task.autoDefense) continue;
       if (holdsPost(person) || !available.has(task.pos) || task.path.some(pos => unsafe.has(pos) || !passable(s.tiles[pos]))) {
         person.task = null;
       } else available.delete(task.pos);
@@ -3172,6 +3618,7 @@
       if (committed(person) || person.drafted || person.casualty || holdsPost(person) || person.patrol !== undefined || journeyOf(s, person)) continue;
       const withdrew = planned.has(person.id) || person.task?.job === 'guard';
       if (person.task?.job === 'guard') person.task = null;
+      if (person.task?.autoDefense) endResponse(person);
       const onFloor = person.task?.job === 'shelter' && s.warmRoom !== undefined && bareGround(s.tiles[person.task.pos]);
       if (rescueProtectedJobs.has(person.task?.job) || person.task?.job === 'hide' ||
           person.task?.job === 'shelter' && !onFloor) continue;
@@ -3189,6 +3636,104 @@
         break;
       }
       if (!available.size) break;
+    }
+  }
+  function escapeAttack(s,c,enemies,occupied) {
+    // Keep an open escape route even when there is no designated shelter.
+    const gap = pos => Math.min(...enemies.map(enemy=>distance(enemy.pos,pos)));
+    if (c.task?.autoDefense && c.task.job==='hide' && gap(c.task.pos)>=6 &&
+        c.task.path.every(pos=>passable(s.tiles[pos]) && gap(pos)>1)) return;
+    const blocked = new Set(enemies.map(enemy=>enemy.pos));
+    for (const fire of s.fires ?? []) blocked.add(fire.pos);
+    const routes = localDistances(s,c.pos,8,true,blocked);
+    let dest=c.pos, best=-Infinity;
+    for (const [pos,steps] of routes) {
+      if (!standable(s.tiles[pos],s.tiles) || pos!==c.pos && occupied.has(pos)) continue;
+      const score = Math.min(7,gap(pos))*5 - steps - distance(pos,campPosition(s))*.2;
+      if (score>best) { best=score; dest=pos; }
+    }
+    const path=[];
+    for (let pos=dest; pos!==c.pos;) {
+      path.push(pos);
+      pos=neighbors(pos).filter(p=>routes.get(p)===routes.get(pos)-1).sort((a,b)=>gap(b)-gap(a))[0];
+    }
+    occupied.add(dest);
+    delete c.defense;
+    c.task={job:'hide',autoDefense:true,pos:dest,path:path.reverse()};
+  }
+  function challengedByAlly(s,enemy,crew) {
+    return enemy.challengeUntil>s.tick && crew.some(ally=>ally.id===enemy.challengedBy &&
+      !ally.casualty && weaponKind(ally)==='buckler' && canUseTactic(s,ally) && canChallenge(s,ally,enemy));
+  }
+  function respondToAttack(s,crew,hostiles) {
+    const alarm = s.threats.active?.phase==='attack';
+    const enemies = alarm ? hostiles.filter(a=>ourThreat(s,a) && activeHostile(a) && tacticVisible(s,a)) : [];
+    // Only a deliberate attack on this colony warrants fighting a visitor.
+    for (const other of colonies(s)) if (other!==s) for (const attacker of other.colonists) {
+      const task=attacker.task;
+      if (task?.job!=='engage' || !task.manual || task.settler==null || !crew.some(c=>c.id===task.settler) ||
+          attacker.dead || attacker.casualty || !tacticVisible(s,attacker)) continue;
+      const target=attackTarget(s,attacker.id,'person');
+      if (target?.person===attacker) enemies.push(target);
+    }
+    const wolves = hostiles.filter(a=>!a.threat && a.kind==='wolf' && activeHostile(a) &&
+      crew.some(c=>distance(c.pos,a.pos)<=(a.behavior==='stalking' ? 4 : 1)));
+    if (alarm || enemies.length) for (const c of crew) {
+      if (c.task?.watch && !readyToFight(c)) c.task=null;
+    }
+    for (const c of crew) if (c.task?.autoDefense && (!alarm && !enemies.length ||
+        c.task.job==='engage' && (!readyToFight(c) || !enemies.some(enemy=>enemy.id===c.combatFocus)))) endResponse(c);
+    routeCivilians(s,crew,enemies.length>0);
+    if (!alarm && !enemies.length && !wolves.length) return;
+    const occupied=new Set(crew.flatMap(c=>[c.pos,c.task?.pos]));
+    for (const c of crew) {
+      const task=c.task;
+      if (c.drafted || c.casualty || c.patrol!==undefined || committed(c) || journeyOf(s,c) ||
+          task?.carrying || ['move','rescue','heal','recover','convalesce','capture','lead','firefight','retreat'].includes(task?.job) ||
+          !task?.autoDefense && (['guard','hide','engage'].includes(task?.job) || c.combatFocus!=null || c.staffCast)) continue;
+      if (!readyToFight(c)) {
+        const danger = enemies.concat(wolves.filter(a=>distance(c.pos,a.pos)<=1 ||
+          a.behavior==='stalking' && distance(c.pos,a.pos)<=4 && tacticVisible(s,a)));
+        if (danger.length) escapeAttack(s,c,danger,occupied);
+        continue;
+      }
+      if (s.threats.active?.stoodDown?.includes(c.id)) continue;
+      // In freezing weather intercept at the perimeter instead of marching out into the cold.
+      if (alarm && s.weather==='cold' && enemies.length && enemies.every(enemy=>
+          !enemy.person && distance(enemy.pos,campPosition(s))>5 && distance(enemy.pos,c.pos)>3)) continue;
+      if (!enemies.length) {
+        // The alarm is public. Do not track a raider through fog.
+        if (!alarm || task?.autoDefense || distance(c.pos,campPosition(s))<=3) continue;
+        const home=campGround(s);
+        const post=[...localDistances(s,home,4,true).keys()].find(p=>guardGround(s.tiles[p]) && !occupied.has(p));
+        if (post===undefined) continue;
+        const path=findPath(s,c.pos,post);
+        if (!path) continue;
+        occupied.add(post);
+        dropCarried(s,c);
+        c.task={job:'guard',autoDefense:true,pos:post,path};
+        continue;
+      }
+      // A threatened neighbour takes priority over a distant marked target.
+      const priority=enemy=>{
+        const gap=distance(c.pos,enemy.pos);
+        if (gap<=1) return 0;
+        const marked=equipment[c.gear]?.role==='damage' && challengedByAlly(s,enemy,crew);
+        return marked ? 1 : 2;
+      };
+      const targets=[...enemies].sort((a,b)=>priority(a)-priority(b) || distance(c.pos,a.pos)-distance(c.pos,b.pos));
+      const current=targets.find(a=>a.id===c.combatFocus);
+      if (current && priority(current)<=priority(targets[0])) continue;
+      for (const enemy of targets) {
+        const path=canStrikeHostile(s,c,enemy,weaponKind(c)==='sling' && alliesInLine(s,c)) ? [] : findPath(s,c.pos,enemy.pos,true);
+        if (!path) continue;
+        dropCarried(s,c);
+        clearTactics(c);
+        c.combatFocus=enemy.id;
+        const target=enemy.person ? {settler:enemy.person.id} : {animal:enemy.id};
+        c.task={job:'engage',autoDefense:true,...target,pos:enemy.pos,path};
+        break;
+      }
     }
   }
   function guardPostRestriction(s, id, pos) {
@@ -3209,6 +3754,7 @@
   function recallGuardPost(s, id) {
     const c = campCrew(s).find(person => person.id === id && person.task?.job === 'guard');
     if (!c) return false;
+    if (c.task.watch) c.watchRecall = Math.floor(s.tick / DAY);
     c.task = null;
     clearTactics(c);
     if (guardingThreat(s)) s.threats.active.planDispatched = true;
@@ -3237,7 +3783,7 @@
     return { pos, guarding, status: !s.tiles[pos] || !guardGround(s.tiles[pos]) ? 'blocked' :
       activeHere ? c.pos === pos ? 'ready' : 'moving' : canGuard(s, c) ? 'planned' : 'unavailable' };
   }
-  function deployGuardPlan(s, id) {
+  function deployGuardPlan(s, id, automatic = false) {
     if (!guardingThreat(s)) return 0;
     const posts = id === undefined ? guardPlanPosts(s) : guardPlanPosts(s).filter(post => post.id === id);
     if (!posts.length) return 0;
@@ -3249,21 +3795,22 @@
     for (const post of posts) {
       const { pos } = post;
       const person = fighters.find(c => c.id === post.id);
-      if (!person || reserved.has(pos) || !s.tiles[pos] || !guardGround(s.tiles[pos])) continue;
+      if (!person || automatic && attackResponse(person)==='flee' || reserved.has(pos) || !s.tiles[pos] || !guardGround(s.tiles[pos])) continue;
       const path = findPath(s, person.pos, pos);
       if (path) assignments.push({ person, pos, path });
     }
     if (!assignments.length) return 0;
     if (id === undefined) releaseGuard(s);
     for (const { person, pos, path } of assignments) {
+      endResponse(person);
       dropCarried(s, person);
-      person.task = { job: 'guard', pos, path, plannedPost: true };
+      person.task = { job: 'guard', pos, path, plannedPost: true, ...(automatic ? {autoPost:true} : {}) };
     }
     return assignments.length;
   }
   function dispatchGuardPlan(s) {
     if (!guardingThreat(s) || !s.guardPlan?.auto || !s.guardPlan.posts.length || s.threats.active.planDispatched) return;
-    const sent = deployGuardPlan(s);
+    const sent = deployGuardPlan(s, undefined, true);
     if (sent) note(s, 'Защитники занимают посты по плану обороны.', 'story');
   }
   function recallGuardLine(s) {
@@ -3296,24 +3843,24 @@
     }
     // Reserve the front first. Slingers can then find firing lanes, and healers can cover the line from behind.
     const roles = { buckler: 0, pike: 1, sling: 3, staff: 4 };
-    const order = [...fighters].sort((a, b) => (roles[a.gear] ?? 2) - (roles[b.gear] ?? 2) ||
+    const order = [...fighters].sort((a, b) => (roles[weaponKind(a)] ?? 2) - (roles[weaponKind(b)] ?? 2) ||
       distance(a.pos, center) - distance(b.pos, center) || a.id - b.id);
     const occupied = new Set(manualPosts), assignments = [];
     const forwardStep = forwardX + forwardY * W, sideStep = forwardX * W - forwardY;
     for (const person of order) {
-      const shield = assignments.find(({ person: ally }) => ally.gear === 'buckler');
+      const shield = assignments.find(({ person: ally }) => weaponKind(ally) === 'buckler');
       const gap = shield && shield.cell + forwardStep;
       const narrow = gap !== undefined && neighbors(shield.cell).includes(gap) && hostileWalkable(s.tiles[gap]) &&
         [gap - sideStep, gap + sideStep].every(cell => !neighbors(gap).includes(cell) || !hostileWalkable(s.tiles[cell]));
       const pikePost = narrow && neighbors(shield.cell).includes(shield.cell - forwardStep) ? shield.cell - forwardStep : undefined;
       const score = cell => {
         const [front, flank] = direction(cell);
-        if (person.gear === 'staff') {
+        if (weaponKind(person) === 'staff') {
           const cover = assignments.filter(({ cell: ally }) => canReachWithStaff(s, cell, ally)).length;
           return cover * 7 - Math.abs(front + 1) * 4 - Math.abs(flank) - .12 * distance(person.pos, cell);
         }
-        if (person.gear !== 'sling') {
-          const support = person.gear === 'pike' && cell === pikePost ? 12 : 0;
+        if (weaponKind(person) !== 'sling') {
+          const support = weaponKind(person) === 'pike' && cell === pikePost ? 12 : 0;
           return support - Math.abs(front - 1) * 4 - Math.abs(flank) - .12 * distance(person.pos, cell);
         }
         const canCover = target => distance(cell, target) >= 2 && distance(cell, target) <= slingRange &&
@@ -3322,7 +3869,7 @@
         return incoming * 4 + lanes * 2 + Math.abs(flank) * 2.7 - Math.max(0, front) * 5 - Math.abs(front) - .12 * distance(person.pos, cell);
       };
       const options = stations.filter(cell => !occupied.has(cell)).map(cell => [cell, score(cell)]).sort((a, b) => b[1] - a[1]);
-      if (person.gear === 'sling' && shield) {
+      if (weaponKind(person) === 'sling' && shield) {
         const [front] = direction(shield.cell);
         options.sort((a, b) => Number(direction(a[0])[0] > front) - Number(direction(b[0])[0] > front));
       }
@@ -3345,7 +3892,7 @@
     const routes = paths(s, pos, -1, undefined, navigationGrid(s, true));
     const reachable = fighters.filter(c => routes[c.pos] >= 0);
     const threat = threatStatus(s)?.pos;
-    const assignments = threat !== undefined && reachable.some(c => ['buckler', 'sling', 'staff'].includes(c.gear)) ?
+    const assignments = threat !== undefined && reachable.some(c => ['buckler', 'sling', 'staff'].includes(weaponKind(c))) ?
       assignGuardFormation(s, pos, threat, stations, reachable, manualPosts) : [];
     if (!assignments.length) for (const cell of stations) {
       const nearest = reachable.sort((a, b) => distance(a.pos, cell) - distance(b.pos, cell) ||
@@ -3360,6 +3907,7 @@
     recallGuardLine(s);
     s.guardPoint = pos;
     for (const { person, cell, path } of assignments) {
+      endResponse(person);
       dropCarried(s, person);
       person.task = { job: 'guard', pos: cell, path };
     }
@@ -3401,12 +3949,16 @@
     }
   }
   function defendAgainstHostiles(s, c, hostiles) {
-    if (['hide', 'move'].includes(c.task?.job) && c.task.path.length) { delete c.defense; return false; }
+    if (c.task?.job === 'hide' || c.task?.job === 'move' && c.task.path.length) { delete c.defense; return false; }
     if (c.task?.job === 'engage') return pursueHostile(s, c, hostiles);
     if (committed(c) || !standable(s.tiles[c.pos], s.tiles)) { delete c.defense; return false; }
-    if (c.gear === 'staff' && useStaff(s, c)) return true;
+    if (attackResponse(c)==='flee' && !c.drafted && c.task?.job!=='guard' && c.patrol===undefined && c.combatFocus===undefined) {
+      delete c.defense;
+      return false;
+    }
+    if (weaponKind(c) === 'staff' && useStaff(s, c)) return true;
     if (c.combatFocus !== undefined && !hostiles.some(animal => !animal.defeated && animal.id === c.combatFocus)) delete c.combatFocus;
-    const allies = c.gear === 'sling' && holdsPosition(c) && hostiles.length ? alliesInLine(s, c) : null;
+    const allies = weaponKind(c) === 'sling' && holdsPosition(c) && hostiles.length ? alliesInLine(s, c) : null;
     // Retreat ends automatic defense, but a player's explicit target stays valid.
     const near = hostiles.filter(animal => (animal.id === c.combatFocus || activeHostile(animal)) &&
       canStrikeHostile(s, c, animal, allies)).sort((a, b) => distance(c.pos, a.pos) - distance(c.pos, b.pos));
@@ -3417,9 +3969,11 @@
       return false;
     }
     const focus = near.find(animal => animal.id === c.combatFocus);
-    const drawnTarget = c.gear === 'sling' && c.defense?.ranged && distance(c.pos, near[0].pos) > 1 ?
+    const drawnTarget = weaponKind(c) === 'sling' && c.defense?.ranged && distance(c.pos, near[0].pos) > 1 ?
       near.find(animal => animal.id === c.defense.target) : undefined;
-    const first = focus ?? drawnTarget ?? near[0];
+    const marked = !focus && !drawnTarget && equipment[c.gear]?.role==='damage' && distance(c.pos,near[0].pos)>1 ?
+      near.find(enemy=>enemy.challengeUntil>s.tick && challengedByAlly(s,enemy,campCrew(s))) : undefined;
+    const first = focus ?? drawnTarget ?? marked ?? near[0];
     return strikeTarget(s, c, first, near, focus);
   }
   // Only an active threat or an opposing fighter already attacking this
@@ -3452,7 +4006,7 @@
   }
   function strikeTarget(s, c, first, near, focus) {
     const close = distance(c.pos, first.pos) <= 1;
-    const ranged = c.gear === 'sling' && !close;
+    const ranged = weaponKind(c) === 'sling' && !close;
     c.facing = settlerFacing(c, first.pos);
     let defense = c.defense;
     if (!defense || !!defense.ranged !== ranged || ((ranged || focus) && defense.target !== first.id)) {
@@ -3465,7 +4019,7 @@
       return true;
     }
     const rhythm = skillRhythm(s, c, 'combat');
-    const measures = c.gear === 'pike' && has(c, 'measuredThrust');
+    const measures = weaponKind(c) === 'pike' && has(c, 'measuredThrust');
     const measured = measures && c.lastThrustTarget !== first.id;
     defense.swingAt = Math.max(s.tick - .99, defense.swingAt) + strikeInterval(s, c, 'combat', ranged ? 5 : 3, rhythm) + Number(measured);
     c.combatReadyAt = defense.swingAt;
@@ -3476,19 +4030,22 @@
     const hits = extra ? [first, extra] : [first];
     for (const [index, animal] of hits.entries()) {
       const target = animal.person ?? animal;
-      const combo = (c.gear === 'pike' || c.gear === 'sling') && (target.openUntil ?? target.staggerUntil ?? 0) > s.tick && has(c, 'pikeVolley');
+      const combo = (weaponKind(c) === 'pike' || weaponKind(c) === 'sling') && (target.openUntil ?? target.staggerUntil ?? 0) > s.tick && has(c, 'pikeVolley');
       if (combo) target.openUntil = 0;
       const precise = measured && index === 0;
       const footing = !index && has(c, 'firmFootingCombat') && s.tick - (c.lastMovedAt ?? -10) <= 3 &&
         c.lastFootingMove !== c.lastMovedAt;
       if (footing) c.lastFootingMove = c.lastMovedAt;
-      const damage = (index ? 3 : close ? (c.gear === 'sling' || c.gear === 'staff' ? 3 : 6) : 4) +
-        (combo ? 2 : 0) + (precise ? 2 : 0) + Number(footing);
+      const assist=!index && equipment[c.gear]?.role==='damage' && animal.challengeUntil>s.tick &&
+        challengedByAlly(s,animal,campCrew(s));
+      const damage = (index ? 3 : close ? (weaponKind(c) === 'sling' || weaponKind(c) === 'staff' ? 3 : 6) :
+        c.gear==='warSling' ? 6 : 4) +
+        (combo ? 2 : 0) + (precise ? 2 : 0) + Number(footing) + (assist ? 3 : 0);
       const hp = animal.person ? target.hp : animalHP(animal);
       const defense = animal.person && defendHit(animal.group ?? s,target,damage,animal.pos,!!animal.group && !animal.prisoner);
       const impact = defense ? defense.impact : damage;
       const staggers = impact > 0 && hp - impact > (animal.person ? 22 : 0) && openTarget(s,c,target,close);
-      const label = combo ? 'Удар в просвет · ' : staggers ? 'Сбит шаг · ' :
+      const label = combo ? 'Удар в просвет · ' : staggers ? 'Сбит шаг · ' : assist ? 'По вызову · ' :
         index ? 'Круговой удар! ' : ranged ? 'Праща · ' : close ? '' : 'Выпад пикой · ';
       const perk = combo ? 'pikeVolley' : staggers ? 'breakStride' : index ? 'sweep' :
         precise ? 'measuredThrust' : footing ? 'firmFootingCombat' : undefined;
@@ -3501,7 +4058,7 @@
       const dealt = Math.min(hp,damage);
       animal.hp = hp - dealt;
       animalHit(s, c, animal, label + '−' + dealt, !animal.hp, { ...details, damage:dealt });
-      if (ourThreat(s, animal)) recordRaidAction(s, c, { damage: dealt, ...(combo ? { combos: 1 } : {}), ...(staggers ? { openings: 1 } : {}) });
+      if (ourThreat(s, animal)) recordRaidAction(s, c, { damage: dealt, ...(combo || assist ? { combos: 1 } : {}), ...(staggers ? { openings: 1 } : {}) });
       if (!animal.hp) {
         if (animal.threat || animal.kind === 'wolf') defeatHostile(s, c, animal);
         else {
@@ -3551,25 +4108,69 @@
     const sight = vision(s);
     return !sight || sight.visible[target.pos];
   };
+  function supportLine(s,c,enemy) {
+    if (useStaff(s,c)) return true;
+    const front=campCrew(s).filter(ally=>ally!==c && !ally.casualty && weaponKind(ally)!=='staff' &&
+      (ally.task?.job==='engage' || ally.task?.job==='guard' || ally.defense || ally.drafted));
+    const score=ally=>distance(ally.pos,enemy.pos)-(weaponKind(ally)==='buckler' ? 3 : 0)-(ally.hp<89 ? 4 : 0);
+    const anchor=front.sort((a,b)=>score(a)-score(b))[0];
+    if (!anchor) return false;
+    const gap=distance(c.pos,enemy.pos);
+    if (gap<=2) {
+      const retreat=neighbors(c.pos).find(pos=>guardGround(s.tiles[pos]) && distance(pos,enemy.pos)>gap &&
+        canReachWithStaff(s,pos,anchor.pos) && !occupiedInCombat(s,c,pos));
+      if (retreat!==undefined) {
+        delete c.defense;
+        walkSteps(s,c,[retreat]);
+        return true;
+      }
+      if (gap===1) return false;
+    }
+    delete c.defense;
+    c.facing=settlerFacing(c,anchor.pos);
+    c.task.path=[];
+    if (!canReachWithStaff(s,c.pos,anchor.pos)) {
+      const path=findPath(s,c.pos,anchor.pos,true);
+      if (path?.length) walkSteps(s,c,path);
+    }
+    return true;
+  }
   function pursueHostile(s, c, hostiles) {
     const task = c.task;
     const enemy = task.settler !== undefined ? attackTarget(s, task.settler, 'person') : attackTarget(s, task.animal, 'animal');
     if (!enemy || enemy.person === c || enemy.id !== c.combatFocus || !canPursue(s, c) || !tacticVisible(s, enemy)) {
-      stopAttack(s, [c.id]);
+      if (task.autoDefense) endResponse(c);
+      else stopAttack(s, [c.id]);
       return false;
     }
-    const allies = c.gear === 'sling' ? alliesInLine(s, c) : null;
+    if (task.autoDefense && weaponKind(c)==='staff' && supportLine(s,c,enemy)) return true;
+    const allies = weaponKind(c) === 'sling' ? alliesInLine(s, c) : null;
     const strike = () => {
       task.pos = enemy.pos;
       task.path = [];
       return strikeTarget(s, c, enemy, hostiles.filter(activeHostile), enemy);
     };
     if (canStrikeHostile(s, c, enemy, allies)) return strike();
+    if (task.autoDefense && allies && distance(c.pos,enemy.pos)<=slingRange) {
+      // Step off the tank's line instead of walking into the back of their shield.
+      const flank=neighbors(c.pos).find(pos=>guardGround(s.tiles[pos]) && !occupiedInCombat(s,c,pos) &&
+        distance(pos,enemy.pos)>=2 && distance(pos,enemy.pos)<=slingRange && clearSlingLine(s,pos,enemy.pos,allies));
+      if (flank!==undefined) {
+        delete c.defense;
+        task.path=[];
+        walkSteps(s,c,[flank]);
+        return true;
+      }
+    }
     if (task.pos !== enemy.pos || !passable(s.tiles[task.path[0]])) {
       task.pos = enemy.pos;
       task.path = findPath(s, c.pos, enemy.pos, true) ?? [];
     }
-    if (!task.path.length) { stopAttack(s, [c.id]); return false; }
+    if (!task.path.length) {
+      if (task.autoDefense) endResponse(c);
+      else stopAttack(s,[c.id]);
+      return false;
+    }
     walkSteps(s, c, task.path);
     // Keep an existing windup if a short step puts the same moving target back in reach.
     if (c.defense?.target === enemy.id && standable(s.tiles[c.pos], s.tiles) && canStrikeHostile(s, c, enemy, allies)) {
@@ -3638,7 +4239,7 @@
     if (s.tick < cast.at) return true;
     delete healer.staffCast;
     const trained = has(healer, 'mendingLight');
-    const restored = Math.min(100 - patient.hp, trained ? 11 : 7);
+    const restored = Math.min(100 - patient.hp, (equipment[healer.gear].healing ?? 7) + (trained ? 4 : 0));
     patient.hp += restored;
     if (trained) patient.energy = clamp(patient.energy + 5);
     healer.energy = clamp(healer.energy - 3);
@@ -3652,10 +4253,21 @@
   }
   function applyChallenges(s, crew) {
     for (const c of crew) {
-      if (c.challengeOrder === undefined) continue;
-      const enemy = s.animals.find(animal => animal.id === c.challengeOrder);
+      const order=c.challengeOrder;
       delete c.challengeOrder;
-      if (c.gear !== 'buckler' || !canUseTactic(s, c) || !enemy || enemy.defeated || !activeHostile(enemy) || !canChallenge(s, c, enemy)) continue;
+      if (weaponKind(c)!=='buckler' || !canUseTactic(s,c) || s.tick<(c.challengeReadyAt ?? 0)) continue;
+      let enemy;
+      if (order!==undefined) enemy=s.animals.find(animal=>animal.id===order);
+      // On a manually placed post leave the cooldown to the player unless
+      // they have explicitly assigned this guard to tank.
+      else if (s.threats.active?.phase==='attack' && readyToFight(c) && !c.drafted &&
+          (c.task?.autoDefense || c.combatRole==='tank' && c.task?.job==='guard' && holdsPosition(c))) {
+        enemy=s.animals.filter(a=>ourThreat(s,a) && activeHostile(a) && tacticVisible(s,a) &&
+          !(a.challengeUntil>s.tick) && canChallenge(s,c,a))
+          .sort((a,b)=>Number(b.victim!=null && b.victim!==c.id)-Number(a.victim!=null && a.victim!==c.id) ||
+            distance(c.pos,a.pos)-distance(c.pos,b.pos))[0];
+      }
+      if (!enemy || !activeHostile(enemy) || !canChallenge(s,c,enemy)) continue;
       enemy.challengedBy = c.id;
       enemy.challengeUntil = s.tick + 8;
       c.challengeReadyAt = s.tick + strikeInterval(s, c, 'combat', 9);
@@ -3666,11 +4278,11 @@
   function challengedTarget(s, animal, crew) {
     if (s.tick >= (animal.challengeUntil ?? 0)) return null;
     const challenger = crew.find(c => c.id === animal.challengedBy);
-    if (challenger?.gear !== 'buckler' || !canUseTactic(s, challenger) || !canChallenge(s, challenger, animal)) return null;
+    if (weaponKind(challenger) !== 'buckler' || !canUseTactic(s, challenger) || !canChallenge(s, challenger, animal)) return null;
     return (animal.biteAt !== undefined && crew.find(c => c.id === animal.victim && distance(c.pos, animal.pos) <= 1)) || challenger;
   }
   function slingCells(s, c, origin = c?.pos, allies) {
-    if (!c || c.gear !== 'sling' || !workPriority(c, 'combat')) return [];
+    if (!c || weaponKind(c) !== 'sling' || !workPriority(c, 'combat')) return [];
     allies ??= alliesInLine(s, c);
     const x = origin % W, y = Math.floor(origin / W), cells = [];
     for (let row = Math.max(0, y - slingRange); row <= Math.min(H - 1, y + slingRange); row++) {
@@ -3685,7 +4297,7 @@
     const c = living(s).find(person => person.id === id);
     const posts = guardPlanPosts(s);
     const pos = posts.find(post => post.id === id)?.pos;
-    if (c?.gear !== 'sling' || pos === undefined || !guardGround(s.tiles[pos])) return [];
+    if (weaponKind(c) !== 'sling' || pos === undefined || !guardGround(s.tiles[pos])) return [];
     return slingCells(s, c, pos, new Set(posts.filter(post => post.id !== id).map(post => post.pos)));
   }
   function canStrikeHostile(s, c, animal, allies) {
@@ -3693,7 +4305,7 @@
     const gap = distance(c.pos, animal.pos);
     if (gap <= 1) return !animal.threat || hostileWalkable(s.tiles[c.pos]);
     if (allies) return gap <= slingRange && clearSlingLine(s, c.pos, animal.pos, allies);
-    if (gap !== 2 || c.gear !== 'pike' || !hostileWalkable(s.tiles[c.pos]) || !hostileWalkable(s.tiles[animal.pos])) return false;
+    if (gap !== 2 || weaponKind(c) !== 'pike' || !hostileWalkable(s.tiles[c.pos]) || !hostileWalkable(s.tiles[animal.pos])) return false;
     const offset = Math.abs(c.pos - animal.pos);
     if (offset !== 2 && offset !== W * 2) return false;
     return clearCombatCell(s.tiles[(c.pos + animal.pos) / 2]);
@@ -3860,7 +4472,7 @@
       survivors.filter(c => c.hp < 55).length * 2 >= survivors.length ? DAY : 0;
     clock.next = s.tick + rollInt(clock, DAY * earliest, DAY * latest) + recovery;
     clock.incidentsResumeAt = s.tick + (recovery ? DAY / 2 : DAY / 4);
-    releaseGuard(s);
+    standDown(s);
     const people = s.colonists.flatMap(c => {
       const wound = threat.wounds?.[c.id];
       if (!wound) return [];
@@ -3882,14 +4494,14 @@
   function defendHit(s, victim, hit, pos, canDefend = true) {
     const active = canDefend && !victim.casualty && victim.hp > 0;
     let blocked = false;
-    if (active && victim.gear === 'buckler' && has(victim,'braceShield')) {
+    if (active && weaponKind(victim) === 'buckler' && has(victim,'braceShield')) {
       blocked = victim.braceReadyAt === undefined ? !victim.defense?.blocked : s.tick >= victim.braceReadyAt;
       victim.braceReadyAt = s.tick + 8;
       if (victim.defense) victim.defense.blocked = true;
     }
     const personal = blocked ? 0 : shieldDamage(s,victim,hit);
     const protector = active && personal === hit && campCrew(s).find(ally => ally !== victim &&
-      !ally.casualty && ally.hp >= 27 && ally.gear === 'buckler' && has(ally,'interpose') &&
+      !ally.casualty && ally.hp >= 27 && weaponKind(ally) === 'buckler' && has(ally,'interpose') &&
       holdsPosition(ally) && distance(ally.pos,pos) === 1 && s.tick >= (ally.shieldReadyAt ?? 0));
     const impact = protector ? shieldDamage(s,protector,hit) : personal;
     const shield = !blocked && impact < hit;
@@ -3905,7 +4517,7 @@
     if (allies.length) perkEffect(s,blocker,'coverLine',blocker.pos,'bonus','Щит держит строй!',allies.map(ally=>ally.pos));
   }
   function canRiposte(s,victim) {
-    return victim.gear === 'buckler' && victim.hp > 0 && !victim.casualty &&
+    return weaponKind(victim) === 'buckler' && victim.hp > 0 && !victim.casualty &&
       workPriority(victim,'combat') && linkedProc(s,victim,'riposte');
   }
   function hitPerson(s, c, enemy, defense, label, details) {
@@ -3969,7 +4581,7 @@
     animal.defeated = true;
     delete animal.biteAt;
     if (animal.loot) {
-      addPile(s, animal.pos, animal.loot.key, animal.loot.amount);
+      addPile(s, animal.pos, animal.loot.key, animal.loot.amount, false, animal.loot.wear, animal.loot.badMeals);
       const threat = colonies(s).find(seat => ourThreat(seat, animal))?.threats.active;
       if (threat) threat.stolen = Math.max(0, (threat.stolen ?? 0) - animal.loot.amount);
       delete animal.loot;
@@ -4027,8 +4639,8 @@
     animal.behavior = animal.biteAt === undefined ? 'stalking' : animal.threat ? 'charging' : 'biting';
   }
   function shieldDamage(s, c, hit) {
-    if (c.gear !== 'buckler' || s.tick < (c.shieldReadyAt ?? 0)) return hit;
-    c.shieldReadyAt = s.tick + 8;
+    if (weaponKind(c) !== 'buckler' || s.tick < (c.shieldReadyAt ?? 0)) return hit;
+    c.shieldReadyAt = s.tick + (c.gear==='towerShield' ? 5 : 8);
     return Math.ceil(hit / 2);
   }
   function raidEntrance(s, leader, goals, field) {
@@ -4230,7 +4842,7 @@
     for (const animal of intruders) {
       const targets = nearbyCrew.filter(c => !c.casualty && distance(c.pos, animal.pos) <= (stash ? 4 : 18) && c.hp > 0)
         .sort((a, b) => distance(a.pos, animal.pos) - distance(b.pos, animal.pos) ||
-          Number(b.gear === 'buckler') - Number(a.gear === 'buckler'));
+          Number(weaponKind(b) === 'buckler') - Number(weaponKind(a) === 'buckler'));
       const victim = challengedTarget(s, animal, targets) ?? targets[0];
       const standing = standable(s.tiles[animal.pos], s.tiles);
       if (!retreat && standing && victim && distance(victim.pos, animal.pos) <= 1) {
@@ -4247,10 +4859,9 @@
       animal.behavior = retreat ? 'withdrawing' : animal.crossing ? 'crossing' : 'raiding';
       if (!retreat && stash?.amount && animal.pos === stash.pos) {
         const amount = Math.min(stash.amount, 4 + Math.max(0, threat.count - 2) * 2);
-        stash.amount -= amount;
-        if (stockKey(stash.key) === 'food') s.stock.food -= amount;
-        if (!stash.amount) s.stacks.splice(s.stacks.indexOf(stash), 1);
-        animal.loot = { key: stash.key, amount };
+        animal.loot = { key: stash.key, amount:0 };
+        animal.loot.amount=withdrawCargo(s,s.stacks,stash,amount,animal.loot);
+        if (stash.key==='meal') inheritWear(animal.loot,stash.wear);
         threat.stolen += amount;
         effect(s, animal.pos, 'bonus', '−' + amount + ' припасов');
         break;
@@ -4301,7 +4912,7 @@
       if (threat.kind === 'raid') delete threat.until;
       else threat.until = s.tick + 36;
       for (const animal of actors) animal.behavior = 'withdrawing';
-      releaseGuard(s);
+      standDown(s);
       note(s, threat.name + '. Противники отступают.', 'story', 'camp', { panel: 'threat' });
     }
   }
@@ -4332,6 +4943,7 @@
   };
   const campCrew = s => living(s).filter(person => !away(s, person));
   const visionCache = new WeakMap();
+  const sightRadius = s => s.weather === 'fog' ? 6 : 8;
   const visionAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function vision(s) {
     if (!s?.visionEnabled || s.result) return null;
@@ -4340,7 +4952,7 @@
     const visible = new Uint8Array(W * H);
     const explored = new Uint8Array(Math.ceil(visible.length / 6));
     for (let i = 0; i < (s.explored?.length ?? 0); i++) explored[i] = Math.max(0, visionAlphabet.indexOf(s.explored[i]));
-    const radius = s.weather === 'fog' ? 6 : 8;
+    const radius = sightRadius(s);
     let updated = false;
     const observers = campCrew(s);
     if (s.mission) observers.push(...living(s).filter(c => c.id === s.mission.envoy));
@@ -4696,11 +5308,11 @@
   }
   const knownFactions = s => (s.valley?.groups ?? []).filter(group => !group.disbanded &&
     (group.met || !s.visionEnabled || vision(s)?.visible[group.pos]));
-  const factionEnvoy = g => campCrew(g).find(person => !person.bondage && person.hp >= 40 && !person.casualty && !person.drafted &&
+  const canTravel = (g,person) => !person.bondage && person.hp >= 40 && !person.casualty && !person.drafted &&
     !journeyOf(g, person) && !person.task?.carrying && person.task?.survey === undefined &&
-    !crisis(person.task) && !isRecovering(person));
-  // The seller keeps at least one batch. Only a simulated settlement may
-  // authorize the sale of its ore without a second player's consent.
+    !crisis(person.task) && !isRecovering(person);
+  const factionEnvoy = g => campCrew(g).find(person => canTravel(g,person));
+  // Human sellers authorize a specific request before any stock moves.
   const tradeTrust = 8;
   const oreTrades = {
     copperOre:{pay:'wood',cost:8,receive:'copperOre',cargo:'copperOre',amount:4},
@@ -4728,25 +5340,117 @@
     if (trip.transport === 'ferry') return {...info,transport:'ferry',envoy:'Марфа',due:trip.due};
     return {...info,transport:'foot',envoy:seller.colonists.find(c=>c.id === trip.envoy)?.name,steps:trip.path?.length};
   }
-  function factionTrade(s, group, action = 'trade') {
+  function factionTrade(s, group, action = 'trade', sellerView = false) {
     const ore = typeof action === 'string' && Object.hasOwn(oreTrades,action);
     if (group.networkTrade) return ore ? {...group.networkTrade,offer:oreTrades[action], reason:group.networkTrade.ore?.[action] ?? 'Обмен недоступен'} :
       group.networkTrade;
     const offer = ore ? oreTrades[action] : factionTrades[group.id] ?? factionTrades[0];
     if (!acquainted(s,group)) return {offer,reason:'Сначала познакомьтесь с соседями',transport:'foot',longWalk:false};
     const route = tradeRoute(s,group);
+    // A public quote must not disclose a human seller's stocks or crew.
+    const human = worldOf(s).multiplayer && !group.autoColony;
+    const unavailable = relation(s,group).stance === 'hostile' ? 'Враждебное поселение' :
+      s.autoColony && !group.autoColony ? 'Сначала нужно согласие соседей' :
+      ore && !discovered(s,'stonecraft') ? 'Сначала изучите шлифовку камня' :
+      freeStock(s,offer.pay) < offer.cost ? (sellerView ? 'Покупатель пока не может заплатить' : 'Не хватает припасов лагеря') : '';
+    if (human && !sellerView) {
+      return {offer,reason:unavailable || (s.tradeRequest ? 'Уже ждём ответа на обмен' : ''),...route};
+    }
     const reserve = ore ? 2 : offer.receive === 'food' ? living(group).length * 2 : offer.receive === 'wood' ? 3 : 0;
     const envoy = group.visit ? group.colonists.find(person => person.id === group.visit.envoy) :
       route.transport === 'foot' ? factionEnvoy(group) : undefined;
-    const reason = relation(s, group).stance === 'hostile' ? 'Враждебное поселение' : group.visit ? 'Обмен уже в пути' :
-      s.autoColony && !group.autoColony ? 'Сначала нужно согласие соседей' :
-      ore && !discovered(s,'stonecraft') ? 'Сначала изучите шлифовку камня' :
-      ore && !group.autoColony ? 'Сосед не продаёт руду' :
+    const reason = unavailable || (group.visit ? 'Обмен уже в пути' :
+      ore && !group.autoColony && !human ? 'Сосед не продаёт руду' :
       ore && campCrew(group).length < 2 ? 'В лагере остался один житель' :
-      freeStock(s,offer.pay) < offer.cost ? 'Не хватает припасов лагеря' :
-        freeStock(group,offer.receive) < offer.amount + reserve ? 'У соседей мало свободных запасов' :
-        !envoy && route.transport === 'foot' ? 'Некому идти с грузом' : '';
+      freeStock(group,offer.receive) < offer.amount + reserve ?
+        (sellerView ? 'Мало свободных запасов для продажи' : 'У соседей мало свободных запасов') :
+      !envoy && route.transport === 'foot' ? 'Некому идти с грузом' : '');
     return {offer,envoy,reason,visit:group.visit,...route};
+  }
+  const proposedTo = (buyer,seller) => buyer.tradeRequest?.target === colonyId(seller);
+  function tradeProposal(s,other) {
+    if (other.networkTrade) return other.networkTrade.proposal;
+    const selling = proposedTo(other,s);
+    if (!selling && !proposedTo(s,other)) return;
+    const buyer = selling ? other : s, seller = selling ? s : other;
+    const {id,key,due} = buyer.tradeRequest;
+    const {offer,transport,longWalk,reason,envoy} = factionTrade(buyer,seller,key,selling);
+    const blocked = buyer.visit || seller.visit || buyer.mission || seller.mission ||
+      asksForFood(buyer,seller) || asksForFood(seller,buyer) ? 'Дождитесь завершения другого поручения' :
+      buyer.tick < (relation(buyer,seller).nextContact ?? 0) ? 'Дождитесь следующей встречи' : '';
+    const info = {id,key,due,offer,transport,longWalk,stage:selling ? 'requested' : 'waiting'};
+    if (selling) {
+      info.envoy = transport === 'ferry' ? 'Марфа' : envoy?.name;
+      info.reason = blocked || reason;
+    }
+    return info;
+  }
+  function tradeNote(camp,text,kind='story') {
+    note(camp,text,kind,'trails',{panel:'factions'}).trade = true;
+  }
+  function closeTradeRequest(buyer,seller,text) {
+    delete buyer.tradeRequest;
+    tradeNote(buyer,(seller ? reliefCamp(seller)+' · ' : '')+text);
+    if (seller && !seller.disbanded) tradeNote(seller,reliefCamp(buyer)+' · '+text);
+  }
+  function advanceTradeRequests(world,seats) {
+    for (const buyer of seats) {
+      const request = buyer.tradeRequest;
+      if (!request) continue;
+      const seller = seats.find(g=>colonyId(g)===request.target);
+      if (!seller || seller.disbanded || buyer.disbanded || seller.autoColony || buyer.autoColony ||
+          !living(buyer).length || !living(seller).length || relation(buyer,seller).stance==='hostile') {
+        closeTradeRequest(buyer,seller,'Обмен больше недоступен.');
+      } else if (world.tick >= request.due) closeTradeRequest(buyer,seller,'Срок предложения истёк. Запасы остались в лагерях.');
+    }
+  }
+  function dispatchTrade(world,buyer,seller,key,accepted=false) {
+    if (world.multiplayer && !seller.autoColony && !accepted) return false;
+    const {offer,envoy,reason,transport} = factionTrade(buyer,seller,key,accepted);
+    if (reason) return false;
+    const visit = {...offer,buyer:colonyId(buyer),transport};
+    if (transport === 'ferry') {
+      visit.due = world.tick + DAY;
+    } else {
+      const destination = campGround(buyer), path = findPath(world,envoy.pos,destination);
+      if (!path) return false;
+      dropCarriedIfNeeded(seller,envoy);
+      Object.assign(visit,{envoy:envoy.id,destination,path,due:travelDeadline(world,path)});
+    }
+    spendFreeStock(buyer,offer.pay,offer.cost);
+    spendFreeStock(seller,offer.receive,offer.amount);
+    seller.visit = visit;
+    seller.lastNews = (transport === 'ferry' ? 'Марфа' : envoy.name) + ' везёт обменный груз.';
+    updateRelation(buyer,seller,0);
+    return true;
+  }
+  function negotiateTrade(world,a,b,action) {
+    if (a.autoColony || b.autoColony) return false;
+    const request = b.tradeRequest;
+    if (proposedTo(a,b) && action === 'cancelTrade:'+a.tradeRequest.id) {
+      closeTradeRequest(a,b,'Предложение отозвано.');
+      return true;
+    }
+    if (proposedTo(b,a) && action === 'declineTrade:'+request.id) {
+      closeTradeRequest(b,a,'Предложение отклонено.');
+      return true;
+    }
+    if (!living(a).length || !living(b).length || relation(a,b).stance==='hostile') return false;
+    if (proposedTo(b,a)) {
+      if (action !== 'acceptTrade:'+request.id || world.tick >= request.due || tradeProposal(a,b).reason ||
+          !dispatchTrade(world,b,a,request.key,true)) return false;
+      closeTradeRequest(b,a,'Обмен согласован. '+a.lastNews);
+      return true;
+    }
+    const key = action.slice('proposeTrade:'.length);
+    if (!action.startsWith('proposeTrade:') || key !== 'trade' && !Object.hasOwn(oreTrades,key) ||
+        a.tradeRequest || a.visit || b.visit || a.mission || b.mission || asksForFood(a,b) || asksForFood(b,a) ||
+        world.tick < (relation(a,b).nextContact ?? 0) || factionTrade(a,b,key).reason) return false;
+    a.tradeSequence = (a.tradeSequence ?? 0)+1;
+    a.tradeRequest = {id:a.tradeSequence,target:colonyId(b),key,due:world.tick+DAY};
+    tradeNote(a,'Ждём согласия на обмен от соседей «'+reliefCamp(b)+'».');
+    tradeNote(b,reliefCamp(a)+' предлагает обмен. На ответ есть сутки.','journey');
+    return true;
   }
   // Each requester can have one open appeal. The only food in transit
   // belongs to the donor's visit, never to a second copy of the appeal.
@@ -4907,7 +5611,8 @@
   function addFactionSettler(s, person, near = campGround(s)) {
     if (Generations.places(s) >= populationLimit) return false;
     const occupied = new Set(campCrew(s).map(worker => worker.pos));
-    const pos = standable(s.tiles[near], s.tiles) && !occupied.has(near) ? near : freeStandingPath(s, near, occupied)?.at(-1);
+    const pos = standable(s.tiles[near], s.tiles) && !occupied.has(near) ? near :
+      freeStandingPath(s,near,occupied,undefined,s.tiles[near].forPrisoners ? passable : hostileWalkable)?.at(-1);
     if (pos === undefined) return false;
     for (const other of campCrew(s)) {
       const key = bondKey(person, other), score = s.valley?.bonds?.[key];
@@ -4919,9 +5624,10 @@
       person.bondage ? 'bad' : 'good', 'people', {person:person.id});
     return true;
   }
-  function detachResident(s, c) {
+  function detachResident(s, c, movingTogether = false) {
     releaseSupportPartner(s,c);
-    leaveFamily(s, c);
+    if (movingTogether) delete c.court;
+    else leaveFamily(s, c);
     dropCarriedIfNeeded(s, c);
     const bed = assignedBed(s, c.id);
     if (bed !== undefined) delete s.tiles[bed].bedOwner;
@@ -4938,6 +5644,101 @@
   function dropCarriedIfNeeded(s, c) {
     if (c.carry) dropCarried(s, c);
     c.task = null;
+  }
+  // Invitations are voluntary moves. Never split a couple or leave a
+  // dependent behind, even if one of the adults is temporarily away.
+  function recruitmentPlan(home,source) {
+    if (!source.autoColony || !acquainted(home,source)) return;
+    const link=relation(home,source);
+    if (link.stance!=='allied' || link.reputation<64) return;
+    const residents=new Map(living(source).map(p=>[p.id,p]));
+    const crew=campCrew(source), present=new Set(crew);
+    const carers=child=>[child.mentor,...(child.parents ?? []).map(p=>p.id)].filter(id=>residents.has(id));
+    const dependants=[...(source.children ?? []),...(source.expecting ?? [])];
+    const responsible=new Set(dependants.flatMap(carers));
+    const single=crew.find(p=>p.spouse==null && !responsible.has(p.id) && canTravel(source,p));
+    let family, beds;
+    for (const p of residents.values()) {
+      const partner=residents.get(p.spouse);
+      if (p.spouse!=null && (!partner || partner.spouse!==p.id || partner.id<p.id)) continue;
+      if (!partner && !responsible.has(p.id)) continue;
+      const adults=partner ? [p,partner] : [p];
+      const ids=new Set(adults.map(q=>q.id));
+      const follows=child=>carers(child).some(id=>ids.has(id));
+      const children=(source.children ?? []).filter(follows);
+      const expecting=(source.expecting ?? []).filter(follows);
+      const shared=[...children,...expecting].some(child=>carers(child).some(id=>!ids.has(id)));
+      const places=adults.length+children.length+expecting.length;
+      const cost=welcomeCost*adults.length;
+      const demand=Generations.places(home)+places;
+      beds ??= shelters(home);
+      const reason=shared ? 'У ребёнка есть родитель или опекун в другой семье' :
+        !crew.some(q=>!ids.has(q.id) && !q.casualty && !q.bondage) ? 'В родном лагере нужен ещё один взрослый' :
+        home.threats.active || source.threats.active ? 'Дождитесь конца тревоги' :
+        adults.some(q=>!present.has(q) || !canTravel(source,q) || q.sick || q.carry || q.task?.input || committed(q) ||
+          ['rescue','heal','capture','lead','firefight'].includes(q.task?.job)) ?
+          'Дождитесь, пока вся семья сможет выехать' :
+        children.some(child=>child.id===source.supperGift?.child) ? 'Дождитесь завтрака ребёнка' :
+        demand>populationLimit ? 'В лагере не хватит места для всей семьи' :
+        freeStock(home,'food')<cost ? 'Не хватает свободных порций' :
+        beds<demand ? 'Нужны места под крышей · ещё '+(demand-beds) : '';
+      // Recheck the composition on the server if the panel became stale.
+      const action=['recruitFamily',...ids,'kids',...children.map(c=>c.id),'due',...expecting.map(c=>c.due)].join(':');
+      const offer={action,names:adults.map(q=>q.name).join(' и '),children:children.length,
+        expecting:expecting.length,places,cost,reason};
+      if (!family || !reason) family={adults,children,expecting,offer};
+      if (!reason) break;
+    }
+    return {single,family};
+  }
+  function recruitment(home,source) {
+    if (source.networkTrade) return source.networkRecruitment;
+    const plan=recruitmentPlan(home,source);
+    if (plan) return {single:!!plan.single && living(source).length>1,family:plan.family?.offer};
+  }
+  function inviteFamily(home,source,action) {
+    const family=recruitmentPlan(home,source)?.family;
+    if (!family || family.offer.action!==action || family.offer.reason) return false;
+    const {adults,children,expecting,offer}=family;
+    const movers=[...adults,...children], spots=new Map();
+    for (const person of movers) {
+      const pos=newcomerSpot(home,spots.values());
+      if (pos===undefined) return false;
+      spots.set(person,pos);
+    }
+    // Nothing changes until every arrival has a separate safe tile.
+    spendFreeStock(home,'food',offer.cost);
+    if (children.length) {
+      source.children=source.children.filter(c=>!children.includes(c));
+      if (children.some(c=>c.id===source.childFirst)) delete source.childFirst;
+      (home.children ??= []).push(...children);
+      for (const child of children) delete child.outing;
+    }
+    if (expecting.length) {
+      source.expecting=source.expecting.filter(c=>!expecting.includes(c));
+      (home.expecting ??= []).push(...expecting);
+    }
+    if (adults.length===2) {
+      const key=bondKey(...adults);
+      (home.bonds ??= {})[key]=bond(source,...adults);
+      if (source.bonds) delete source.bonds[key];
+    }
+    for (const adult of adults) {
+      home.offers.push(...source.offers.filter(o=>o.id===adult.id));
+      detachResident(source,adult,true);
+      adult.arrivedAt=home.tick;
+      home.colonists.push(adult);
+    }
+    for (const [person,pos] of spots) {
+      person.pos=person.from=pos;
+      Civ.remember(home,person,'Переезд всей семьёй · '+reliefCamp(home));
+    }
+    findGuardians(home);
+    updateRelation(home,source,-10);
+    note(source,'Семья переехала в поселение «'+reliefCamp(home)+'» · '+offer.names+'.','story','people');
+    note(home,'Новый дом для семьи · '+movers.map(p=>p.name).join(', ')+'. Расход еды · '+offer.cost+'.',
+      'good','people',{person:adults[0].id,companion:adults[1]?.id});
+    return true;
   }
   function absorbColony(a, b) {
     const world = worldOf(a);
@@ -4985,6 +5786,10 @@
       case 'place': return Array.isArray(order.cells) && order.cells.every(pos => Number.isInteger(pos) && a.tiles[pos]) &&
         queuePlacement(a, order.cells, order.type, order.rotation);
       case 'work': return setWorkPriority(a, order.person, order.job, order.priority);
+      case 'attackResponse': return setAttackResponse(a,order.person,order.response);
+      case 'combatRole': return setCombatRole(a,order.person,order.role);
+      case 'shift': return setShift(a, order.person, order.shift);
+      case 'fireside': return setFireside(a,order.pos,order.enabled);
       case 'pledge': return answerPledge(a,order);
       case 'carry': return orderCarry(a, order);
       case 'treat': return orderTreatment(a, order.person, order.target);
@@ -5034,6 +5839,8 @@
     const b = seats.find(g => colonyId(g) === order.target), action = order.action;
     if (world.multiplayer && !b?.autoColony && ['recruit', 'unite'].includes(action)) return false;
     if (!b || b === a || !acquainted(a, b)) return false;
+    if (world.multiplayer && typeof action === 'string' && /^(propose|accept|decline|cancel)Trade:/.test(action))
+      return negotiateTrade(world,a,b,action);
     if (['askRelief','sendRelief','declineRelief','cancelRelief'].includes(action)) return reliefAction(world,a,b,action);
     if (b.visit || a.visit || a.mission || b.mission || asksForFood(a,b) || asksForFood(b,a)) return false;
     const link = relation(a, b), rep = link.reputation, stance = link.stance;
@@ -5047,29 +5854,16 @@
       if (stance !== 'neutral' || rep < 45) return false;
       updateRelation(a, b, 0, 'allied');
     } else if (action === 'trade' || typeof action === 'string' && Object.hasOwn(oreTrades,action)) {
-      const {offer,envoy,reason,transport} = factionTrade(a,b,action);
-      if (reason) return false;
-      const visit = {...offer,buyer:issuer,transport};
-      if (transport === 'ferry') {
-        visit.due = world.tick + DAY;
-      } else {
-        const destination = campGround(a), path = findPath(world,envoy.pos,destination);
-        if (!path) return false;
-        dropCarriedIfNeeded(b,envoy);
-        Object.assign(visit,{envoy:envoy.id,destination,path,due:travelDeadline(world,path)});
-      }
-      spendFreeStock(a, offer.pay, offer.cost);
-      spendFreeStock(b, offer.receive, offer.amount);
-      b.visit = visit;
-      b.lastNews = (transport === 'ferry' ? 'Марфа' : envoy.name) + ' везёт обменный груз.';
-      updateRelation(a, b, 0);
+      if (!dispatchTrade(world,a,b,action)) return false;
+    } else if (typeof action==='string' && action.startsWith('recruitFamily:')) {
+      return inviteFamily(a,b,action);
     } else if (action === 'recruit') {
       if (Generations.places(a) >= populationLimit) return false;
-      const recruit = factionEnvoy(b);
-      if (stance !== 'allied' || rep < 64 || living(b).length < 2 || a.stock.food < 6 || !recruit) return false;
+      const recruit = recruitmentPlan(a,b)?.single;
+      if (living(b).length < 2 || !recruit || freeStock(a,'food') < welcomeCost) return false;
       detachResident(b, recruit);
       a.colonists.push(recruit);
-      spendStock(a, 'food', 6);
+      spendFreeStock(a,'food',welcomeCost);
       updateRelation(a, b, -10);
     } else if (action === 'unite') {
       const cost = living(b).length * 5;
@@ -5178,6 +5972,17 @@
       if (!acquainted(s, target)) continue;
       const { stance, reputation } = relation(s, target);
       const send = action => colonyCommand(world, colonyId(s), { kind: 'diplomacy', target: colonyId(target), action });
+      // Take in a household when an ally has too few covered beds. Give
+      // housing already under construction a chance to resolve the shortage.
+      if (target.world && target.autoColony && stance==='allied' && reputation>=64 && food>=3 &&
+          shelters(target)<Generations.places(target)) {
+        const housing=settlementReport(target);
+        if (housing.beds+housing.coveredQueued<housing.bedDemand) {
+          const offer=recruitment(s,target)?.family;
+          if (offer && !offer.reason && freeStock(s,'food')>=offer.cost+4*(Generations.places(s)+offer.places) &&
+              send(offer.action)) break;
+        }
+      }
       if (stance === 'hostile') {
         if (living(s).length < 2 ? send('truce') : send('raid')) break;
       } else if (!target.world) {
@@ -5286,7 +6091,7 @@
       delete source.mission;
       startThreat(target, campCrew(target), { source, person });
     } else if (walkVisitor(world, person, campGround(trip.returning ? source : target), trip) && trip.returning) {
-      if (trip.loot) addPile(source, person.pos, trip.loot.key, trip.loot.amount, true);
+      if (trip.loot) addPile(source, person.pos, trip.loot.key, trip.loot.amount, true, trip.loot.wear, trip.loot.badMeals);
       delete source.mission;
     }
   }
@@ -5306,7 +6111,7 @@
       c.energy < 24 ? 'Освободите место для сна и дайте отдохнуть.' :
       crisis(c.task) ? 'Во время срыва рядом может помочь друг.' :
       c.lastRelief?.mood < 0 && s.tick - c.lastRelief.tick < DAY ?
-        'Проверьте чистоту уборной, ширму и умывальник.' :
+        'Проверьте чистоту уборной и доступ к умывальнику.' :
       guardingThreat(s) ? 'Во время тревоги найдите безопасное укрытие.' :
       relaxation(c) < 33 ? 'Запланируйте тихий отдых.' :
       'Могут помочь беседа или отдых в уютном месте.';
@@ -5412,6 +6217,7 @@
       g.valley.prisoners = g.valley.prisoners.filter(entry => entry.status === 'captive' || entry.status === 'transport' || entry.until > s.tick);
       if (g.autoColony && !g.disbanded) planForeignAffairs(g);
     }
+    if (s.multiplayer) advanceTradeRequests(s,seats);
     advanceRelief(s,seats);
     advanceWanderers(s);
   }
@@ -5425,7 +6231,7 @@
   function carryPlan(s, { job, target, key, pos }, ids = []) {
     if (s.result || !['rescue','capture','haul'].includes(job)) return { reason:'Приказ недоступен' };
     const crew = campCrew(s);
-    let subject, unsafe, prior, visitor;
+    let subject, unsafe, prior, visitor, prisonBed;
     if (job === 'haul') {
       subject = Number.isInteger(pos) && typeof key === 'string' && pileAt(s,pos,key);
       if (!subject || subject.key !== key || !tacticVisible(s,subject)) return { reason:'Груз уже забрали' };
@@ -5442,6 +6248,8 @@
       if (!visitor || !s.valley || visitor.prisoner?.until <= s.tick) return { reason:'Цель недоступна' };
       subject = visitor;
       prior = crew.find(c => c.task?.job === job && c.task.prisoner === target);
+      prisonBed = findPrisonBed(s,visitor.person,visitor.pos);
+      if (prisonBed===undefined) return {reason:prisonBedHint};
     }
     if (prior && (prior.task.carrying || !ids.length || ids.includes(prior.id))) {
       return { reason:prior.name + (prior.task.carrying ? ' уже несёт' : ' уже в пути') };
@@ -5479,7 +6287,7 @@
         }
       }
       const info = job === 'rescue' ? {patient:target} : job === 'haul' ? {key} :
-        {prisoner:target, foreign:!visitor.prisoner};
+        {prisoner:target, foreign:!visitor.prisoner, prisonBed};
       return { worker, prior, visitor, timing, task:{job, pos:subject.pos, path, ...info} };
     }
     return {reason};
@@ -5490,9 +6298,22 @@
     if (!worker) return false;
     if (prior) prior.task = null;
     if (task.job === 'rescue') delete s.colonists.find(c => c.id === task.patient).casualty.delay;
-    if (visitor?.prisoner) visitor.prisoner.status = 'ordered';
+    if (visitor?.prisoner) Object.assign(visitor.prisoner,{status:'ordered',bed:task.prisonBed});
     startManualWork(s,worker,task);
     return true;
+  }
+  const prisonBedHint='Нужна свободная кровать под крышей с отметкой «Для пленников» и проходом к ней.';
+  function prisonBedReady(s,pos,id) {
+    const tile=s.tiles[pos];
+    if (!tile?.forPrisoners || !sleepFurniture(tile.type) || !indoorTiles(s)[pos] || nearFire(s,pos)) return false;
+    const use=bedUse(s,pos,id);
+    return !!use && !use.locked;
+  }
+  function findPrisonBed(s,person,from,except) {
+    const needsCare=recoveryNeeded(person);
+    return allBeds(s).filter(pos=>pos!==except && prisonBedReady(s,pos,person.id))
+      .sort((a,b)=>Number(medicalBed(s.tiles[b])===needsCare)-Number(medicalBed(s.tiles[a])===needsCare) ||
+        distance(from,a)-distance(from,b)).find(pos=>findPath(s,from,pos));
   }
   function houseCaptives(s) {
     const inmates = s.valley?.prisoners.filter(p => p.status === 'captive');
@@ -5501,7 +6322,8 @@
       !hasObjectOrder(s.tiles[pos]) && !nearFire(s,pos) && !bodyOnBed(s,pos));
     const reserved = new Set();
     for (const p of inmates) {
-      if (!beds.includes(p.bed) || reserved.has(p.bed) || p.path?.some(cell => !passable(s.tiles[cell]))) {
+      if (!beds.includes(p.bed) || reserved.has(p.bed) || !prisonBedReady(s,p.bed,p.person.id) ||
+          p.path?.some(cell => !passable(s.tiles[cell]))) {
         delete p.bed; delete p.path;
       } else reserved.add(p.bed);
     }
@@ -5512,6 +6334,7 @@
           .sort((a,b) => Number(medicalBed(s.tiles[b]) === needsCare) - Number(medicalBed(s.tiles[a]) === needsCare) ||
             distance(p.pos,a) - distance(p.pos,b));
         for (const pos of choices) {
+          if (!prisonBedReady(s,pos,p.person.id)) continue;
           const path = findPath(s,p.pos,pos);
           if (!path) continue;
           reserved.delete(p.bed);
@@ -5563,6 +6386,47 @@
     for (const other of campCrew(s)) if (!other.bondage) other.mood=clamp(other.mood-4);
     return true;
   }
+  const custodyInterval=DAY/4;
+  function prisonerStatus(s,p) {
+    const forced=p.policy==='forced', c=p.person;
+    const progress=(forced?p.submission:p.loyalty) ?? 0;
+    const bed=prisonBedReady(s,p.bed,c.id);
+    const settled=bed && p.pos===p.bed;
+    const reason=!bed ? prisonBedHint : !settled ? 'Ждём прибытия к кровати.' :
+      guardingThreat(s) ? 'Ждём отбоя тревоги.' : c.hunger>=48 ? 'Пленный голоден. Нужна пища.' :
+      recoveryNeeded(c) ? 'Ждём выздоровления. Помогут лечение и лазарет.' :
+      progress<100 ? '' : Generations.places(s)>=populationLimit ? 'В лагере нет места.' :
+      !forced && freeStock(s,'food')<recruitCost ? 'Для вступления нужны 8 свободных порций.' :
+      !forced && s.autoColony && welcomeForecast(s,'recruit',c.id)?.missing ? 'Не хватит еды на ближайшие сутки.' : '';
+    const factors={base:forced?60:40,mood:forced?0:Math.floor(c.mood/5),care:p.treated?10:0,
+      fed:c.hunger<20?10:0,retries:15*(p.misses??0)};
+    const chance=clamp(Object.values(factors).reduce((sum,value)=>sum+value,0));
+    return {bed,progress,chance,factors,gain:forced?40:25,remaining:custodyInterval-(p.elapsed??0),reason};
+  }
+  function advanceCustody(s,p) {
+    const status=prisonerStatus(s,p);
+    if (status.reason) return;
+    const forced=p.policy==='forced', key=forced?'submission':'loyalty';
+    if (status.progress<100) {
+      p.elapsed=(p.elapsed??0)+1;
+      if (p.elapsed<custodyInterval) return;
+      p.elapsed=0;
+      // The draw belongs to the captive and attempt, independent of saving or opening the panel.
+      p.attempts=(p.attempts??0)+1;
+      const success=valleySample(s.seed ^ p.since,p.person.id,p.attempts)*100<status.chance;
+      p.misses=success ? 0 : (p.misses??0)+1;
+      p[key]=clamp(status.progress+(success?status.gain:0));
+      p.lastAttempt={tick:s.tick,success};
+      const result=success ? (forced?'Подчинение':'Лояльность')+' · '+p[key]+'/100' : 'Отказ. Шанс следующей попытки выше.';
+      note(s,p.person.name+' · '+result,'story','people',{panel:'factions',pos:p.pos});
+      if (p[key]<100 || prisonerStatus(s,p).reason) return;
+    }
+    if (forced) startForcedWork(s,p);
+    else if (addFactionSettler(s,p.person,p.pos)) {
+      spendFreeStock(s,'food',recruitCost);
+      s.valley.prisoners.splice(s.valley.prisoners.indexOf(p),1);
+    }
+  }
   function tendCaptives(s) {
     for (const p of s.valley?.prisoners.slice() ?? []) {
       if (p.status!=='captive') continue;
@@ -5576,15 +6440,15 @@
       if (c.sick>0) c.sick--;
       if (c.injuries) Health.advance(c,medical ? 6 : settled ? 4 : 0,false,false);
       if (c.hunger<48) c.hp=clamp(c.hp+(medical?1.8:settled?1:.4));
-      if (p.policy==='forced') startForcedWork(s,p);
+      if (p.policy && !p.exchange) advanceCustody(s,p);
     }
   }
   function exchangeCaptive(s,p) {
     const origin=homeFaction(s,p.faction);
-    if (!origin || p.policy==='forced') return false;
+    if (!origin || p.policy) return false;
     if (p.exchange) { delete p.exchange; return true; }
     const match=origin.valley.prisoners.find(other=>other.status==='captive' && other.faction===colonyId(s) &&
-      other.policy!=='forced' && (other.exchange || origin.autoColony));
+      !other.policy && (other.exchange || origin.autoColony));
     if (!match) {
       p.exchange=true;
       note(origin,'Предложен обмен пленными. Откройте «Поселения и пленники».','story','people');
@@ -5603,20 +6467,20 @@
     if (action === 'capture') {
       if (prisoner.status !== 'down' || !tacticVisible(s,prisoner) ||
           !campCrew(s).some(person => !person.casualty && workPriority(person,'combat'))) return false;
+      const bed=findPrisonBed(s,prisoner.person,prisoner.pos);
+      if (bed===undefined) return false;
+      prisoner.bed=bed;
       prisoner.status = 'ordered';
       return true;
     }
     if (prisoner.status!=='captive') return false;
     if (action==='transfer') {
       if (prisoner.bed===undefined || prisoner.path?.length) return false;
-      for (const pos of allBeds(s)) {
-        if (!s.tiles[pos].forPrisoners || !indoorTiles(s)[pos] || nearFire(s,pos) || bedUse(s,pos).locked) continue;
-        const path=findPath(s,prisoner.pos,pos);
-        if (!path) continue;
-        prisoner.path=path; prisoner.bed=pos;
-        return true;
-      }
-      return false;
+      const pos=findPrisonBed(s,prisoner.person,prisoner.pos,prisoner.bed);
+      if (pos===undefined) return false;
+      prisoner.path=findPath(s,prisoner.pos,pos);
+      prisoner.bed=pos;
+      return true;
     }
     if (action==='exchange') return exchangeCaptive(s,prisoner);
     if (action==='treat') {
@@ -5626,22 +6490,22 @@
       prisoner.person.hp=clamp(prisoner.person.hp+24);
       prisoner.person.sick=Math.max(0,prisoner.person.sick-24);
       prisoner.treated=true;
-      if (prisoner.policy==='forced') startForcedWork(s,prisoner);
       return true;
     }
-    if (action==='forced') {
-      if (prisoner.exchange || prisoner.policy==='forced') return false;
-      prisoner.policy='forced';
-      startForcedWork(s,prisoner);
+    if (action==='forced' || action==='recruit') {
+      if (prisoner.exchange || prisoner.policy || !prisonBedReady(s,prisoner.bed,id)) return false;
+      prisoner.policy=action;
+      delete prisoner[action==='forced'?'loyalty':'submission'];
       return true;
     }
-    if (action==='cancelForced' && prisoner.policy==='forced') { delete prisoner.policy; return true; }
-    if (action === 'recruit') {
-      if (prisoner.exchange || prisoner.policy || Generations.places(s)>=populationLimit ||
-          s.tick - prisoner.since < DAY || freeStock(s,'food') < recruitCost ||
-          !addFactionSettler(s, prisoner.person)) return false;
-      spendFreeStock(s, 'food', recruitCost);
-    } else if (action === 'release') {
+    if (action==='cancelForced' && prisoner.policy==='forced' || action==='cancelRecruit' && prisoner.policy==='recruit') {
+      delete prisoner.policy;
+      delete prisoner.lastAttempt;
+      delete prisoner.misses;
+      delete prisoner.elapsed;
+      return true;
+    }
+    if (action === 'release') {
       sendHome(s,prisoner.person,prisoner.faction,17);
     } else return false;
     prisoners.splice(prisoners.indexOf(prisoner), 1);
@@ -5673,11 +6537,20 @@
     }
     if (!task.carrying) {
       if (distance(worker.pos,visitor?.pos ?? prisoner.pos) > 1) { worker.task = null; return; }
-      const path = findPath(s, worker.pos, campGround(s));
-      if (!path) { worker.task = null; return; }
+      const person=visitor?.person ?? prisoner.person;
+      const reserved=prisoner?.bed ?? task.prisonBed;
+      const bed=prisonBedReady(s,reserved,person.id) && findPath(s,worker.pos,reserved) ?
+        reserved : findPrisonBed(s,person,worker.pos);
+      if (bed===undefined) {
+        if (prisoner) { prisoner.status='down'; delete prisoner.bed; }
+        worker.task=null;
+        note(s,prisonBedHint,'bad','people',{panel:'factions'});
+        return;
+      }
+      const path=findPath(s,worker.pos,bed);
       if (visitor) {
         // The home camp can still rescue this person until physical pickup.
-        const { person, group } = visitor;
+        const { group } = visitor;
         const medic = rescueWorker(group,person);
         if (medic) medic.task = null;
         detachResident(group,person);
@@ -5690,11 +6563,13 @@
       }
       task.path = path;
       task.carrying = true;
+      task.prisonBed=prisoner.bed=bed;
       prisoner.status = 'transport';
       prisoner.pos = worker.pos;
       return;
     }
     prisoner.status = 'captive';
+    prisoner.person.pos=prisoner.person.from=prisoner.pos;
     delete prisoner.person.bondage;
     delete prisoner.person.recovery;
     prisoner.person.task=null;
@@ -5702,12 +6577,12 @@
     worker.task = null;
     note(s, worker.name + ' ведёт пленника в лагерь.', 'story', 'people');
   }
-  function freeStandingPath(s, start, occupied, avoid) {
+  function freeStandingPath(s, start, occupied, avoid, canEnter=hostileWalkable) {
     const parents = new Map([[start, null]]), queue = [start];
     let fallback;
     for (let i = 0; i < queue.length; i++) {
       for (const pos of neighbors(queue[i])) {
-        if (parents.has(pos) || !hostileWalkable(s.tiles[pos])) continue;
+        if (parents.has(pos) || !canEnter(s.tiles[pos])) continue;
         parents.set(pos, queue[i]);
         if (!occupied.has(pos) && standable(s.tiles[pos], s.tiles)) {
           const path = [pos];
@@ -5985,15 +6860,24 @@
     }
     return inside;
   }
+  // Freeze the implicit roofs of older saves once. Explicit openings stay open.
+  function migrateRoofs(s) {
+    if (s.roofVersion) return;
+    const enclosed = enclosedTiles(s);
+    const roofs = { ...s.roofs };
+    for (let pos = enclosed.indexOf(true); pos >= 0; pos = enclosed.indexOf(true, pos + 1)) {
+      if (!layerOrders(s, pos).includes('roof')) roofs[pos] ??= true;
+    }
+    s.roofs = roofs;
+    s.roofVersion = 1;
+  }
   const roofCache = new WeakMap();
   function indoorTiles(s) {
-    const enclosed = enclosedTiles(s);
-    if (!s.roofs) return enclosed;
     const cached = roofCache.get(s);
-    if (cached?.enclosed === enclosed && cached.roofs === s.roofs) return cached.covered;
-    const covered = enclosed.slice();
-    for (const [pos, hasRoof] of Object.entries(s.roofs)) covered[pos] = hasRoof;
-    roofCache.set(s, { enclosed, roofs: s.roofs, covered });
+    if (cached && cached.roofs === s.roofs && cached.covered.length === s.tiles.length) return cached.covered;
+    const covered = new Array(s.tiles.length).fill(false);
+    for (const [pos, hasRoof] of Object.entries(s.roofs ?? {})) covered[pos] = hasRoof;
+    roofCache.set(s, { roofs: s.roofs, covered });
     return covered;
   }
   function indoorFurniture(s, ...types) {
@@ -6050,7 +6934,10 @@
     if (Climate.isFireplace(tile.type)) {
       if (!['off','low','high'].includes(mode) || mode === Climate.fireMode(tile)) return false;
       tile.fireMode = mode;
-      if (mode === 'off') tile.burning = false;
+      if (mode === 'off') {
+        tile.burning = false;
+        if (s.fireside?.pos===pos) closeEvening(s);
+      }
       return true;
     }
     if (tile.type !== 'door' || !['closed','open','night'].includes(mode) ||
@@ -6310,14 +7197,35 @@
     }
     return { air:temperatureSurvey(s), unsafe, occupied, crew, visible:inspection ? vision(s)?.visible : null };
   }
+  function localRoom(s,room) {
+    return room.cells.every(cell => availableTo(s,cell) &&
+      neighbors(cell).every(near => !sealsRoom(s.tiles[near]) || availableTo(s,near)));
+  }
+  // Roof coverage is shared by the whole map. An unclaimed patch of dirt
+  // inside another settlement's walls is not a spare sleeping place.
+  function restArea(s) {
+    const live=runtime.get(s);
+    if (live?.restArea) return live.restArea;
+    const camps=colonies(s), rooms=new Map();
+    let air;
+    const accepts=pos=>{
+      if (!availableTo(s,pos) || !localSite(s,pos,camps)) return false;
+      if (camps.length===1 && !s.multiplayer) return true;
+      const room=(air ??= temperatureSurvey(s)).roomAt(pos);
+      if (!room) return true;
+      if (!rooms.has(room)) rooms.set(room,localRoom(s,room));
+      return rooms.get(room);
+    };
+    if (live) live.restArea=accepts;
+    return accepts;
+  }
   function inspectWarmRoom(s,pos,ctx) {
     const {air,unsafe,occupied,crew,visible} = ctx;
     const room = air.roomAt(pos);
     // The projected client only knows the local owner IDs and cells in view.
     // Use real ownership of walls, floors and heating, never camp proximity.
     const hidden = visible && (!visible[pos] || room?.cells.some(cell => !visible[cell]));
-    const local = !hidden && room && room.cells.every(cell => availableTo(s,cell) &&
-      neighbors(cell).every(near => !sealsRoom(s.tiles[near]) || availableTo(s,near)));
+    const local = !hidden && room && localRoom(s,room);
     if (!local) {
       const blocked = hidden ? 'Нужен обзор всей комнаты.' : !room ? 'Замкните стены комнаты.' :
         'Выберите комнату своего лагеря.';
@@ -6685,9 +7593,12 @@
     const carried = carriers.reduce((n,c) => n+c.carry.amount,0);
     const camps = knownFactions(s);
     const incoming = [];
+    let pendingTrade;
     for (const camp of camps) {
       const trip = tradeStatus(s,camp);
       if (trip?.cargo === ore && trip.stage === 'incoming') incoming.push({id:camp.id,name:camp.name,...trip});
+      const request = tradeProposal(s,camp);
+      if (request?.stage==='waiting' && request.key===ore) pendingTrade={id:camp.id,name:camp.name,due:request.due};
     }
     const missing = Math.max(0,oreNeeded-oreFree-waiting-carried-incoming.reduce((n,x) => n+x.amount,0));
     const haul = {waiting,carried,pile:loose[0]?.pos,urgent:loose[0]?.urgent,carrier:carriers[0]?.name,
@@ -6697,16 +7608,16 @@
     const offers = [];
     if (missing) for (const g of camps) {
       const {offer,reason,transport,longWalk,ticks} = factionTrade(s,g,ore);
-      if (reason || s.visit || s.mission || g.mission || s.tick < (g.nextContact ?? 0) ||
+      if (reason || tradeProposal(s,g) || s.visit || s.mission || g.mission || s.tick < (g.nextContact ?? 0) ||
           reliefStatus(s,g).stage !== 'ready') continue;
       const {reputation,stance}=relation(s,g);
       const trust=Math.min(100,reputation+tradeTrust);
-      offers.push({id:g.id,name:g.name,cost:offer.cost,amount:offer.amount,transport,longWalk,ticks,
+      offers.push({id:g.id,name:g.name,human:g.human,cost:offer.cost,amount:offer.amount,transport,longWalk,ticks,
         trust,alliance:stance==='neutral' && reputation<45 && trust>=45,
         after:woodFree-offer.cost-woodNeeded});
     }
     offers.sort((a,b) => Number(a.longWalk)-Number(b.longWalk) || a.ticks-b.ticks);
-    return {...result,haul,incoming,missing,vein,mining,offers};
+    return {...result,haul,incoming,pendingTrade,missing,vein,mining,offers};
   }
   function setResearch(s, id) {
     const project = researchStatus(s, id);
@@ -6889,7 +7800,7 @@
     let joining;
     if (kind === 'recruit') {
       joining = s.valley?.prisoners?.find(p=>p.person.id===id && p.status==='captive');
-      if (!joining || joining.policy || joining.exchange || s.tick-joining.since < DAY ||
+      if (!joining || joining.policy==='forced' || joining.exchange ||
           Generations.places(s)>=populationLimit || freeStock(s,'food') < recruitCost) return null;
     } else if (!['apprentice','foster','planChild'].includes(kind) || freeStock(s,'food') < welcomeCost) return null;
     const {available,needed,missing,firstGap} = mealBudget(s,s.rations,{welcome:kind,joining});
@@ -7146,8 +8057,9 @@
         route(paths(s, campPosition(s)), campPosition(s), pos, true));
       if (roof !== undefined) return { type: 'mend', pos: roof, reason: 'Вернётся сухое место для сна.' };
       if (report.beds + report.coveredQueued < report.bedDemand) {
-        const { space, obstructed } = housingStatus(s, report);
+        const { space, obstructed, roofSite } = housingStatus(s, report);
         if (obstructed.length) return { type: 'body', pos: obstructed[0], reason: 'Перенесите тело, чтобы освободить спальное место.' };
+        if (!space && roofSite !== undefined) return { type:'roof', pos:roofSite, reason:'Закажите крышу над спальней. На клетку нужна 1 древесина.' };
         return space ? { type: 'sleepSpot', reason: 'Отметьте место для сна в закрытой комнате.' } :
           { type: 'wall', reason: 'Проведите контур стен и поставьте дверь.' };
       }
@@ -7414,8 +8326,8 @@
       shelters(s) <= population ? 'Нужно свободное место для сна под крышей' : '';
     return { job, reason, child, population: Generations.size(s), season: child ? Generations.growingDays(child) : Generations.childhood };
   }
-  function newcomerSpot(s) {
-    const occupied = new Set();
+  function newcomerSpot(s,reserved) {
+    const occupied = new Set(reserved);
     for (const seat of colonies(s)) {
       for (const p of campCrew(seat)) occupied.add(p.pos);
       for (const child of seat.children ?? []) occupied.add(child.pos);
@@ -7520,11 +8432,12 @@
   }
   function childRoute(s, child, kind, teacher, claimed, unsafe, indoors) {
     const home = campGround(s);
+    const resting=restingChild(kind) && restArea(s);
     const clear = cell => availableTo(s,cell) && !unsafe.has(cell) && !claimed.has(cell) &&
       !hasObjectOrder(s.tiles[cell]) && !entrances.includes(s.tiles[cell].type);
     const field = paths(s, child.pos);
     const open = cell => clear(cell) && standable(s.tiles[cell],s.tiles) && bareGround(s.tiles[cell]) &&
-      !linkedPart(s.tiles[cell]) && !s.tiles[cell].stockpile;
+      !linkedPart(s.tiles[cell]) && !s.tiles[cell].stockpile && (!resting || resting(cell));
     const near = pos => neighbors(pos).filter(open);
     const choices = [];
     if (restingChild(kind)) {
@@ -7534,7 +8447,7 @@
       choices.push(beds);
       const floor = [];
       for (let p = indoors.indexOf(true); p >= 0; p = indoors.indexOf(true,p+1))
-        if (open(p) && localSite(s,p)) floor.push(p);
+        if (open(p)) floor.push(p);
       choices.push(floor);
     }
     const lesson = kind === 'study' && distance(home,teacher.pos) <= 14 ? near(teacher.pos) : null;
@@ -7597,13 +8510,28 @@
       if (fireAt(s,child.pos) && exitBurningCell(s,child,claimed,unsafe)) continue;
       const teacher = crew.find(p => p.id === child.mentor && !p.dead && !journeyOf(s,p));
       const danger = s.threats.active || unsafe.has(child.pos) || nearFire(s,child.pos);
-      const kind = Generations.routine(child,teacher,s.tick%DAY/DAY,danger,shelterHours(s) || s.weather === 'storm');
+      let kind = Generations.routine(child,teacher,s.tick%DAY/DAY,danger,shelterHours(s) || s.weather === 'storm');
+      const circle=s.fireside, hour=s.tick%DAY;
+      if (!danger && child.lastFireDay===day(s) && hour>=32 && hour<36) kind='sleep';
+      if (circle?.pair && hour<32 && !danger && !child.hungry && !Generations.infant(child) &&
+          firesideLit(s,circle.pos) && circle.pair.some(id=>child.mentor===id || child.parents?.some(p=>p.id===id)) &&
+          circle.pair.every(id=>crew.some(p=>p.id===id && p.task?.fireside===circle.pos && p.task.pos===p.pos))) {
+        const places=firesidePlaces(s,circle.pos).filter(p=>!claimed.has(p) && !unsafe.has(p) && bareGround(s.tiles[p]));
+        if (places.length && distance(child.pos,circle.pos)<=6) {
+          const path=route(paths(s,child.pos,unsafe),child.pos,circle.pos,places);
+          if (path && path.length<=Math.floor((32-hour)*.85)) {
+            kind='fireside';
+            child.outing={kind,pos:path.at(-1) ?? child.pos,path,planned:s.tick};
+          }
+        }
+      }
       let plan = child.outing;
       const tile = s.tiles[plan?.pos];
       const invalid = !tile || hasObjectOrder(tile) || claimed.has(plan.pos) || unsafe.has(plan.pos) ||
         !passable(tile) || sleepFurniture(tile.type) && (!regularBed(tile) || bedOwner(s,plan.pos) || bodyOnBed(s,plan.pos)) ||
         (plan.path.length && (!passable(s.tiles[plan.path[0]]) || unsafe.has(plan.path[0])));
-      const lostBed = restingChild(kind) && tile && regularBed(tile) && !indoors[plan.pos];
+      const lostBed = restingChild(kind) && tile && (regularBed(tile) ?
+        !indoors[plan.pos] || !availableTo(s,plan.pos) : !restArea(s)(plan.pos));
       const rethink = !plan || (plan.intent ?? plan.kind) !== kind || invalid || lostBed ||
         plan.intent === 'study' && s.tick-plan.planned >= 4 ||
         kind === 'study' && plan.kind === 'study' && distance(plan.pos,teacher.pos)>1 && s.tick-plan.planned >= 3 ||
@@ -7612,6 +8540,10 @@
       claimed.add(plan.pos);
       if (plan.path.length) walkSteps(s,child,plan.path,pos => passable(s.tiles[pos]) && !unsafe.has(pos),.85);
       if (child.pos !== child.from) { child.facing = settlerFacing(child); child.lastMovedAt = s.tick; }
+      if (kind==='fireside' && child.pos===plan.pos && child.lastFireDay!==day(s)) {
+        child.lastFireDay=day(s);
+        Civ.remember(s,child,'Вечер у огня · '+circle.pair.map(id=>crew.find(p=>p.id===id).name).join(' и '));
+      }
       if (kind !== 'study' || child.learnedToday || distance(child.pos,teacher.pos)>1 ||
           teacher.hunger>=28 || teacher.mood<40 || teacher.sick || teacher.task?.job==='rest') continue;
       child.learnedToday = true;
@@ -7857,7 +8789,8 @@
     const score = comfort(cleanliness);
     const grade = score >= 85 ? 4 : score >= 68 ? 3 : score >= 45 ? 2 : score >= 25 ? 1 : 0;
     const label = ['Уныло','Неуютно','Обычно','Уютно','Превосходно'][grade];
-    const hint = roof < area ? 'Закройте просветы в крыше.' :
+    const hint = !roof ? 'Комната без крыши. В дождь пол и вещи промокнут.' :
+      roof < area ? 'Закройте просветы в крыше.' :
       cleanliness < 100 && cleanliness <= Math.min(space,appeal) ? 'Уберите грязь с пола.' :
       space < 100 && space <= appeal ? 'Освободите место или расширьте комнату.' :
       appeal < 100 ? 'Постелите пол, поставьте светильник или уберите припасы на полку.' :
@@ -7905,13 +8838,36 @@
 
   // Only dirty cells need storage. All settlements read the same physical
   // stains. When ownership changes the new occupant takes over housekeeping.
+  const reliefStain=kind=>kind==='urine' || kind==='feces';
+  const softSoil=tile=>!tile.floor && (tile.type==='grass' || tile.type==='stump');
   function leaveGrime(s,pos,kind,amount) {
     const tile = s.tiles[pos];
     if (!bareGround(tile) && !floors.includes(tile.type)) return;
-    if (kind !== 'waste' && !tile.floor && !indoorTiles(s)[pos]) return;
+    if (!reliefStain(kind) && kind !== 'vomit' && !tile.floor && !indoorTiles(s)[pos]) return;
     const dirt = (s.grime ??= {})[pos] ??= { kind, amount:0, owner:colonyId(s) };
-    if (kind !== 'mud') dirt.kind = kind;
+    // A puddle soaking in must never erase an older, solid mess.
+    if (kind!=='mud' && kind!=='urine' && dirt.kind!=='vomit' && dirt.kind!=='feces') dirt.kind=kind;
+    else if (kind==='mud' && dirt.kind==='urine') dirt.kind='mud';
+    if (reliefStain(dirt.kind) && dirt.kind===kind) dirt.since=s.tick;
+    else if (!reliefStain(dirt.kind)) delete dirt.since;
     dirt.amount = Math.min(3, dirt.amount + amount);
+  }
+  function absorbable(s,pos) {
+    return softSoil(s.tiles[pos]) && !indoorTiles(s)[pos];
+  }
+  function weatherGrime(s) {
+    const rain=rainy(s) && s.tick%8===0;
+    // Runs before per-colony caches exist. Only check roofs on rain or expiry.
+    let cover;
+    for (const [pos,dirt] of Object.entries(s.grime)) {
+      let expires=false;
+      if (reliefStain(dirt.kind) && softSoil(s.tiles[pos])) {
+        dirt.since ??= s.tick;
+        expires=s.tick-dirt.since>=(dirt.kind==='urine'?4:2*DAY);
+      }
+      if ((!rain && !expires) || (cover ??= indoorTiles(s))[pos]) continue;
+      if (expires || --dirt.amount<=0) delete s.grime[pos];
+    }
   }
   function trackMud(s,c,next) {
     const from = s.tiles[c.pos], to = s.tiles[next];
@@ -7929,19 +8885,63 @@
       (bareGround(s.tiles[cell]) || floors.includes(s.tiles[cell].type)));
     return [...new Set([...close, ...reaches.flatMap(neighbors)])].filter(cell => cell !== pos);
   }
+  function kitchenSafety(s,pos,cook) {
+    const cells=buildingCells(s,pos);
+    const dirty=outsideBuilding(cells).filter(p=>s.grime?.[p]);
+    const soil=dirty.reduce((sum,p)=>sum+s.grime[p].amount,0);
+    const sink=cells.some(cell=>washstandSites(s,cell).some(p=>s.tiles[p].type==='washstand' &&
+      availableTo(s,p) && !hasObjectOrder(s.tiles[p])));
+    const hands=!!cook && !sink && cook.hygiene<35;
+    const input=cook?.task?.input;
+    const old=!!(input && !input.virtual && input.source==null && cook.carry && cargoCondition(s,cook.carry,cook.pos)?.percent<=15);
+    const risk=Math.min(35,Math.min(18,soil*4)+(hands?16:0)+(old?10:0));
+    const reasons=[];
+    if (soil) reasons.push('грязь у плиты');
+    if (hands) reasons.push('немытые руки');
+    if (old) reasons.push('несвежие продукты');
+    return {dirty,sink,hands,old,risk,cause:reasons.join(', ')};
+  }
+  function tasteBowl(s,c,bowl) {
+    if (c.queasy || s.tick<(c.lastVomit?.tick ?? -DAY)+DAY) return;
+    let cause=bowl.badMeals?.[0];
+    if (!cause && (bowl.wear ?? 0)>=cargoLife('meal')*.9 && valleySample(s.seed,c.id,s.tick)<.08)
+      cause='несвежее блюдо';
+    if (cause) c.queasy={due:s.tick+2,cause};
+  }
+  function stomachUpset(s,c,crew) {
+    const episode=c.queasy;
+    if (!episode || s.tick<episode.due) return false;
+    if (s.tick-episode.due>12) { delete c.queasy; return false; }
+    if (c.drafted || c.defense || guardingThreat(s) ||
+        committed(c) || ['rescue','firefight','engage','retreat','guard','hide','toilet'].includes(c.task?.job)) return false;
+    delete c.queasy;
+    const pos=[c.pos,...neighbors(c.pos)].find(p=>(bareGround(s.tiles[p]) || floors.includes(s.tiles[p].type)) &&
+      !fireAt(s,p) && availableTo(s,p));
+    if (pos!=null) leaveGrime(s,pos,'vomit',2);
+    c.lastVomit={tick:s.tick,cause:episode.cause};
+    c.hunger=clamp(c.hunger+12);
+    c.energy=clamp(c.energy-6);
+    c.mood=clamp(c.mood-5);
+    c.hygiene=clamp(c.hygiene-8);
+    if (!c.sick) { c.sick=6; c.ailment='poisoning'; }
+    for (const other of crew) if (other!==c && !other.casualty && distance(other.pos,c.pos)<=2 &&
+        s.tick>=(other.disgustAt ?? -DAY)+DAY) {
+      other.mood=clamp(other.mood-(Life.habit(s,other)==='picky'?4:1));
+      other.disgustAt=s.tick;
+    }
+    note(s,c.name+' · Пищевое отравление. Причина — '+episode.cause+'.'+(pos!=null?' Нужна уборка.':''),
+      'bad','people',{person:c.id,pos});
+    return true;
+  }
   function toiletStatus(s,pos) {
     const tile=s.tiles[pos];
     if (!tile || !Life.toilets.includes(tile.type) || !availableTo(s,pos)) return null;
     const close=neighbors(pos), plumbing=tile.type==='bathroom';
-    const nextTo=kind=>cell=>s.tiles[cell].type===kind && availableTo(s,cell) && !hasObjectOrder(s.tiles[cell]);
-    const sink=plumbing || washstandSites(s,pos).some(nextTo('washstand'));
-    const room=temperatureSurvey(s).roomAt(pos);
-    const privacy=plumbing || close.some(nextTo('privacyScreen')) || !!room && !room.gaps &&
-      !room.cells.some(cell=>cell!==pos && (Life.toilets.includes(s.tiles[cell].type) ||
-        sleepFurniture(s.tiles[cell].type) || ['kitchen','table','researchBench'].includes(s.tiles[cell].type)));
+    const sink=plumbing || washstandSites(s,pos).some(cell=>s.tiles[cell].type==='washstand' &&
+      availableTo(s,cell) && !hasObjectOrder(s.tiles[cell]));
     const dirt=close.reduce((sum,cell)=>sum+(s.grime?.[cell]?.amount ?? 0),0);
     const occupant=s.colonists.find(c=>!c.dead && c.task?.job==='toilet' && c.task.pos===pos);
-    return {pos,privacy,plumbing,sink,dirt,occupant:occupant?.name};
+    return {pos,privacy:true,plumbing,sink,dirt,occupant:occupant?.name};
   }
   function conveniences(s) {
     const live=runtime.get(s);
@@ -7953,39 +8953,66 @@
   function sanitationReport(s) {
     const rooms=conveniences(s).map(pos=>toiletStatus(s,pos));
     const crew=campCrew(s);
-    return {total:rooms.length,private:rooms.filter(r=>r.privacy).length,washed:rooms.filter(r=>r.sink).length,busy:rooms.filter(r=>r.occupant).length,
-      waiting:crew.filter(c=>c.urgency>=80 && !c.casualty && c.task?.job!=='toilet').length,
+    return {total:rooms.length,private:rooms.length,washed:rooms.filter(r=>r.sink).length,busy:rooms.filter(r=>r.occupant).length,
+      waiting:crew.filter(c=>Math.max(c.urgency ?? 0,c.bowels ?? 0)>=80 && !c.casualty && c.task?.job!=='toilet').length,
       dirty:crew.filter(c=>c.hygiene<35).length};
   }
+  function relieve(c) {
+    if (c.bowels>=75) {
+      c.bowels=0;
+      // Both needs can be met on one visit when both are due.
+      if (c.urgency>=75) c.urgency=0;
+      return 'feces';
+    }
+    c.urgency=0;
+    return 'urine';
+  }
+  function fieldStain(s,pos,kind,amount) {
+    const options=[pos,...neighbors(pos)].filter(p=>availableTo(s,p) && !fireAt(s,p) &&
+      (bareGround(s.tiles[p]) || floors.includes(s.tiles[p].type)));
+    const spot=options.find(p=>!s.grime?.[p]) ?? options[0];
+    if (spot==null) return;
+    const tile=s.tiles[spot], smooth=['tileFloor','stoneFloor'].includes(tile.floorKind ?? tile.type);
+    leaveGrime(s,spot,kind,smooth?Math.min(amount,kind==='urine'?1:2):amount);
+  }
+  function outdoorPrivacy(s,pos) {
+    return neighbors(pos).some(cell=>s.tiles[cell].type==='tree' ||
+      s.tiles[cell].type==='privacyScreen' && availableTo(s,cell) && !hasObjectOrder(s.tiles[cell]));
+  }
   function toiletTask(s,c,previous) {
-    if (!(c.urgency>=75) || c.hunger>=48 || c.casualty || c.recovery==='requested' || s.threats.active) return null;
+    const urgency=Math.max(c.urgency,c.bowels ?? 0);
+    if (!(urgency>=75) || c.hunger>=48 || c.casualty || c.recovery==='requested' || s.threats.active) return null;
     const habit=Life.habit(s,c), picky=habit==='picky', shy=picky || habit==='shy';
     let best,score=Infinity;
     for (const pos of conveniences(s)) {
       if (!(previous[pos]>=0)) continue;
       const info=toiletStatus(s,pos);
       if (info.occupant) continue;
-      const cost=previous.steps[pos]+(info.privacy?0:shy?24:3)+info.dirt*(picky?12:2)-(info.sink?3:0);
+      const cost=previous.steps[pos]+info.dirt*(picky?12:2)-(info.sink?3:0);
       if (cost < score) { best=info; score=cost; }
     }
-    if (best && (c.urgency>=94 || (!shy || best.privacy) && (!picky || !best.dirt))) {
+    if (best && (urgency>=94 || !picky || !best.dirt)) {
       return {job:'toilet',pos:best.pos,path:route(previous,c.pos,best.pos,false),work:0};
     }
     // Let others finish while the resident continues ordinary work.
-    if (c.urgency < 96) return null;
+    if (urgency < 96 && !(habit==='shy' && urgency>=85 && !conveniences(s).length)) return null;
     const roof=indoorTiles(s), taken=new Set(campCrew(s).filter(p=>p!==c).map(p=>p.task?.job==='toilet'?p.task.pos:p.pos));
     let outside, value=Infinity;
     for (const [pos,steps] of localDistances(s,c.pos,4,true)) {
       if (roof[pos] || taken.has(pos) || !bareGround(s.tiles[pos]) || hasObjectOrder(s.tiles[pos]) || s.tiles[pos].floor || s.tiles[pos].stockpile ||
+          foodHazards(s).has(pos) ||
           !availableTo(s,pos) || !(previous[pos]>=0) || fireAt(s,pos)) continue;
-      const penalty=steps+(distance(pos,campPosition(s))<3?6:0)-(neighbors(pos).some(n=>s.tiles[n].type==='tree')?2:0);
-      if (penalty<value) { outside=pos; value=penalty; }
+      const penalty=steps+(distance(pos,campPosition(s))<3?6:0)-(outdoorPrivacy(s,pos)?(shy?6:2):0);
+      if (penalty<value && previous.steps[pos]<=4 &&
+          !route(previous,c.pos,pos,false)?.some(p=>foodHazards(s).has(p))) { outside=pos; value=penalty; }
     }
     if (outside===undefined) {
-      if (c.urgency>=100) {
-        c.urgency=0; c.hygiene=clamp(c.hygiene-12); c.mood=clamp(c.mood-4);
-        c.lastRelief={tick:s.tick,kind:'Не нашлось места',washed:false,mood:-4};
-        leaveGrime(s,c.pos,'waste',2);
+      if (urgency>=100) {
+        const waste=relieve(c);
+        c.hygiene=clamp(c.hygiene-12); c.mood=clamp(c.mood-4);
+        c.lastRelief={tick:s.tick,kind:'Не нашлось места',waste,washed:false,mood:-4,accident:true};
+        fieldStain(s,c.pos,waste,2);
+        note(s,c.name+' не успевает в уборную '+(waste==='urine'?'по-маленькому':'по-большому')+'. Настроение −4.','bad','people',{person:c.id,pos:c.pos});
       }
       return null;
     }
@@ -8000,59 +9027,61 @@
     if (c.pos!==pos) { c.task=null; return; }
     const habit=Life.habit(s,c), info=toiletStatus(s,pos);
     if (++task.work < (info?.plumbing || outdoors ? 1 : 2)+(habit==='reader'?2:0)) return;
-    const floor=neighbors(pos).find(cell=>availableTo(s,cell) && (bareGround(s.tiles[cell]) || floors.includes(s.tiles[cell].type)));
+    const waste=relieve(c);
     if (habit==='reader') c.recreation=clamp(relaxation(c)+10);
     if (habit==='tidy') {
       const dirt=neighbors(pos).find(cell=>ownsGrime(s,cell));
       if (dirt!==undefined) delete s.grime[dirt];
-    } else if (floor!==undefined && !info?.plumbing && (!info?.sink || habit==='messy') &&
-        (!outdoors || habit==='messy' || distance(pos,campPosition(s))<3)) {
-      const smooth=['tileFloor','stoneFloor'].includes(s.tiles[floor].floorKind ?? s.tiles[floor].type);
-      leaveGrime(s,floor,'waste',habit==='messy' && !smooth ? 3 : 1);
+    } else if (outdoors || (!info?.plumbing && (!info?.sink || habit==='messy'))) {
+      fieldStain(s,pos,waste,habit==='messy'?3:waste==='feces'?2:1);
     }
-    const privateUse=info?.privacy || outdoors && neighbors(pos).some(cell=>s.tiles[cell].type==='tree');
+    const privateUse=info?.privacy || outdoors && outdoorPrivacy(s,pos);
     const washed=info?.sink || outdoors && nearWater(s,pos);
-    c.urgency=0;
     c.hygiene=clamp(c.hygiene+(washed?50:info?10:-12));
     const bothered=habit==='shy'||habit==='picky';
     const mood=(privateUse?2:bothered?-6:habit==='hardy'?0:-1) + (washed?2:0) -
       (info?.dirt && (habit==='tidy'||habit==='picky')?4:0);
     c.mood=clamp(c.mood+mood);
-    c.lastRelief={tick:s.tick,kind:outdoors?'На природе':privateUse?'В уединении':'Без уединения',washed:!!washed,mood};
+    c.lastRelief={tick:s.tick,waste,kind:outdoors?'На природе':privateUse?'В уединении':'Без уединения',washed:!!washed,mood,outdoors:!!outdoors};
     c.task=null;
   }
   function dailyNeeds(s,c) {
     const needs=Life.needs(s,c);
     c.habit ??= needs.key;
-    c.urgency=clamp(needs.urgency+(needs.key==='thirsty'?2.8:2));
+    c.urgency=clamp(needs.bladder+(needs.key==='thirsty'?2.8:2));
+    c.bowels=clamp(needs.bowels+1);
+    const urgency=Math.max(c.urgency,c.bowels);
     c.hygiene=clamp(needs.hygiene-(needs.key==='messy' ? .55 : .32));
     // Legacy huts already bundled sleeping and shelter. Their occupants also
     // have a basic wash area until the player installs a separate latrine.
-    if (c.urgency>=75 && !conveniences(s).length) {
+    if (urgency>=75 && !conveniences(s).length) {
       const live=runtime.get(s);
       const spaces=live.hutSpaces ??= legacyBeds(s);
       if (spaces && s.colonists.indexOf(c)<spaces && !c.casualty && !away(s,c)) {
-        c.urgency=0; c.hygiene=clamp(c.hygiene+24);
-        c.lastRelief={tick:s.tick,kind:'При хижине',washed:true,mood:0};
-      } else if (c.urgency>=85 && !indoorTiles(s)[c.pos] && !c.casualty && !away(s,c) &&
-          !c.drafted && !committed(c) && !['rest','recover','convalesce','toilet','rescue','firefight'].includes(c.task?.job)) {
+        c.hygiene=clamp(c.hygiene+24);
+        c.lastRelief={tick:s.tick,waste:relieve(c),kind:'При хижине',washed:true,mood:0};
+      } else if (urgency>=85 && !indoorTiles(s)[c.pos] && !c.casualty && !away(s,c) &&
+          !c.drafted && !committed(c) && !guardingThreat(s) &&
+          (c.task || needs.key!=='shy' || outdoorPrivacy(s,c.pos)) &&
+          !['rest','recover','convalesce','toilet','rescue','firefight','retreat','engage','guard','hide','eat'].includes(c.task?.job)) {
         // A field break fits in the current half-hour. Avoid walking back
         // and forth across a building site that has no facilities yet.
         const water=nearWater(s,c.pos);
-        const secluded=neighbors(c.pos).some(cell=>s.tiles[cell].type==='tree');
+        const secluded=outdoorPrivacy(s,c.pos);
         const mood=!secluded && ['shy','picky'].includes(needs.key) ? -3 : 0;
-        c.urgency=0; c.hygiene=clamp(c.hygiene+(water?25:-5)); c.mood=clamp(c.mood+mood);
-        c.lastRelief={tick:s.tick,kind:'На природе',washed:water,mood};
+        const waste=relieve(c);
+        if (needs.key!=='tidy') fieldStain(s,c.pos,waste,needs.key==='messy'?3:waste==='feces'?2:1);
+        c.hygiene=clamp(c.hygiene+(water?25:-5)); c.mood=clamp(c.mood+mood);
+        c.lastRelief={tick:s.tick,waste,kind:'На природе',washed:water,mood,outdoors:true,quick:true};
       }
     }
     if (c.hygiene<35) c.mood=clamp(c.mood-(needs.key==='tidy' ? .09 : .025));
-    if (c.urgency>=100 && c.task?.job!=='toilet') {
+    if (Math.max(c.urgency,c.bowels)>=100 && c.task?.job!=='toilet') {
       const bedside=c.casualty || c.task?.job==='convalesce' && c.pos===c.task.pos;
       if (bedside || c.drafted || away(s,c) || c.task?.manual) {
         const helper=bedside && campCrew(s).find(p=>p!==c && !p.casualty && workPriority(p,'heal') && distance(p.pos,c.pos)<=5);
-        c.urgency=0;
         c.hygiene=clamp(c.hygiene+(helper?20:-8));
-        c.lastRelief={tick:s.tick,kind:helper?'Помогает '+helper.name:bedside?'У постели':'На привале',washed:!!helper,mood:0};
+        c.lastRelief={tick:s.tick,waste:relieve(c),kind:helper?'Помогает '+helper.name:bedside?'У постели':'На привале',washed:!!helper,mood:0};
       } else if (c.task?.job!=='rest') c.mood=clamp(c.mood-.08);
     }
   }
@@ -8131,7 +9160,7 @@
 
   const pastimes = { talk:'Беседует', walk:'Гуляет', explore:'Исследует окрестности', view:'Любуется видом', breather:'Делает передышку',
     support:'Поддерживает друга', confide:'Делится переживаниями', remembrance:'Вспоминает близкого человека',
-    quiet:'Срыв · уединение', restless:'Срыв · беспокойная прогулка' };
+    bedtime:'Укладывает ребёнка', quiet:'Срыв · уединение', restless:'Срыв · беспокойная прогулка' };
   const relaxation = c => c.recreation ?? 78;
   // A direct order belongs to its task, never to the worker's permanent priorities.
   const controllable = (s,c) => !c.dead && !c.casualty && !journeyOf(s,c) && !crisis(c.task);
@@ -8500,6 +9529,176 @@
     note(s,friend.name + ' находит время выслушать друга. ' + person.name + ' · настроение +' + mood +
       '. ' + friend.name + ' · силы −' + effort + '.', 'good','people',{person:person.id,companion:friend.id});
   }
+  // A meeting uses the hearth without changing the thermostat. A reservation
+  // is not a fire: spend fuel only after both people have actually arrived.
+  const firesideLit = (s,pos) => s.tiles[pos]?.type==='hearth' && s.tiles[pos].firesideUntil>s.tick;
+  function closeEvening(s) {
+    const event=s.fireside;
+    if (!event) return;
+    for (const c of s.colonists) if (c.task?.fireside===event.pos) c.task=null;
+    if (s.tiles[event.pos]) delete s.tiles[event.pos].firesideUntil;
+    delete event.pair;
+    delete event.together;
+  }
+  function setFireside(s,pos,enabled) {
+    if (typeof enabled!=='boolean' || !Number.isInteger(pos) || s.tiles[pos]?.type!=='hearth' ||
+        !availableTo(s,pos) || (s.fireside?.pos===pos)===enabled || s.tiles[pos].order==='dismantle') return false;
+    closeEvening(s);
+    s.fireside=enabled ? {pos} : null;
+    return true;
+  }
+  function firesidePlaces(s,pos) {
+    const covered=rainy(s) || s.weather==='cold' ? indoorTiles(s) : null;
+    return neighbors(pos).filter(p=>{
+      const tile=s.tiles[p];
+      return (bareGround(tile) || tile.type==='bench') && !tile.stockpile && !hasObjectOrder(tile) &&
+        availableTo(s,p) && !nearFire(s,p) && !leisureDanger(s,p) && (!covered || covered[p]);
+    });
+  }
+  function firesideBlock(s,pos) {
+    const tile=s.tiles[pos];
+    if (tile?.type!=='hearth' || !availableTo(s,pos) || hasObjectOrder(tile)) return 'Очаг недоступен.';
+    if (Climate.fireMode(tile)==='off') return 'Включите слабый или сильный огонь.';
+    if (guardingThreat(s) || s.fires?.length || leisureDanger(s,pos)) return 'Встреча отложена из-за опасности.';
+    if ((rainy(s) || s.weather==='cold') && !indoorTiles(s)[pos]) return 'В непогоду нужен очаг под крышей.';
+    if (!firesideLit(s,pos) && !Climate.isLit(tile) && freeStock(s,'wood')<1) return 'Нет свободной древесины.';
+    if (firesidePlaces(s,pos).length<2) return 'Освободите две клетки рядом с очагом.';
+    return '';
+  }
+  function firesideStatus(s,pos) {
+    const event=s.fireside, enabled=event?.pos===pos, reason=firesideBlock(s,pos);
+    if (reason) return reason;
+    if (!enabled) return event ? 'Здесь можно собираться вместо прежнего очага.' : 'Нужны два места рядом, для ребёнка ещё одно.';
+    if (event.pair) return event.pair.map(id=>s.colonists.find(c=>c.id===id)?.name).join(' и ')+
+      (firesideLit(s,pos)?' у огня.':' идут к огню.');
+    if (event.date===day(s)) return event.completed?'Сегодня уже собирались.':'Сегодня встреча прервалась.';
+    if (s.tick%DAY<24 || s.tick%DAY>28) return 'Следующая встреча в 18:00.';
+    if (s.stock.food<campCrew(s).length) return 'Сначала нужны запасы на ужин.';
+    return 'До 20:00 ждём двух свободных жителей поблизости.';
+  }
+  function planEvening(s,crew) {
+    const hour=s.tick%DAY;
+    if (hour===24 && s.autoColony && s.fireside===undefined && freeStock(s,'wood')>=12) {
+      const pos=tilePositions(s,'hearth').find(p=>!firesideBlock(s,p));
+      if (pos!=null) issue(s,{kind:'fireside',pos,enabled:true});
+    }
+    const event=s.fireside;
+    if (!event) return;
+    const {pos}=event;
+    if (s.tiles[pos]?.type!=='hearth' || !availableTo(s,pos)) {
+      closeEvening(s);
+      delete s.fireside;
+      return;
+    }
+    if (event.pair) {
+      if (hour<24 || hour>32 || firesideBlock(s,pos) ||
+          !event.pair.every(id=>crew.some(c=>c.id===id && c.task?.fireside===pos))) closeEvening(s);
+      return;
+    }
+    if (hour<24 || hour>28 || s.lastEvening===day(s) || s.stock.food<crew.length ||
+        crew.some(c=>c.casualty || c.hunger>=48) || firesideBlock(s,pos)) return;
+    const free=crew.filter(c=>canPlanLeisure(s,c) && !committed(c) && !c.bondage && !c.leisurePlan &&
+      !c.sick && c.energy>=36 && c.hunger<28 && !tired(c) && !sleepHours(s,c) &&
+      distance(c.pos,pos)<=6 && (!c.task || c.task.job==='research' ||
+        c.task.score!=null && !c.task.work && !s.tiles[c.task.pos]?.urgent &&
+        ['wood','clean','mine'].includes(c.task.job)));
+    if (free.length<2) return;
+    const spots=firesidePlaces(s,pos).filter(p=>!crew.some(c=>!free.includes(c) && (c.pos===p || c.task?.pos===p)));
+    if (spots.length<2) return;
+    const pairs=[];
+    for (const a of free) for (const b of free) if (a.id<b.id && bond(s,a,b)>-3) {
+      const family=a.spouse===b.id || Generations.related(a,b);
+      const score=(family?24:0)+bond(s,a,b)-distance(a.pos,pos)-distance(b.pos,pos)-
+        (a.lastFireDay===day(s)-1?8:0)-(b.lastFireDay===day(s)-1?8:0);
+      pairs.push({a,b,family,score});
+    }
+    const routes=new Map();
+    const seat=(c,except)=>{
+      if (!routes.has(c)) routes.set(c,paths(s,c.pos,rescueHazards(s)));
+      const path=route(routes.get(c),c.pos,pos,spots.filter(p=>p!==except && !workCellTaken(s,c,p)));
+      return path && path.length<=Math.min(6,30-hour) && !path.some(p=>nearFire(s,p) || leisureDanger(s,p)) ? path : null;
+    };
+    for (const {a,b,family} of pairs.sort((a,b)=>b.score-a.score)) {
+      const first=seat(a);
+      if (!first) continue;
+      const second=seat(b,first.at(-1) ?? a.pos);
+      if (!second) continue;
+      Object.assign(event,{pair:[a.id,b.id],date:day(s),together:0,completed:false});
+      s.lastEvening=day(s);
+      for (const [c,other,path] of [[a,b,first],[b,a,second]]) {
+        c.task={...timeOff(s,c,'talk',path,2,other),fireside:pos,
+          topic:family?'Семейный вечер у огня':bond(s,a,b)>=3?'Вечер с другом':'Знакомство у огня'};
+      }
+      return;
+    }
+  }
+  function meetAtFire(s,c,t) {
+    if (!breakSafe(s,c) || !s.fireside?.pair || s.fireside.pos!==t.fireside ||
+        leisureDanger(s,c.pos) || !firesidePlaces(s,t.fireside).includes(t.pos)) { c.task=null; return; }
+    if (!t.path.length) { if (c.pos!==t.pos) c.task=null; return; }
+    if (!passable(s.tiles[t.path[0]]) || t.path.some(p=>nearFire(s,p) || leisureDanger(s,p))) { c.task=null; return; }
+    walkSteps(s,c,t.path);
+  }
+  function tuckIn(s,c,task) {
+    const child=s.children?.find(p=>p.id===task.child);
+    if (!child || child.outing?.kind!=='sleep' || child.outing.pos!==task.bed || s.tick>=task.until ||
+        !breakSafe(s,c) || guardingThreat(s) || s.fires?.length || leisureDanger(s,c.pos) ||
+        task.path.some(p=>!passable(s.tiles[p]) || leisureDanger(s,p))) { c.task=null; return; }
+    if (task.path.length) { walkSteps(s,c,task.path); return; }
+    if (child.pos!==task.bed || !outsideBuilding(buildingCells(s,task.bed)).includes(c.pos)) return;
+    c.mood=clamp(c.mood+2);
+    Civ.remember(s,child,'Сказка на ночь · '+c.name);
+    note(s,c.name+' укладывает спать ребёнка · '+child.name+'. Настроение +2.','good','people',
+      {person:c.id,companion:child.id,pos:child.pos});
+    c.task=null;
+  }
+  function bedtime(s,people) {
+    for (const child of s.children ?? []) {
+      const bed=child.outing?.pos;
+      if (child.lastFireDay!==day(s) || child.outing?.kind!=='sleep' || !regularBed(s.tiles[bed]) ||
+          child.outing.path.length>3 || !indoorTiles(s)[bed]) continue;
+      const parent=people.find(c=>c.task?.fireside!=null && (child.mentor===c.id || child.parents?.some(p=>p.id===c.id)) &&
+        c.shift!=='watch' && !tired(c) && breakSafe(s,c));
+      if (!parent) continue;
+      const seats=outsideBuilding(buildingCells(s,bed)).filter(p=>bareGround(s.tiles[p]) && !workCellTaken(s,parent,p) &&
+        !hasObjectOrder(s.tiles[p]) && !leisureDanger(s,p) && availableTo(s,p));
+      const blocked=new Set(rescueHazards(s));
+      blocked.add(bed);
+      const path=route(paths(s,parent.pos,blocked),parent.pos,bed,seats);
+      if (path && path.length<=6) parent.task={...timeOff(s,parent,'bedtime',path,1),
+        child:child.id,bed,until:s.tick+8,withName:child.name};
+    }
+  }
+  function finishEvening(s,crew) {
+    const event=s.fireside;
+    if (!event?.pair) return;
+    const {pos}=event, people=event.pair.map(id=>crew.find(c=>c.id===id));
+    if (s.tick%DAY===32 && event.completed && people.every(c=>c?.task?.fireside===pos) && !firesideBlock(s,pos))
+      bedtime(s,people);
+    if (s.tick%DAY>=32 || people.some(c=>c?.task?.fireside!==pos || !breakSafe(s,c)) || firesideBlock(s,pos)) {
+      closeEvening(s);
+      return;
+    }
+    if (!people.every(c=>c.pos===c.task.pos && c.pos===c.from && !c.task.path.length)) return;
+    const [a,b]=people, tile=s.tiles[pos];
+    if (!event.together) {
+      if (!Climate.isLit(tile)) spendFreeStock(s,'wood',1);
+      tile.firesideUntil=s.tick+33-s.tick%DAY;
+    }
+    if (++event.together!==2) return;
+    event.completed=true;
+    changeBond(s,a,b,1);
+    for (const [c,friend] of [[a,b],[b,a]]) {
+      c.lastFireDay=day(s);
+      c.mood=clamp(c.mood+5);
+      c.recreation=clamp(relaxation(c)+30);
+      c.memory={kind:'talk',tick:s.tick,pos,partner:friend.id,name:friend.name,mood:5,topic:c.task.topic};
+      c.nextLeisure=s.tick+9;
+      Civ.remember(s,c,c.task.topic+' · '+friend.name);
+    }
+    note(s,a.task.topic+' · '+a.name+' и '+b.name+'. Настроение +5, отношения +1.','good','people',
+      {person:a.id,companion:b.id,pos});
+  }
   function startConversation(s, c, previous, nearby, requested, help) {
     const candidates = nearby.filter(p => p !== c && breakSafe(s, p) && distance(c.pos, p.pos) <= 6 &&
       (!help || crisis(p.task) && bond(s, c, p) >= 3) &&
@@ -8646,6 +9845,8 @@
     c.task = null;
   }
   function leisureWork(s, c, t) {
+    if (t.fireside!=null) { meetAtFire(s,c,t); return; }
+    if (t.kind==='bedtime') { tuckIn(s,c,t); return; }
     if (t.visit) { supportWork(s,c,t); return; }
     if (t.kind === 'remembrance') { remembranceWork(s,c,t); return; }
     const other = t.partner === undefined ? null : campCrew(s).find(p => p.id === t.partner && p.task?.partner === c.id &&
@@ -9018,6 +10219,8 @@
       if (!path) { worker.task = null; return; }
       task.path = path;
       task.moving = true;
+      workThisTick.get(s).push({ actor:worker.id, origin:worker.pos, pos:task.pos, job:'haul',
+        transfer:'furniture', item:{ type:original.type, rotation:original.rotation ?? 0, cells:buildingCells(s,task.pos) } });
       return;
     }
     if (campCrew(s).some(person => !person.dead && plan.cells.includes(person.pos)) ||
@@ -9027,6 +10230,8 @@
       return;
     }
     const type = original.type, old = buildingCells(s, task.pos), stores = {};
+    workThisTick.get(s).push({ actor:worker.id, origin:worker.pos, pos:plan.target, job:'deliver',
+      transfer:'furniture', item:{ type, rotation:plan.rotation, cells:plan.cells } });
     for (const key of ['builtCost', 'bedOwner', 'forPrisoners', 'medical', 'mealPolicy', 'quickMeals', 'smelt', 'smeltCount', 'cutNow', 'storedWater', 'thermostat', 'paidUntil', 'fueledAt','fireMode','fuel']) {
       if (original[key] !== undefined) stores[key] = original[key];
       delete original[key];
@@ -9178,6 +10383,11 @@
       const tile = s.tiles[pos];
       return berriesReady(s, tile) && !tile.order && !linkedPart(tile) && pathsFromCamp[pos] >= 0;
     });
+    if (type === 'gather') return cells.filter(pos => {
+      const tile = s.tiles[pos];
+      return tile?.type === gathering.gather.tile && !tile.order && !linkedPart(tile) &&
+        !(s.tick < tile.ready) && routeEnd(pathsFromCamp, pos, true) !== undefined;
+    });
     if (type === 'stockpile' || type === 'removeStockpile') return cells.filter(pos => {
       const tile = s.tiles[pos];
       if (!tile) return false;
@@ -9277,7 +10487,7 @@
   }
   function setOrder(s, pos, type, rotation) {
     if (s.result || !availableTo(s, pos) || !Number.isInteger(pos) || !s.tiles[pos]) return false;
-    if (buildLayer(type) || type === 'fish') return queuePlacement(s, [pos], type) > 0;
+    if (buildLayer(type) || type === 'fish' || type === 'gather') return queuePlacement(s, [pos], type) > 0;
     if (type === 'dismantle' || type === null && !buildLayer(s.tiles[pos].order) && !s.layerQueue?.[pos]) pos = buildingAnchor(s, pos);
     const tile = s.tiles[pos];
     if (type === null) {
@@ -9548,8 +10758,8 @@
       else if (type === 'mineArea') {
         if (!tile.order) { setTileOrder(s, pos, miningJob(tile)); count++; }
       }
-      else if (type === 'berryArea') {
-        if (!tile.order) { setTileOrder(s, pos, 'forage'); count++; }
+      else if (type === 'berryArea' || type === 'gather') {
+        if (!tile.order) { setTileOrder(s, pos, type === 'gather' ? 'gather' : 'forage'); count++; }
       }
       else if (canPlace(s, pos, type, turn)) {
         if (buildLayer(tile.order)) parkLayerOrder(s, pos);
@@ -10032,7 +11242,7 @@
     const pile = pileAt(s, pos);
     if (pile && stockpileAccepts(tile, pile.key)) {
       s.piles.splice(s.piles.indexOf(pile), 1);
-      storeCargo(s, pos, pile.key, pile.amount, pile.wear);
+      storeCargo(s, pos, pile.key, pile.amount, pile.wear, pile.badMeals);
     }
   }
   function displaceStockpile(s, pos) {
@@ -10088,9 +11298,25 @@
   }
   const pileAt = (s, pos, key) => s.piles.find(pile => pile.pos === pos && (key === undefined ? !isBody(pile.key) : pile.key === key));
   const stackAt = (s, pos) => s.stacks.find(stack => stack.pos === pos);
-  function withdrawCargo(s, items, item, amount) {
+  // Only stacks containing a bad bowl need a parallel queue. Null slots
+  // preserve serving order when a clean and a contaminated batch meet.
+  function takeBowls(item,count) {
+    if (!item.badMeals) return;
+    const bowls=item.badMeals.splice(0,count);
+    if (!item.badMeals.some(Boolean)) delete item.badMeals;
+    if (bowls.some(Boolean)) return bowls;
+  }
+  function appendBowls(item,bowls) {
+    if (!bowls?.some(Boolean)) return;
+    const queue=item.badMeals ??= [];
+    while (queue.length<item.amount) queue.push(null);
+    queue.push(...bowls);
+  }
+  function withdrawCargo(s, items, item, amount, destination) {
     const taken = Math.min(item.amount, amount);
     if (taken <= 0) return 0;
+    const bowls=takeBowls(item,taken);
+    if (destination && bowls) appendBowls(destination,bowls);
     item.amount -= taken;
     if (!item.amount) items.splice(items.indexOf(item), 1);
     const resource = stockKey(item.key);
@@ -10100,7 +11326,11 @@
   function takeItem(s, pos, key) {
     const pile = pileAt(s, pos, key);
     const item = pile ?? stackAt(s, pos);
-    return item && item.key === key && withdrawCargo(s, pile ? s.piles : s.stacks, item, 1) === 1 ? item : null;
+    if (!item || item.key!==key) return null;
+    const bowl=key==='meal'?inheritWear({key,amount:0},item.wear):null;
+    if (!withdrawCargo(s,pile?s.piles:s.stacks,item,1,bowl)) return null;
+    if (bowl) bowl.amount=1;
+    return bowl ?? item;
   }
   // Weapons keep their original fields for old saves and tactical orders.
   const equipped = (c, slot) => slot === 'weapon' ? c.gear : c.apparel?.[slot]?.kind;
@@ -10110,11 +11340,41 @@
     if (slot === 'weapon') delete c.gearOrder;
     else if (c.apparelOrders) delete c.apparelOrders[slot];
   }
+  function roleWeapon(s,role) {
+    return combatRoles[role].weapons.findLast(kind => {
+      const research=equipment[kind].roleResearch ?? equipment[kind].research;
+      return !research || discovered(s,research);
+    });
+  }
+  function updateRoleWeapon(s,c) {
+    const role=c.combatRole;
+    if (!role) return;
+    const target=roleWeapon(s,role), weapons=combatRoles[role].weapons;
+    if (target===c.gearOrder || weapons.indexOf(c.gear)>=weapons.indexOf(target)) return;
+    // An order already being crafted or carried still belongs to this resident.
+    if (c.gearOrder && !['bench','materials','queued'].includes(gearStatus(s,c))) return;
+    // Keep serviceable equipment until the replacement has been collected.
+    c.gearOrder=target;
+  }
+  function setCombatRole(s,id,role) {
+    const c=living(s).find(person=>person.id===id);
+    if (!c || s.result || role!==null && (typeof role!=='string' || !Object.hasOwn(combatRoles,role)) ||
+        (c.combatRole ?? null)===role) return false;
+    if (c.gearOrder) setEquipmentOrder(s,id,null);
+    if (role===null) delete c.combatRole;
+    else {
+      c.combatRole=role;
+      updateRoleWeapon(s,c);
+    }
+    return true;
+  }
   function setEquipmentOrder(s, id, kind, slot = equipment[kind]?.slot ?? 'weapon') {
     const c = living(s).find(person => person.id === id);
     if (!c || s.result || !Object.hasOwn(equipmentSlots, slot) ||
         kind !== null && (equipment[kind]?.slot !== slot || equipped(c, slot) === kind) ||
-        (equipmentOrder(c, slot) ?? null) === kind) return false;
+        (equipmentOrder(c, slot) ?? null) === kind ||
+        equipment[kind]?.research && !discovered(s,equipment[kind].research)) return false;
+    if (slot==='weapon') delete c.combatRole;
     if (c.task?.job === 'equip' && c.task.key === gearKey(equipmentOrder(c, slot))) c.task = null;
     if (kind === null) clearEquipmentOrder(c, slot);
     else if (slot === 'weapon') c.gearOrder = kind;
@@ -10216,6 +11476,7 @@
   function unequip(s, id, slot = 'weapon') {
     const c = campCrew(s).find(person => person.id === id);
     if (!c || !Object.hasOwn(equipmentSlots, slot) || !equipped(c, slot) || s.result || c.drafted || c.defense || c.task?.job === 'guard' || journeyOf(s, c)) return false;
+    if (slot==='weapon' && c.combatRole) setCombatRole(s,id,null);
     dropEquipment(s, c, slot);
     return true;
   }
@@ -10372,6 +11633,7 @@
     const amount = Math.min(input.amount, item?.amount ?? 0, task.job === 'dryMeat' ? dryingRoom(s) : input.amount);
     if (!path || item?.key !== input.key || amount <= 0 || c.carry) { c.task = null; return; }
     c.carry = inheritWear({ key: input.key, amount: withdrawCargo(s, items, item, amount) }, item.wear);
+    transferCargo(s,c,item.pos,true,c.carry,input.stored ? 'stack' : 'pile');
     input.amount = amount;
     delete input.source;
     delete input.stored;
@@ -10425,6 +11687,7 @@
     const need = buildDue(tile, c), key = material(tile.order);
     if (task.input && !task.input.virtual && need) {
       const amount = Math.min(need, c.carry.amount);
+      transferCargo(s,c,task.pos,false,{ key, amount },'site');
       tile.buildCost ??= buildCost(tile, c);
       tile.delivered = (tile.delivered ?? 0) + amount;
       c.carry.amount -= amount;
@@ -10514,7 +11777,7 @@
     if (wear > (item.wear ?? 0)) item.wear = wear;
     return item;
   }
-  function addPile(s, pos, key, amount, urgent, wear) {
+  function addPile(s, pos, key, amount, urgent, wear, badMeals, deposits) {
     if (isBody(key)) {
       const body = { pos, key, amount: 1 };
       if (urgent) body.urgent = true;
@@ -10530,6 +11793,8 @@
           first ??= cell;
           const stack = pile ?? { pos: cell, key, amount: 0 };
           if (!pile) s.piles.push(stack);
+          deposits?.push({pos:cell,amount:placed});
+          if (badMeals) appendBowls(stack,badMeals.splice(0,placed));
           stack.amount += placed;
           inheritWear(stack, wear);
           if (urgent) stack.urgent = true;
@@ -10553,12 +11818,12 @@
     }
     return first;
   }
-  function storeCargo(s, pos, key, amount, wear) {
-    const stack = stackAt(s, pos);
-    if (stack) {
-      stack.amount += amount;
-      inheritWear(stack, wear);
-    } else s.stacks.push(inheritWear({ pos, key, amount }, wear));
+  function storeCargo(s, pos, key, amount, wear, badMeals) {
+    let stack = stackAt(s, pos);
+    if (!stack) s.stacks.push(stack={pos,key,amount:0});
+    appendBowls(stack,badMeals);
+    stack.amount += amount;
+    inheritWear(stack,wear);
     const resource = stockKey(key);
     if (resource) s.stock[resource] += amount;
   }
@@ -10638,12 +11903,12 @@
     const resource = stockKey(stack.key);
     if (resource) s.stock[resource] -= stack.amount;
     const target = passable(s.tiles[pos]) ? pos : neighbors(pos).find(near => passable(s.tiles[near])) ?? pos;
-    addPile(s, target, stack.key, stack.amount, undefined, stack.wear);
+    addPile(s, target, stack.key, stack.amount, undefined, stack.wear,stack.badMeals);
   }
   function dropCarried(s, person) {
     if (!person.carry) return;
     const { key, amount, wear } = person.carry;
-    addPile(s, person.pos, key, amount, undefined, wear);
+    addPile(s, person.pos, key, amount, undefined, wear,person.carry.badMeals);
     delete person.carry;
   }
   function prioritizePile(s, pos, key) {
@@ -10740,7 +12005,8 @@
     const access = foodPaths(s,c.pos,paths(s,c.pos),unsafe);
     const trip = storageDestination(s,c,access,storagePlan(s,c,access),{key,amount});
     if (!trip || trip.path.length > 3 || hour + trip.path.length + 1 >= 40 || !trip.path.every(safe)) return;
-    c.carry = inheritWear({key,amount:withdrawCargo(s,s.piles,pile,trip.amount)},pile.wear);
+    c.carry = inheritWear({key,amount:0},pile.wear);
+    c.carry.amount=withdrawCargo(s,s.piles,pile,trip.amount,c.carry);
     trip.winterHarvest = true;
     c.task = trip;
   }
@@ -10799,6 +12065,7 @@
     if (input.virtual) s.stock[key] -= input.amount;
     else withdrawCargo(s,s.stacks,item,input.amount);
     c.carry = inheritWear({key,amount:input.amount,freight},item?.wear);
+    transferCargo(s,c,source,true,c.carry,input.virtual ? 'camp' : 'stack');
     c.task = delivery;
   }
   function haulWork(s, c, task) {
@@ -10815,7 +12082,14 @@
           const diner = nearby && campCrew(s).filter(person => !person.casualty &&
             person.hunger >= 48 && nearby.has(person.pos)).sort((a, b) => b.hunger - a.hunger)[0];
           const stored = amount - Number(!!diner);
-          if (stored) storeCargo(s, pos, key, stored, c.carry.wear);
+          if (stored) {
+            transferCargo(s,c,pos,false,{ key, amount:stored },'stack');
+            storeCargo(s, pos, key, stored, c.carry.wear,takeBowls(c.carry,stored));
+          }
+          if (diner && key==='meal') {
+            tasteBowl(s,diner,c.carry);
+            takeBowls(c.carry,1);
+          }
           c.carry.amount -= amount;
           if (stored) effect(s, pos, 'delivery', '+' + stored + ' ' + cargoLabel(s, key));
           if (diner) {
@@ -10854,7 +12128,8 @@
       c.carry = { key, amount: 0 };
       const pickup = (source, stored = false) => {
         const reserved = inputReserved(s, source, stored, c);
-        const amount = withdrawCargo(s, stored ? s.stacks : s.piles, source, Math.min(capacity - c.carry.amount, source.amount - reserved));
+        const amount = withdrawCargo(s, stored ? s.stacks : s.piles, source, Math.min(capacity - c.carry.amount, source.amount - reserved),c.carry);
+        transferCargo(s,c,source.pos,true,{ key, amount },stored ? 'stack' : 'pile');
         if (amount > 0) inheritWear(c.carry, source.wear).amount += amount;
       };
       pickup(source, task.relocate);
@@ -10878,8 +12153,15 @@
     c.task = null;
   }
   function huntFinished(s, c, animal) {
+    const world=worldOf(s);
+    if (world.gameTracks) world.gameTracks=world.gameTracks.filter(m=>m.animal!==animal.id);
     const dressed = has(c, 'fieldDress');
-    if (has(c, 'trailButcher')) {
+    const rough = animal.foodHunt && !has(c,'trailButcher') && !canProcessGame(s);
+    if (rough) {
+      const amount=Math.ceil(species[animal.kind].food/2)+(dressed?4:0);
+      addPile(s,animal.pos,meatKey(animal.kind),amount);
+      effect(s,animal.pos,'harvest','Разделка в поле · +'+amount+' мяса');
+    } else if (has(c, 'trailButcher')) {
       const key = meatKey(animal.kind), amount = carcasses[carcassKey(animal.kind, dressed)].food;
       addPile(s, animal.pos, key, amount);
       perkEffect(s, c, 'trailButcher', animal.pos, 'harvest', 'Походный нож · +' + amount + ' ' + cargoLabel(s, key));
@@ -10888,7 +12170,10 @@
     delete animal.order;
     delete animal.foodHunt;
     delete animal.fieldHunt;
-    note(s, c.name + (has(c, 'trailButcher') ? ' разделывает добычу прямо на месте.' : ' заканчивает охоту. Тушу можно разделать на мясо.'), 'good', 'trails', { person: c.id });
+    delete animal.lastSighting;
+    delete animal.huntStarted;
+    note(s, c.name + (rough ? ' разделывает добычу в поле. За столом получится больше мяса.' :
+      has(c, 'trailButcher') ? ' разделывает добычу прямо на месте.' : ' заканчивает охоту. Тушу можно разделать на мясо.'), 'good', 'trails', { person: c.id });
   }
   function fightBoar(s, c, task, animal) {
     if (task.swingAt === undefined) {
@@ -10903,11 +12188,13 @@
     if (s.tick < task.swingAt) return;
     const first = animalHP(animal) === species.boar.hp && has(c, 'firstLunge');
     const critical = linkedProc(s, c, 'cleanStrike');
-    const damage = ((c.job === 'forage' ? 5 : 4) + (first ? 2 : 0)) * (critical ? 2 : 1);
+    const ambush=task.tracked && has(c,'ambush');
+    delete task.tracked;
+    const damage = ((c.job === 'forage' ? 5 : 4) + (first ? 2 : 0) + (ambush ? 3 : 0)) * (critical ? 2 : 1);
     animal.hp = Math.max(0, animalHP(animal) - damage);
     c.energy = clamp(c.energy - 3 * skillEase(c, 'hunt'));
-    animalHit(s, c, animal, (critical ? 'Точный удар! ' : '') + '−' + damage, !animal.hp,
-      { damage, critical, ...(critical ? ability(c, 'cleanStrike') : first ? ability(c, 'firstLunge') : {}) });
+    animalHit(s, c, animal, (ambush ? 'Засада! ' : '') + (critical ? 'Точный удар! ' : '') + '−' + damage, !animal.hp,
+      { damage, critical, ...(ambush ? ability(c,'ambush') : critical ? ability(c, 'cleanStrike') : first ? ability(c, 'firstLunge') : {}) });
     if (!animal.hp) {
       huntFinished(s, c, animal);
       award(s, c, 'hunt', 3);
@@ -10926,6 +12213,7 @@
       [animal.pos], c.id, { attacker: animal.id, shield, damage:counterDamage });
     if (c.hp > 27 && c.energy > 16) return;
     delete animal.order;
+    delete animal.huntStarted;
     const retreat = findPath(s, c.pos, campPosition(s));
     c.task = retreat ? { job: 'retreat', pos: campPosition(s), path: retreat } : null;
     note(s, `${c.name} отступает от кабана. Охота остановлена.`, 'bad', 'people', { person: c.id });
@@ -10968,14 +12256,16 @@
     const onBed = item => isBody(item.key) && buildingAnchor(s,item.pos) === anchor;
     return (s.piles.find(onBed) ?? s.stacks.find(onBed))?.key;
   }
-  function bedUse(s,pos) {
+  function bedUse(s,pos,exceptPrisoner) {
     if (!Number.isInteger(pos) || !s.tiles[pos]) return null;
     pos = buildingAnchor(s,pos);
     const tile = s.tiles[pos];
     if (!sleepFurniture(tile.type) || !availableTo(s,pos)) return null;
     const used = s.colonists.find(c => !c.dead && reservesRestSpot(c.task) && c.task.pos === pos);
-    const inmate = s.valley?.prisoners.find(p => p.bed === pos || p.status==='captive' && p.pos===pos);
-    const occupant = inmate?.person.name ?? used?.name ?? childAtRest(s, pos)?.name;
+    const inmate = s.valley?.prisoners.find(p => p.person.id!==exceptPrisoner &&
+      (p.bed === pos || p.status==='captive' && p.pos===pos));
+    const escort=s.colonists.find(c=>!c.dead && c.task?.job==='capture' && c.task.prisoner!==exceptPrisoner && c.task.prisonBed===pos);
+    const occupant = inmate?.person.name ?? (escort?'Конвой · '+escort.name:undefined) ?? used?.name ?? childAtRest(s, pos)?.name;
     const body = bodyOnBed(s,pos);
     return {pos,medical:medicalBed(tile),forPrisoners:!!tile.forPrisoners,occupant,body,
       locked:!!body || !!occupant || hasObjectOrder(tile) || !!s.result};
@@ -10999,6 +12289,7 @@
   const nearFire = (s,pos) => s.fires?.some(fire=>distance(fire.pos,pos)<=1);
   function bedBlocker(s, pos, person) {
     pos = buildingAnchor(s,pos);
+    if (!availableTo(s,pos)) return 'reserved';
     if (s.tiles[pos].forPrisoners) return 'reserved';
     if (nearFire(s,pos)) return 'fire';
     if (bodyOnBed(s,pos)) return 'body';
@@ -11032,14 +12323,18 @@
     return pos => unsafe.has(pos) ? 'danger' : claimed.get(pos) ||
       (hasObjectOrder(s.tiles[pos]) ? 'order' : nearFire(s,pos) ? 'fire' : previous[pos] >= 0 ? null : 'path');
   }
-  function preferredBed(s,previous,sheltered) {
+  function preferredBed(s,previous,sheltered,c) {
     if (sheltered.length < 2) return sheltered[0];
     const preference = roomPreference(s,'sleep');
-    const cost = pos => previous.steps[pos] - preference(pos) * .45;
+    const spouse = c.spouse!=null && campCrew(s).find(p=>p.id===c.spouse);
+    const bed = spouse && (spouse.task?.job==='rest' ? spouse.task.pos : assignedBed(s,spouse.id));
+    const shared = spouse && Number.isInteger(bed) && regularBed(s.tiles[bed]) && roomReport(s,bed,null)?.cells;
+    const cost = pos => previous.steps[pos] - preference(pos) * .45 - (shared && shared.has(pos) ? 5 : 0);
     return sheltered.reduce((best,pos) => cost(pos) < cost(best) ? pos : best);
   }
   function restSpot(s, c, previous, { coveredOnly = false, care = false, hot = false } = {}) {
     const indoors = indoorTiles(s);
+    const local=restArea(s);
     const blocker = restBlocker(s,c,previous), eligible = pos => !blocker(pos);
     const beds = personalBeds(s).filter(pos => mayUseBed(s, pos, c) && eligible(pos));
     if (hot) {
@@ -11051,7 +12346,7 @@
       };
       for (const pos of beds) if (indoors[pos]) consider(pos);
       for (let pos = indoors.indexOf(true); pos >= 0; pos = indoors.indexOf(true, pos + 1)) {
-        if (bareGround(s.tiles[pos]) && localSite(s, pos) && eligible(pos)) consider(pos);
+        if (bareGround(s.tiles[pos]) && local(pos) && eligible(pos)) consider(pos);
       }
       return best;
     }
@@ -11063,18 +12358,26 @@
     }
     if (indoors[own]) return own;
     const sheltered = beds.filter(pos => indoors[pos]);
-    if (sheltered.length) return care ? closest(sheltered) : preferredBed(s,previous,sheltered);
+    if (sheltered.length) return care ? closest(sheltered) : preferredBed(s,previous,sheltered,c);
     let floor;
     for (let pos = indoors.indexOf(true); pos >= 0; pos = indoors.indexOf(true, pos + 1)) {
       // Reject other settlements before expanding the worker's route field.
-      if (!bareGround(s.tiles[pos]) || !localSite(s, pos) || !eligible(pos)) continue;
+      if (!bareGround(s.tiles[pos]) || !local(pos) || !eligible(pos)) continue;
       if (floor === undefined || previous.steps[pos] < previous.steps[floor]) floor = pos;
     }
     if (floor !== undefined || coveredOnly) return floor;
     if (beds.length) return own ?? closest(beds);
-    // The landing cell itself may have been furnished since the camp was founded.
-    return [campPosition(s), c.pos, ...neighbors(c.pos)].find(pos =>
-      previous[pos] >= 0 && !sleepFurniture(s.tiles[buildingAnchor(s,pos)].type));
+    // Reserve separate patches of ground too. Sending the entire night shift
+    // to the landing cell blocks both sleepers and the morning supply routes.
+    const camp=campPosition(s);
+    const ground=pos=>bareGround(s.tiles[pos]) && local(pos) && eligible(pos);
+    if (distance(c.pos,camp)<=3 && ground(c.pos)) return c.pos;
+    const spots=[];
+    for (let dy=-3;dy<=3;dy++) for (let dx=-3;dx<=3;dx++) {
+      const pos=camp+dy*W+dx;
+      if (s.tiles[pos] && distance(pos,camp)<=3 && ground(pos)) spots.push(pos);
+    }
+    return closest(spots) ?? [c.pos,...neighbors(c.pos)].find(ground);
   }
   function recordBruise(s,c,ticks) {
     if (!c.sick || c.ailment === 'bruise') {
@@ -11371,9 +12674,11 @@
       field[pos] >= 0 && mayUseBed(s,pos,patient))
       .sort((a,b) => priority(s.tiles[a]) - priority(s.tiles[b]) || field.steps[a] - field.steps[b])[0];
     if (bed !== undefined) return {pos:bed,path:route(field,c.pos,bed,false)};
-    let pos = c.pos, steps = indoors[c.pos] ? 0 : 13;
+    const local=restArea(s);
+    let pos = c.pos, steps = indoors[c.pos] && local(c.pos) ? 0 : 13;
     for (let cell = indoors.indexOf(true); cell >= 0; cell = indoors.indexOf(true, cell + 1)) {
-      if (field[cell] < 0 || field.steps[cell] >= steps || reserved.has(cell) || s.tiles[cell].order || !bareGround(s.tiles[cell]) || nearFire(s,cell)) continue;
+      if (!bareGround(s.tiles[cell]) || !local(cell) || field[cell] < 0 || field.steps[cell] >= steps ||
+          reserved.has(cell) || s.tiles[cell].order || nearFire(s,cell)) continue;
       pos = cell;
       steps = field.steps[cell];
     }
@@ -11704,6 +13009,13 @@
     const task = c.task;
     if (!task || c.dead) return '';
     if (task.manual) return 'Выполняет ваш приказ';
+    if (task.autoDefense) return task.job==='engage' ? 'Защищает поселение · перехватывает нападающего' :
+      task.job==='guard' ? 'Возвращается защищать лагерь' : 'Уходит от нападающих в безопасное место';
+    if (task.fireside!=null) return task.path.length?'Идёт к очагу · '+task.withName:task.topic+' · до 22:00';
+    if (task.kind==='bedtime') return 'Провожает до постели · '+task.withName;
+    if (task.watch) return 'Ночной караул на своём посту до 06:00';
+    if (task.earlyWalk && task.path.length) return 'Вышел заранее · до постели далеко';
+    if (task.catchUp) return 'Отсыпается после пропущенного сна';
     if (task.wildlife != null) return 'Работы у логова приостановлены. Возвращается в лагерь';
     if (task.freight) return 'Подвоз сырья · ' + Civ.lines[task.freight.line].name;
     if (task.winterSowing) return 'Последняя грядка опустела. Сеет на месте, пока не ударил мороз';
@@ -11729,7 +13041,7 @@
         'Своё место под открытым небом · нет свободной постели под крышей';
       if (!sleepFurniture(tile.type)) return 'Нет свободной доступной кровати под крышей';
       if (task.job === 'convalesce') return 'Восстановление на свободной кровати';
-      return c.energy < 24 ? 'Мало сил' : 'Ночной отдых';
+      return c.energy < 24 ? 'Мало сил' : 'Сон по распорядку';
     }
     if (task.job === 'eat') return c.hunger >= 48 ? 'Сильный голод' : task.tableWait ? 'Ждёт соседа за столом' : 'Время трапезы';
     if (remembranceTask(c)) return task.path.length ? 'Идёт к могиле' : 'Хочет попрощаться с близким человеком';
@@ -11800,10 +13112,53 @@
     }
     c.task = {job:'retreat',pos:home,path,wildlife:site.pos};
   }
-  // Half-hours since dawn. Use the same thresholds in the roster and when
-  // planning a rest so an available bed doesn't imply a resident is tired.
-  const sleepSchedule = Object.freeze({start:37,end:5,day:24,night:72,promised:90});
-  const sleepHours = s => s.tick % DAY >= sleepSchedule.start || s.tick % DAY < sleepSchedule.end;
+  // Half-hours since 06:00. Energy covers exertion, sleep pressure also builds
+  // on quiet days. An uninterrupted night clears some prior sleep debt too.
+  const shifts = {
+    day:   {name:'Дневная', start:32},
+    late:  {name:'Поздняя', start:40},
+    night: {name:'Ночная', start:0},
+    watch: {name:'Караул', start:0}
+  };
+  const sleepSchedule = Object.freeze({start:shifts.day.start,end:DAY,duration:16,day:24,night:72,promised:90,
+    bedtime:20, tired:44, catchUp:60});
+  const shiftOf = c => Object.hasOwn(shifts,c.shift) ? c.shift : 'day';
+  const sleepHours = (s,c) => (s.tick + DAY - shifts[shiftOf(c)].start) % DAY < sleepSchedule.duration;
+  const tired = c => c.sleepPressure >= sleepSchedule.tired;
+  const rested = (s,c) => c.restedUntil>s.tick && !tired(c);
+  // A full stomach and an uninterrupted night's sleep help a shaken settler
+  // recover. The effect fades towards neutral and stops after a missed meal.
+  const restMood = (s,c) => rested(s,c) && c.hunger === 0 ? Math.max(0, 60 - c.mood) / (2 * DAY) : 0;
+  function sleepDue(s,c) {
+    if (c.sleepPressure>=sleepSchedule.catchUp) return true;
+    if (!(c.sleepPressure>=sleepSchedule.bedtime) || !sleepHours(s,c)) return false;
+    // Keep food moving before the next meal. After prolonged wakefulness
+    // even the last carrier gets a recovery break.
+    if (!tired(c) && workPriority(c,'haul') && s.piles.some(p=>edibleCargo(p.key) &&
+        distance(c.pos,p.pos)<=2 && !inputReserved(s,p,false,c))) return false;
+    return true;
+  }
+  function setShift(s,id,key) {
+    const c = s.colonists.find(person=>person.id===id && !person.dead);
+    if (s.result || !c || typeof key!=='string' || !Object.hasOwn(shifts,key) || shiftOf(c)===key) return false;
+    c.shift=key;
+    if (c.task?.watch && !guardingThreat(s)) c.task=null;
+    return true;
+  }
+  function watchPost(s,c) {
+    if (c.shift!=='watch' || s.tick%DAY < shifts.day.start || c.watchRecall===Math.floor(s.tick/DAY) ||
+        !canGuard(s,c) || c.carry || c.hunger>=48 || guardingThreat(s)) return;
+    const pos=guardPlanPosts(s).find(post=>post.id===c.id)?.pos;
+    if (pos!=null && guardGround(s.tiles[pos]) && !nearFire(s,pos)) return pos;
+  }
+  function updateSleep(s,c,asleep) {
+    c.sleepPressure=clamp((c.sleepPressure ?? 0)+(asleep ? -3 : 1),0,64);
+    if (asleep) {
+      c.sleepRun=(c.sleepRun ?? 0)+1;
+      if (c.sleepRun>=8) c.restedUntil=s.tick+32;
+    } else delete c.sleepRun;
+    if (!asleep && tired(c)) c.mood=clamp(c.mood-.1);
+  }
   const promisedBed = (s,c) => s.pledge?.type==='bed' && s.pledge.target===c.id && s.pledge.accepted!=null;
   function chooseTask(s, c) {
     const previous = paths(s, c.pos);
@@ -11831,20 +13186,38 @@
       if (delivery) return delivery;
       dropCarried(s, c);
     }
-    const night = sleepHours(s);
+    const night = sleepHours(s,c);
     const nearby = campCrew(s);
-    const earlyNight = night && c.energy>=sleepSchedule.night && c.energy<sleepSchedule.promised && promisedBed(s,c);
-    if (c.energy < (night ? sleepSchedule.night : sleepSchedule.day) || earlyNight) {
+    const due = sleepDue(s,c);
+    const earlyNight = !due && night && c.energy>=sleepSchedule.night && c.energy<sleepSchedule.promised && promisedBed(s,c);
+    if (due || c.energy < (night ? sleepSchedule.night : sleepSchedule.day) || earlyNight) {
       const pos = restSpot(s, c, previous);
       if (!earlyNight) {
         if (pos === undefined) return null;
-        return { job: 'rest', pos, path: route(previous, c.pos, pos, false) || [] };
+        return { job: 'rest', pos, path: route(previous, c.pos, pos, false) || [],
+          ...(due ? night ? {scheduledSleep:true} : {catchUp:true} : {}) };
       }
       if (pos!=null && regularBed(s.tiles[pos]) && indoorTiles(s)[pos])
         return {job:'rest',pos,path:route(previous,c.pos,pos,false),earlyNight:true};
     }
     const toilet=toiletTask(s,c,previous);
     if (toilet) return toilet;
+    const post=watchPost(s,c);
+    if (post!=null) {
+      const path=route(previous,c.pos,post,false);
+      if (path) return {job:'guard',pos:post,path,plannedPost:true,watch:true};
+    }
+    // Reserve a distant bedroom in time to walk there before the sleep
+    // window opens. Finish immediate personal needs and watch duty first.
+    const untilBed=(shifts[shiftOf(c)].start+DAY-s.tick%DAY)%DAY;
+    if (untilBed>0 && untilBed<=8 && c.sleepPressure>=sleepSchedule.bedtime &&
+        c.hunger<28 && s.stock.food>=nearby.length*2 && !guardingThreat(s)) {
+      const pos=restSpot(s,c,previous,{coveredOnly:true});
+      if (pos!=null && regularBed(s.tiles[pos]) && previous.steps[pos]>=Math.max(10,untilBed*tempo(s,'move'))) {
+        const path=route(previous,c.pos,pos,false);
+        if (path) return {job:'rest',pos,path,scheduledSleep:true,earlyWalk:true};
+      }
+    }
     const others = nearby.filter(person => person !== c && person.task);
     const taken = new Set(others.filter(p => !['rest', 'heal', 'recover', 'clearSite', 'eat'].includes(p.task.job)).map(p => p.task.pos));
     // A roof protects stored food, but a small pantry must not stop a large
@@ -11889,7 +13262,9 @@
     const camp = campPosition(s), live = runtime.get(s);
     live.sites ??= jobSites(s, camp, live.nav);
     const settling = s.scenario === 'pioneers' && day(s) <= 4;
-    const needsShelter = settling && (live.earlyBeds ??= shelters(s)) < nearby.length;
+    const needsShelter = (settling || (live.plannedBeds ??= personalBeds(s).length>0 ||
+      [...orderedPositions(s)].some(pos=>['bed','sleepSpot'].includes(blueprint(s.tiles[pos]))))) &&
+      (live.earlyBeds ??= shelters(s)) < nearby.length;
     const hauling = workPriority(c, 'haul');
     let linePlan;
     if (hauling && s.grid?.line && !nearby.some(p=>workshopFreight(p)?.line===s.grid.line)) {
@@ -11989,9 +13364,16 @@
     if (s.grime && workPriority(c,'haul')) for (const key of Object.keys(s.grime)) {
       const pos = Number(key), dirt = s.grime[pos];
       if (!ownsGrime(s,pos) || taken.has(pos) || s.tiles[pos].order || leisureDanger(s,pos)) continue;
+      // Pick up outdoor messes locally between jobs. A puddle on soil
+      // will soak in before a hauler can get there and finish sweeping.
+      const outside=!dirt.urgent && reliefStain(dirt.kind) && !s.tiles[pos].floor &&
+        bareGround(s.tiles[pos]) && !indoorTiles(s)[pos];
+      if (outside && (distance(pos,camp)>3 || previous.steps[pos]>4 ||
+          dirt.kind==='urine' && softSoil(s.tiles[pos]))) continue;
       const end = routeEnd(previous,pos,[pos,...neighbors(pos)].filter(cell => standable(s.tiles[cell],s.tiles) && !fireAt(s,cell)));
       if (end === undefined) continue;
-      candidates.push({ job:'clean', pos, end, work:0, score:(dirt.urgent ? 53 : 6 + 5 * dirt.amount) - previous.steps[end] * .7 });
+      const score=dirt.urgent ? 53 : dirt.kind==='vomit' ? 34 : (outside ? -34 : 6) + 5*dirt.amount;
+      candidates.push({job:'clean',pos,end,work:0,score:score-previous.steps[end]*.7});
     }
     const demand = buildings(s, 'smelter') ? smeltingDemand(s, live.sites) : [];
     const gearDemand = workPriority(c, 'craft') && buildings(s, 'gearBench') ? outstandingGear(s) : {};
@@ -12004,6 +13386,20 @@
         const plan = blueprint(tile);
         return sum + (material(plan) === 'blocks' ? queuedSupply(tile, plan) : 0);
       }, 0) > s.stock.blocks;
+    if (s.huntOuting && s.huntOuting.hunter==null && workPriority(c,'hunt') && c.energy>=35 && c.hp>=60 &&
+        c.hunger<48 && !c.sick && distance(campPosition(s),c.pos)<=huntLimits(c).search &&
+        (!s.huntOuting.fieldOnly || has(c,'trailButcher'))) {
+      candidates.push({job:'hunt',scouting:true,legs:0,pos:c.pos,end:c.pos,work:0,score:35});
+    }
+    if (s.huntSearches?.length && workPriority(c,'hunt')) for (const mark of s.huntSearches) {
+      if (distance(campPosition(s),mark.pos)>huntLimits(c).pursuit) continue;
+      if (others.some(other=>other.task.tracking===mark.animal) || mark.fieldHunt && !has(c,'trailButcher') ||
+          mark.kind==='boar' && c.hp<=27 || s.tick>=mark.until && !trailReader(c)) continue;
+      const end=routeEnd(previous,mark.pos,true);
+      if (end===undefined) continue;
+      candidates.push({job:'hunt',tracking:mark.animal,pos:mark.pos,end,work:0,
+        score:36+(has(c,'trailReader')?6:0)-previous.steps[end]*.9});
+    }
     for (const animal of activeAnimals(s)) {
       const needsFeed = domesticated(animal) && animal.pen !== undefined && livestockFeeding(s, animal)?.hungry;
       const relocate = s.weather === 'storm' && animal.pen !== undefined && animal.stormAt !== undefined &&
@@ -12013,6 +13409,7 @@
       if (!job || !workPriority(c, workType(job)) || others.some(other => other.task.animal === animal.id)) continue;
       if (job === 'lead' && animal.fearUntil > s.tick) continue;
       if (job === 'hunt' && animal.fieldHunt && !has(c, 'trailButcher')) continue;
+      if (job === 'hunt' && distance(campPosition(s),animal.pos)>huntLimits(c).pursuit) continue;
       if (animal.kind === 'boar' && c.hp <= 27) continue;
       if (job === 'tame' && (s.tick < animal.nextVisit || freeStock(s,'food') < approachFood(c,animal) ||
           animal.preferred != null && animal.preferred !== c.id && nearby.some(other=>other.id===animal.preferred && !other.casualty && workPriority(other,'tame')))) continue;
@@ -12049,7 +13446,9 @@
           (spec.cost >= 4 || s.stock[material(tile.order)] >= buildDue(tile, c))) {
         job = 'build'; priority = Object.hasOwn(repairs, tile.order) || tile.order === 'dismantle' ? 19 : 13;
         if (entrances.includes(tile.order)) priority += 3;
-        if (needsShelter && (walls.includes(tile.order) || ['door', 'bed', 'sleepSpot'].includes(tile.order))) priority += 19;
+        if (needsShelter && (walls.includes(tile.order) || ['door', 'bed', 'sleepSpot', 'roof'].includes(tile.order))) priority += 19;
+        if (tile.order==='floor' && regularBed(tile)) priority += 19;
+        if (tile.order==='beacon' && tile.urgent && hasLens(s)) priority += 24;
         // Once sheltered, finish the first plots before hauling every berry from the site.
         if (settling && !needsShelter && tile.order === 'field' &&
             (live.earlyFields ??= buildings(s, 'field')) < fieldTarget(s, nearby.length)) priority += 10;
@@ -12234,7 +13633,7 @@
     const rng = s.perkRng ??= { rng: (s.seed ^ 0x26b59a61) >>> 0 };
     const owned = new Set([...c.perks, ...s.offers.filter(offer => offer.id === c.id).flatMap(offer => offer.cards)]);
     const pool = perks.filter(perk => perk.job === job && (!perk.unlock || s.unlocked.includes(perk.unlock)) &&
-      (!perk.gear || perk.gear.includes(c.gear)) &&
+      (!perk.gear || perk.gear.includes(weaponKind(c))) &&
       (perk.repeatable || !owned.has(perk.id)));
     const cards = [];
     let epic = false;
@@ -12307,12 +13706,19 @@
     const first = speed * (critical ? 3 : 1);
     const repeat = !critical && task.work + first < required && proc(s, c, 'doubleStrike', .25);
     activity.strike = repeat ? 'doubleHit' : critical ? 'crit' : 'hit';
+    if (repeat) activity.afterFirst = task.work + first;
     effect(s, task.pos, activity.strike, repeat ? 'Двойной удар!' : critical ? 'Крит ×3!' : null,
       undefined, c.id, { axe: true, ...ability(c, repeat ? 'doubleStrike' : critical ? 'axeCrit' : null) });
     return first + (repeat ? speed : 0);
   }
-  function finishCooking(s, c, task) {
+  function finishCooking(s, c, task, activity) {
     const { input, pos } = task;
+    const safety=kitchenSafety(s,pos,c);
+    if (safety.sink) c.hygiene=Math.max(c.hygiene ?? 0,65);
+    // At most one affected serving per cook per day, even for double portions.
+    const bad=safety.risk>0 && s.tick>=(c.badBatchAt ?? -DAY)+DAY &&
+      valleySample(s.seed ^ 0x51b7,c.id,s.tick)*100<safety.risk;
+    if (bad) c.badBatchAt=s.tick;
     const nearby = campCrew(s).filter(person => distance(person.pos, pos) <= 4);
     const hungry = nearby.filter(person => person.hunger >= 28).sort((a, b) => b.hunger - a.hunger);
     const doubled = linkedProc(s, c, 'doubleDish');
@@ -12332,7 +13738,9 @@
         if (!meat || !takeItem(s, meat.pos, meat.key)) spendStock(s, 'food', 1);
       }
     }
-    addPile(s, c.pos, 'meal', bowls);
+    activity.output = bowls;
+    activity.servings = [];
+    addPile(s, c.pos, 'meal', bowls,false,undefined,bad?[safety.cause]:undefined,activity.servings);
     const perk = doubled ? 'doubleDish' : ladle ? 'stewLine' : saved ? 'panScrape' : null;
     perkEffect(s, c, perk, pos, bowls > 1 ? 'twoBowls' : 'bowl', ladle ? 'Лагерный котёл · +' + bowls :
       doubled ? 'Две миски!' : saved ? 'Ингредиенты сбережены' : portions===2 ? '+2 блюда' : '+1 блюдо');
@@ -12428,6 +13836,8 @@
         'Нужны две лавки под крышей рядом со столом'};
   }
   const canChat = (s,p)=>!p.casualty && !p.bondage && !p.drafted && s.tick >= (p.lastTableTalk ?? -DAY) + DAY;
+  const diningCompanion = (s,a,b) => bond(s,a,b)>=3 || bond(s,a,b)>-3 &&
+    (a.spouse===b.id || Generations.related(a,b));
   function waitAtTable(s,c,task) {
     if (s.tiles[task.pos].quickMeals || task.tableGuest || task.tableWait>=2 || c.hunger>=28 ||
         c.energy<32 || c.hp<60 || c.sick || !canChat(s,c) || regularMealtime(s.tick+1,s.weather) ||
@@ -12462,6 +13872,8 @@
       c.lastTableTalk=other.lastTableTalk=s.tick;
       c.recreation = clamp(relaxation(c)+6);
       other.recreation = clamp(relaxation(other)+6);
+      c.mood = clamp(c.mood+2);
+      other.mood = clamp(other.mood+2);
       if (score<3) changeBond(s,c,other,1,pos);
       const book = s.routineHours;
       book.tableTalks = (book.tableTalks ?? 0)+1;
@@ -12470,9 +13882,10 @@
         ' разговорились за общим столом. Отношения +1.','good','people',{person:c.id,companion:other.id,pos});
       return;
     }
-    const neighbor = crew.find(p=>p!==c && canChat(s,p) && p.pos!==c.pos && p.task?.job==='eat' &&
+    const diners = crew.filter(p=>p!==c && canChat(s,p) && p.pos!==c.pos && p.task?.job==='eat' &&
       !p.task.ground && p.task.pos===pos && p.task.seat===p.pos && p.task.source===undefined &&
       p.carry?.key==='meal' && !p.task.tableGuest && seat(p.pos));
+    const neighbor = diners.find(p=>diningCompanion(s,c,p)) ?? diners[0];
     if (neighbor) neighbor.task.tableGuest={id:c.id,tick:s.tick,seat:c.pos};
   }
   function shelteredDining(s) {
@@ -12484,16 +13897,21 @@
   }
   function diningSeat(s, c, previous, pickup) {
     const reserved = new Set(), working = new Set();
+    const company = [];
+    const indoors = indoorTiles(s);
     for (const person of campCrew(s)) {
       const task = person.task;
       if (person === c || !task) continue;
       if (task.job === 'eat' && !task.ground) {
-        reserved.add(task.seat ?? (task.source === undefined ? task.path.at(-1) ?? person.pos : undefined));
+        const seat = task.seat ?? (task.source === undefined ? task.path.at(-1) ?? person.pos : undefined);
+        reserved.add(seat);
+        if (c.hunger<28 && indoors[seat] && openDiningBench(s.tiles[seat]) && diningCompanion(s,c,person)) {
+          company.push({pos:task.pos,seat});
+        }
       } else if (task.job === 'cook' && task.input?.source === undefined) {
         working.add(task.path.at(-1) ?? person.pos);
       }
     }
-    const indoors = indoorTiles(s);
     const preference = roomPreference(s,'meal');
     let best, lowest = Infinity;
     for (const type of ['table', 'kitchen']) for (const pos of tilePositions(s, type)) {
@@ -12504,8 +13922,13 @@
         const bench = tile.type === 'bench';
         if (previous[seat] < 0 || (!standable(tile, s.tiles) && tile.type !== 'bench') || entrances.includes(tile.type) || reserved.has(seat) ||
             bench && (type !== 'table' || !openDiningBench(tile))) continue;
+        // A short detour for a familiar face, only at a usable shared table.
+        let together = 0;
+        if (bench && indoors[seat] && indoors[pos] && availableTo(s,seat) && !nearFire(s,seat) && !nearFire(s,pos)) {
+          for (const guest of company) if (guest.pos===pos) together = Math.max(together,5-distance(guest.seat,seat));
+        }
         const score = (pickup === c.pos ? previous.steps[seat] : distance(pickup, seat)) - (type === 'table' ? 7 : 0) -
-          (indoors[seat] ? 4 : 0) - comfort - (bench ? 8 : 0) + (working.has(seat) ? 7 : 0);
+          (indoors[seat] ? 4 : 0) - comfort - (bench ? 8 : 0) + (working.has(seat) ? 7 : 0) - together;
         if (score >= lowest) continue;
         lowest = score;
         best = { pos, seat };
@@ -12543,7 +13966,7 @@
     if (committed(c) || c.task?.carrying || c.drafted || c.patrol !== undefined || journeyOf(s, c) ||
         ['eat', 'heal', 'rescue', 'recover', 'retreat', 'clearSite', 'lead', 'guard', 'hide', 'move', 'engage'].includes(c.task?.job)) return false;
     const sheltering = c.task?.job === 'shelter';
-    if (sheltering && s.stock.food) return false;
+    if ((sheltering || c.task?.earlyWalk || c.task?.fireside!=null && firesideLit(s,c.task.fireside)) && s.stock.food) return false;
     if (!urgent && (c.task?.job === 'firefight' || c.carry && c.task?.input || c.task?.job === 'convalesce' && s.stock.food)) return false;
     const task = mealTask(s, c, urgent || sheltering);
     if (!task) return false;
@@ -12558,6 +13981,7 @@
   function nearbyRation(s, c, urgent) {
     const carried = c.carry?.key;
     if (carried === 'meal' || stockKey(carried) === 'food' && (urgent || !c.task?.input)) {
+      if (carried==='meal') { tasteBowl(s,c,c.carry); takeBowls(c.carry,1); }
       if (--c.carry.amount === 0) delete c.carry;
       return carried;
     }
@@ -12566,7 +13990,7 @@
     for (const items of [s.stacks, s.piles]) {
       const item = items.find(item => item.key === 'meal' && accessible.has(item.pos) &&
         item.amount > inputReserved(s, item, items === s.stacks, c));
-      if (item && withdrawCargo(s, items, item, 1)) return item.key;
+      if (item) { tasteBowl(s,c,item); withdrawCargo(s, items, item, 1); return item.key; }
     }
     const raw = s.piles.find(item => stockKey(item.key) === 'food' && accessible.has(item.pos) &&
       item.amount > inputReserved(s, item, false, c));
@@ -12578,10 +14002,11 @@
       !p.casualty && !committed(p) && !p.task?.input && ['deliver','shelter','eat','convalesce',undefined].includes(p.task?.job) &&
       (p.carry.key === 'meal' || stockKey(p.carry.key) === 'food'));
     if (!donor) return null;
+    if (donor.carry.key==='meal') { tasteBowl(s,c,donor.carry); takeBowls(donor.carry,1); }
     donor.carry.amount--;
     return donor.carry.key;
   }
-  function eatPortion(s, c, key, atTable = false) {
+  function eatPortion(s, c, key, atTable = false, animated = false) {
     // Count the bite, even when a carrier shares it or the diner arrives
     // after the next dawn. An unfinished walk to food is not a meal.
     if (!away(s,c)) {
@@ -12599,7 +14024,7 @@
       c.mood = clamp(c.mood + 16);
       note(s,c.name + ' утоляет сильный голод. Настроение +16.','good','people', { person: c.id });
     }
-    if (key === 'meal') effect(s, c.pos, 'bowl', null);
+    if (key === 'meal' && !animated) effect(s, c.pos, 'bowl', null);
     if (c.arrivedAt !== undefined && (s.tick - c.arrivedAt >= DAY ||
         s.tick < (c.welcomedAt ?? -DAY * 7) + DAY * 7)) delete c.arrivedAt;
     const welcome = c.arrivedAt !== undefined;
@@ -12667,7 +14092,7 @@
         const inReach = c.pos === task.source || !standable(s.tiles[task.source], s.tiles) && distance(c.pos, task.source) === 1;
         const ration = inReach && takeItem(s, task.source, key);
         if (ration) {
-          c.carry = inheritWear({ key, amount: 1 }, ration.wear);
+          c.carry = key==='meal' ? ration : inheritWear({ key, amount: 1 }, ration.wear);
           const path = task.seat !== undefined && route(paths(s, c.pos), c.pos, task.seat, false);
           if (path) { delete task.source; task.path = path; return; }
         }
@@ -12675,9 +14100,11 @@
           outsideBuilding(buildingCells(s, task.pos)).includes(c.pos) : c.pos === task.seat)) {
         if (!task.eating) { task.eating = true; return; }
         if (key==='meal' && !task.ground && table.type==='table' && waitAtTable(s,c,task)) return;
+        if (key==='meal') { tasteBowl(s,c,c.carry); takeBowls(c.carry,1); }
         if (--c.carry.amount === 0) delete c.carry;
-        eatPortion(s, c, key, !task.ground && table.type === 'table');
+        eatPortion(s, c, key, !task.ground && table.type === 'table', true);
         if (key === 'meal') {
+          workThisTick.get(s).push({actor:c.id,origin:c.pos,pos:task.pos,job:'eat',ground:!!task.ground});
           const comfort = task.ground ? -3 : table.type === 'table' && openDiningBench(s.tiles[c.pos]) && indoorTiles(s)[c.pos] ? 4 : 0;
           c.mood = clamp(c.mood + mealMood + comfort);
           if (!task.ground && table.type === 'table') {
@@ -12886,14 +14313,48 @@
     }
     // Stagger ordinary searches across the roster. Emergency dispatch, direct
     // orders, meals, rest, conversations and pending deliveries run every tick.
-    const shifts = runtime.get(s).shifts;
-    const mayPlan = shifts === 1 || (c.id + s.tick) % shifts === 0 || c.carry || c.leisurePlan ||
-      c.energy < sleepSchedule.day || c.hunger >= 28 || c.mood < 32 || sleepHours(s) && c.energy < sleepSchedule.night;
+    const stagger = runtime.get(s).shifts;
+    const watch = watchPost(s,c)!=null;
+    const due = sleepDue(s,c) || watch;
+    // Research progress is stored at the bench. Finish deliveries, direct
+    // orders, care and other work in progress before leaving for the night.
+    if (due && c.task?.job==='research' && !committed(c) && !c.carry) c.task=null;
+    if (watch && c.task?.score!=null && ['wood','clean','mine','build'].includes(c.task.job) &&
+        !c.task.work && !s.tiles[c.task.pos]?.urgent) c.task=null;
+    const mayPlan = stagger === 1 || (c.id + s.tick) % stagger === 0 || c.carry || c.leisurePlan || due ||
+      c.energy < sleepSchedule.day || c.hunger >= 28 || c.mood < 32 || sleepHours(s,c) && c.energy < sleepSchedule.night;
+    // Recheck old saves and routes whose destination changed while walking.
+    const rest=c.task;
+    if (['rest','shelter','convalesce'].includes(rest?.job) &&
+        (!mayUseBed(s,rest.pos,c) || !rest.path.length && c.pos!==rest.pos ||
+         bareGround(s.tiles[rest.pos]) && rest.warmRoom==null && !restArea(s)(rest.pos))) c.task=null;
     const task = c.task || (!c.drafted && mayPlan && (c.task = chooseTask(s, c)));
     // Keep the job for the current half-hour even when it finishes this tick.
     runtime.get(s).routineTask = task;
     if (!task) { c.energy = clamp(c.energy + 1.8); return; }
     const { job } = task;
+    if (task.scouting) { scoutForGame(s,c,task); return; }
+    if (task.huntReturn && task.path.some(p=>!passable(s.tiles[p]) || foodHazards(s).has(p))) {
+      task.path=route(paths(s,c.pos,foodHazards(s)),c.pos,task.pos,false);
+      if (!task.path) {
+        c.task=null;
+        note(s,c.name+' не может пройти в лагерь.','bad','trails',{person:c.id});
+        return;
+      }
+    }
+    if (task.tracking!=null) {
+      const mark=s.huntSearches?.find(h=>h.animal===task.tracking);
+      if (!mark || !workPriority(c,'hunt')) { c.task=null; return; }
+      mark.huntStarted ??= s.tick;
+      const reason=huntStop(s,c,mark,mark.pos,task.path);
+      if (reason) { finishSearch(s,mark,reason); return; }
+      if (!task.path.length) { finishSearch(s,mark,'след оборвался'); return; }
+      if (!passable(s.tiles[task.path[0]]) || task.path.some(pos=>foodHazards(s).has(pos))) {
+        finishSearch(s,mark,'путь к следу опасен или перекрыт'); return;
+      }
+      walkSteps(s,c,task.path);
+      return;
+    }
     if (task.emergencyGather && (!emptyPantry(s) || !starving(campCrew(s)) || guardingThreat(s) ||
         nearFire(s,task.pos) || leisureDanger(s,task.pos) ||
         task.path.some(pos => nearFire(s,pos) || leisureDanger(s,pos)))) {
@@ -12921,11 +14382,29 @@
       return;
     }
     if (job === 'shelter' && (!shelterHours(s) || !indoorTiles(s)[task.pos] || !passable(s.tiles[task.pos]))) { c.task = null; return; }
-    if (['rest','shelter','convalesce'].includes(job) && !mayUseBed(s,task.pos,c)) { c.task = null; return; }
     if (job === 'convalesce' && (!passable(s.tiles[task.pos]) || task.covered && !indoorTiles(s)[task.pos])) { c.task = null; return; }
     if (job === 'guard') {
       if (c.hp < 27 || !workPriority(c, 'combat') || !guardGround(s.tiles[task.pos])) { c.task = null; return; }
-      if (task.path.length && !passable(s.tiles[task.path[0]])) {
+      if (task.watch && !task.path.length && c.pos===task.pos && [36,42].includes(s.tick%DAY) &&
+          !s.threats.active && !s.fires?.length && s.weather!=='storm') {
+        // Walk a short circuit around the assigned post, never through a door
+        // or across a neighbour's work area. Alarms recall the guard immediately.
+        const directions=[1,W,-1,-W], start=(c.id+day(s)+(s.tick%DAY===42?2:0))%4;
+        for (let i=0;i<4;i++) {
+          const a=directions[(start+i)%4], b=directions[(start+i+1)%4];
+          const loop=[c.pos+a,c.pos+a+b,c.pos+b,c.pos];
+          if (loop.every((p,j)=>guardGround(s.tiles[p]) && availableTo(s,p) &&
+              distance(p,loop[j-1] ?? c.pos)===1 && !workCellTaken(s,c,p) && !leisureDanger(s,p))) {
+            task.path=loop;
+            task.round=true;
+            break;
+          }
+        }
+      }
+      if (task.round && !task.path.length) delete task.round;
+      if (task.path.length && (!passable(s.tiles[task.path[0]]) || task.round &&
+          (guardingThreat(s) || leisureDanger(s,task.path[0]) || nearFire(s,task.path[0])))) {
+        delete task.round;
         const path = findPath(s, c.pos, task.pos);
         if (!path) { c.task = null; return; }
         task.path = path;
@@ -12956,11 +14435,22 @@
       }
       if (animal.pos !== task.pos) {
         const path = findPath(s, c.pos, animal.pos, true);
+        if (!path && job==='hunt') { abandonGame(s,c,animal,'Путь к добыче перекрыт'); return; }
         if (!path) { c.task = null; return; }
         task.pos = animal.pos;
         task.path = path;
         task.work = 0;
         delete task.huntReady;
+      }
+      if (job==='hunt') {
+        animal.huntStarted ??= s.tick;
+        if (task.path.length) {
+          const reason=huntStop(s,c,animal,animal.pos,task.path);
+          if (reason || !passable(s.tiles[task.path[0]]) || task.path.some(p=>foodHazards(s).has(p))) {
+            abandonGame(s,c,animal,reason || 'Путь к добыче опасен или перекрыт');
+            return;
+          }
+        }
       }
     }
     if (job === 'tame' && animal.approach === 'watch' && task.path.length === 1 && distance(c.pos,animal.pos) <= 2) task.path.length=0;
@@ -13031,7 +14521,7 @@
       c.task = null; return;
     }
     c.facing = settlerFacing(c);
-    if (job === 'guard') { c.energy = clamp(c.energy + 1.8); return; }
+    if (job === 'guard') { if (task.watch) c.energy=clamp(c.energy-.5); return; }
     if (job === 'clearSite' || job === 'retreat' || job === 'move') { c.task = null; return; }
     if (job === 'haul' || job === 'deliver') { haulWork(s, c, task); return; }
     // Faster walkers can arrive early. Wait for actual maturity before
@@ -13094,9 +14584,11 @@
     if (job === 'butcher' && task.source !== undefined) {
       const cell = workPosition(s, c, pos);
       const path = cell === undefined ? null : findPath(s, c.pos, cell);
+      const location = pileAt(s,task.source,task.key) ? 'pile' : 'stack';
       const carcass = path && takeItem(s, task.source, task.key);
       if (!carcass) { c.task = null; return; }
       c.carry = inheritWear({ key: task.key, amount: 1 }, carcass.wear);
+      transferCargo(s,c,task.source,true,c.carry,location);
       delete task.source;
       task.workCell = cell;
       task.path = path;
@@ -13109,12 +14601,16 @@
       // Sleeping in a sheltered bed on a cold night restores energy just
       // like regular sleep. Waiting in the shade or on the floor does not
       // satisfy the promise, nor does staying under cover when fully rested.
-      const sleepingInShelter = job==='shelter' && sheltered && regularBed(tile) && c.energy<96 && sleepHours(s);
+      const sleepingInShelter = job==='shelter' && sheltered && regularBed(tile) && sleepHours(s,c) &&
+        (c.energy<96 || c.sleepPressure>0 && (task.asleep || sleepDue(s,c)));
+      if (job==='shelter') task.asleep=!!sleepingInShelter;
       if (sleepingInShelter) runtime.get(s).routineTask={job:'rest'};
+      if (c.pos===pos && (job==='rest' || sleepingInShelter || job==='convalesce')) runtime.get(s).asleep=c;
       if ((job === 'rest' || sleepingInShelter) && c.pos === pos) observeRest(s,c,crewIndex,pos,sheltered);
       c.energy = clamp(c.energy + recovery * (has(c, 'vigor') ? 1.5 : 1) * (1 + rank(c, 'breath') * .03));
       if (sheltered && tile.bedOwner === c.id) c.mood = clamp(c.mood + .24);
-      if (job === 'rest' && c.energy >= 96) {
+      if (job === 'rest' && c.energy >= 96 && !(sleepHours(s,c) && (c.sleepPressure>3 ||
+          task.scheduledSleep && (c.sleepRun ?? 0)<13) || task.catchUp && c.sleepPressure>43)) {
         if (sheltered && personalBed(tile.type)) rememberRoom(s,c,'sleep',pos);
         c.task = null;
       }
@@ -13155,6 +14651,8 @@
       perkEffect(s, c, craft + '.rhythm', pos, 'bonus', 'Ритм ×2');
     }
     if (friend) speed *= 1.1;
+    if (tired(c)) speed *= .85;
+    else if (rested(s,c)) speed *= 1.25;
     if (has(c, 'bright') && c.mood >= 70) speed *= 1.35;
     if (has(c, 'frame') && craft === 'build') speed *= 1.18;
     if (has(c, 'heart')) c.mood = clamp(c.mood + .65);
@@ -13194,6 +14692,11 @@
     }
     if (!task.work && job === 'heal') firstAid(s, c, patient);
     if (job === 'hunt' && animal) {
+      if (!task.work && task.tracked && has(c,'ambush')) {
+        speed+=required/2;
+        delete task.tracked;
+        perkEffect(s,c,'ambush',pos,'bonus','Засада!');
+      }
       if (!task.work && has(c, 'firstLunge')) speed += required / 3;
       if (!task.huntReady && task.work + speed * 2 >= required) {
         task.huntReady = true;
@@ -13207,6 +14710,23 @@
     if (craft === 'build' && !task.work && Object.hasOwn(builds, tile.order) && linkedProc(s, c, 'brace')) {
       speed = Math.max(speed, required / 2);
       perkEffect(s, c, 'brace', pos, 'hammer', 'Каркас с размаха!');
+    }
+    // Keep the last swing drawable even when this tick removes the task and its blueprint.
+    if (impact || job === 'build' || craft === 'mine' || job === 'forage') activity.total = required;
+    // The last pour or blow outlives the task, even in a batch or an automatic order.
+    if (job === 'smelt' || job === 'makeGear' || job === 'cook') {
+      activity.total = required;
+      activity.done = Math.min(required,task.work + speed);
+      if (job === 'cook') activity.ingredient = task.input?.key ?? s.stacks.find(stack=>isMeat(stack.key))?.key ?? 'food';
+      else if (job === 'smelt') activity.metal = task.metal;
+      else {
+        activity.gear = task.gear;
+        const cost = equipment[task.gear].cost;
+        if (cost.iron || cost.copper) activity.metal = cost.iron ? 'iron' : 'copper';
+      }
+    }
+    if (task.work + speed >= required && (job === 'build' || craft === 'mine')) {
+      activity.before = buildingCells(s, pos).map(cell => [cell, { ...s.tiles[cell] }]);
     }
     task.work += speed;
     if (job === 'build') tile.buildWork = Math.min(task.work, required);
@@ -13237,6 +14757,7 @@
         }
       } else if (job === 'hunt') {
         animalHit(s, c, animal, 'Добыча!', true);
+        if (animal.foodHunt) task.takeGame=true;
         huntFinished(s, c, animal);
       } else {
         visitWildlife(s,c,animal);
@@ -13251,6 +14772,7 @@
       const hot = has(c, 'kilnCycle') && s.tick - (tile.lastSmeltAt ?? -Infinity) <= 12;
       tile.lastSmeltAt = s.tick;
       const amount = (doubled ? 4 : 2) + Number(hot);
+      activity.output = amount;
       s.stock[task.metal] += amount;
       if (doubled) perkEffect(s, c, 'doubleCast', pos, 'bonus', 'Двойная отливка!');
       if (hot) perkEffect(s, c, 'kilnCycle', pos, 'bonus', 'Живой жар · +1 слиток');
@@ -13273,7 +14795,9 @@
     } else if (job === 'makeGear') {
       const item = equipment[task.gear];
       for (const [material, amount] of Object.entries(item.cost)) spendStock(s, material, amount);
+      const start = s.piles.length;
       addPile(s, c.pos, gearKey(task.gear), 1);
+      activity.drops = s.piles.slice(start).map(pile => pile.pos);
       effect(s, pos, 'hammer', item.name);
       if (s.research?.active && has(c, 'studiedHands')) {
         addResearchProgress(s, c, pos, s.research.active, 3);
@@ -13281,6 +14805,7 @@
       }
       note(s, c.name + ' заканчивает снаряжение. ' + item.name + ' ждёт у верстака.', 'construction', 'camp', { person: c.id });
     } else if (job === 'wood') {
+      if (tile.order==='wood' && !tile.afterCut && tile.partOf===undefined) activity.cutOrder=true;
       const bonus = Number(has(c, 'grain')) + (proc(s, c, 'timberCache', .35) ? 3 : 0);
       const coppice = has(c, 'coppice');
       const uproot = tile.uproot || clearingForBuild(s, pos);
@@ -13323,7 +14848,7 @@
       effect(s, pos, 'harvest', null);
       finishPlantOrder(s, pos);
     } else if (job === 'cook') {
-      finishCooking(s, c, task);
+      finishCooking(s, c, task, activity);
       leaveGrime(s,c.pos,'food',1);
     } else if (job === 'dryMeat') {
       finishDrying(s, c, task);
@@ -13350,6 +14875,7 @@
         const metal = { copperOre: 'copper', ironOre: 'iron' }[resource.stock];
         const sample = metal && has(c, 'smeltingSamples') && buildings(s, 'smelter') > 0;
         const amount = resource.amount + bonus - (masonry || sample ? 2 : 0);
+        const start = s.piles.length;
         extract(s, pos, resource, amount);
         if (masonry || sample) {
           addPile(s, pos, masonry ? 'blocks' : metal, masonry ? 2 : 1);
@@ -13364,9 +14890,12 @@
         const adjacent = neighbors(pos).find(near => availableTo(s, near) && s.tiles[near].order === job && s.tiles[near].type === resource.tile &&
           !campCrew(s).some(person => person.task?.job === job && person.task.pos === near));
         if (adjacent !== undefined && proc(s, c, 'echoPick', .30)) {
+          activity.before.push([adjacent, { ...s.tiles[adjacent] }]);
+          activity.assisted = adjacent;
           extract(s, adjacent, resource, resource.amount);
           perkEffect(s, c, 'echoPick', adjacent, 'crit', 'Камнепад!');
         }
+        activity.drops = s.piles.slice(start).map(pile => pile.pos);
         note(s, `${c.name} добывает ${amount} ${materials[resource.stock][1]}.`, 'journey', 'trails', { person: c.id });
       } else if (job === 'salvage') {
         s.stock.wood += 8; s.stock.food += 6; s.stock.stone += 4; s.stock.meds++;
@@ -13420,7 +14949,9 @@
         }
       } else {
         const amount = 3 + Number(c.job === 'forage') + (has(c, 'satchel') ? 2 : 0);
+        const start = s.piles.length;
         addPile(s, pos, 'berries', amount);
+        activity.drops = s.piles.slice(start).map(pile => pile.pos);
         if (tile.order === 'forage') clearOrder(s, pos);
         const renewal = has(c, 'berryCircuit');
         tile.bareUntil = s.tick + 130 - (renewal ? DAY : 0);
@@ -13540,6 +15071,7 @@
           const progress = Math.min(frame - .5, (scaffold ? frame / 2 : 0) + Number(joint));
           if (progress) {
             s.tiles[next].buildWork = progress;
+            activity.assisted = next;
             perkEffect(s, c, scaffold ? 'scaffold' : 'joinery', next, 'hammer', scaffold ? 'Общая опалубка!' : 'Сборный узел!');
           }
         }
@@ -13583,9 +15115,17 @@
       job === 'heal' || job === 'tame' ? 3 : 2;
     if (job !== 'sow') award(s, c, craft, xp);
     if (c.task === task) c.task = null;
+    if (task.takeGame && !c.carry && !c.task && workPriority(c,'haul') && distance(c.pos,pos)<=1) {
+      const key=meatKey(animal.kind);
+      if (pileAt(s,pos,key)) haulWork(s,c,{job:'haul',pos,key});
+    }
     // A volunteer is already standing at the harvest. Use the normal haul
     // reservation and capacity rules instead of making a second round trip.
-    const urgentHarvest = (job === 'farm' || job === 'forage') && !task.manual && !s.stock.food && c.hunger >= 48;
+    const bringHome = harvestedCrop && s.weather!=='cold' && c.pos===pos && cropNeedsSowing(tile) &&
+      s.stock.food<campCrew(s).length*3 && c.energy>=32 && c.hp>=40 && !c.sick &&
+      workPriority(c,'haul')<=2 && !guardingThreat(s) && !nearFire(s,pos) && !leisureDanger(s,pos);
+    const urgentHarvest = (job === 'farm' || job === 'forage') && !task.manual &&
+      (!s.stock.food && c.hunger>=48 || bringHome);
     if ((task.glean || task.emergencyGather || task.relief || urgentHarvest) && !c.carry && !c.task && workPriority(c,'haul')) {
       const food = s.piles.find(item => item.pos === pos && edibleCargo(item.key) && (!task.glean || item.key === harvestedCrop));
       if (food) {
@@ -13610,6 +15150,10 @@
         s.stock.food + (s.piles.find(item=>item.pos===pos && edibleCargo(item.key))?.amount ?? 0) >= campCrew(s).length &&
         !tilePositions(s,'field').some(cell=>!cropNeedsSowing(s.tiles[cell]))) {
       c.task = {job:'sow',pos,path:[],work:0,winterSowing:true};
+    } else if (harvestedCrop && s.weather!=='cold' && !task.manual && !c.task && !c.carry && c.pos===pos &&
+        cropNeedsSowing(tile) && workPriority(c,'farm') && c.energy>=32 && c.hunger<28 &&
+        !guardingThreat(s) && !nearFire(s,pos) && !leisureDanger(s,pos) && !sleepDue(s,c)) {
+      c.task = {job:'sow',pos,path:[],work:0};
     }
   }
   const ferryParcels = { join: { jerky: 8, meds: 1 }, food: { jerky: 12 }, medicine: { meds: 2 } };
@@ -14366,7 +15910,7 @@
   ];
   const strategy = s => styles[(worldOf(s).seed + colonyId(s) + 1) % styles.length];
   function assignTrades(s, crew, report, ordered) {
-    const lowFood = report.foodDays < 1;
+    const lowFood = report.foodDays < 1.5;
     const collect = report.foodLoose >= crew.length && report.foodDays < 2;
     const construction = report.beds + report.coveredQueued < report.bedDemand;
     const framing = construction && s.bunkRoom && s.stock.wood >= 5;
@@ -14386,7 +15930,9 @@
       if (!best) break;
       free.delete(best);
       for (const type of ['wood', 'farm', 'haul', 'build', 'forage', 'research', 'mine', 'craft']) {
-        const priority = type === job ? 1 : 2;
+        // A single farmer or carrier can be asleep, wounded or defending camp.
+        // Let the rest of the shift finish both halves of the harvest.
+        const priority = type === job || lowFood && (type === 'farm' || type === 'haul') ? 1 : 2;
         if (workPriority(best, type) !== priority) issue(s, { kind: 'work', person: best.id, job: type, priority });
       }
     }
@@ -14486,23 +16032,13 @@
     let space;
     const ready = cell => !s.tiles[cell].stockpile && !s.tiles[cell].order && (space ??= new Set(sites)).has(cell);
     if (toilets.length < capacity && !pending.has('latrine') && !pending.has('bathroom')) {
-      // Keep space for a screen and sink. Otherwise the closest spare cell
-      // between workshops can leave a crowded village without either.
-      const suitable = sites.filter(pos => ready(pos) && neighbors(pos).filter(cell =>
-        ready(cell) && canPlace(s,cell,'privacyScreen')).length >= 2);
+      const suitable = sites.filter(pos => ready(pos) && washstandSites(s,pos,true).some(cell =>
+        ready(cell) && canPlace(s,cell,'washstand')));
       if (autoBuild(s,suitable,'latrine') || !toilets.length && autoBuild(s,sites,'latrine')) return true;
     }
-    if (!toilets.length) return false;
-    const screen = !pending.has('privacyScreen') && freeStock(s,'wood') >= builds.privacyScreen.cost;
-    const sink = !pending.has('washstand');
-    if (!screen && !sink) return false;
+    if (pending.has('washstand')) return false;
     for (const pos of toilets) {
-      const info = toiletStatus(s,pos);
-      const screened = screen && !info.privacy && autoBuild(s,neighbors(pos).filter(ready),'privacyScreen');
-      // Reserve both footprints together before another workshop takes the
-      // opening. The washstand can wait for stone just like other blueprints.
-      if (sink && !info.sink && autoBuild(s,washstandSites(s,pos,true).filter(ready),'washstand')) return true;
-      if (screened) return true;
+      if (!toiletStatus(s,pos).sink && autoBuild(s,washstandSites(s,pos,true).filter(ready),'washstand')) return true;
     }
     return false;
   }
@@ -14547,12 +16083,16 @@
     const energy = climate.length ? ['powerStation', ...(!builtOrQueued('powerStation') ? ['generator'] : []), 'battery'] : [];
     if (!climate.length && !builtOrQueued('stove') && freeStock(s,'wood') >= 12 &&
         report.outlook.some(day => day.low < 5)) climate.push('hearth');
-    // Queue one garment at a time once food, beds and building timber are covered.
+    // Order one piece at a time once food, beds and building timber are covered.
     const wardrobe = report.foodDays >= 2 && freeStock(s,'wood') >= 16;
     if (wardrobe && buildings(s,'gearBench')) {
       const crew = campCrew(s);
       if (!crew.some(c => ordersFor(c).length)) {
-        for (const kind of ['workCoat','workBoots','workHat']) {
+        const defender=crew.find(c=>!c.combatRole && !c.gear && readyToFight(c) && !c.casualty);
+        const lineup=['tank','heal','damage'];
+        const role=lineup.find(role=>!crew.some(c=>(c.combatRole ?? equipment[c.gear]?.role)===role)) ?? 'damage';
+        if (defender && gearAffordable(s,roleWeapon(s,role))) setCombatRole(s,defender.id,role);
+        else for (const kind of ['workCoat','workBoots','workHat']) {
           const wearer = crew.find(c => !equipped(c,equipment[kind].slot) && !c.casualty);
           if (wearer && setEquipmentOrder(s,wearer.id,kind)) break;
         }
@@ -14666,16 +16206,23 @@
       else inaccessible.push(pos);
     }
     const missing = Math.max(0, report.bedDemand - report.beds);
-    let space;
+    let space, roofSite;
     if (missing > report.coveredQueued) {
-      const sites = [];
+      const sites = [], local=restArea(s);
       for (let pos = rooms.indexOf(true); pos >= 0; pos = rooms.indexOf(true, pos + 1)) {
-        if (bareGround(s.tiles[pos]) && localSite(s, pos)) sites.push(pos);
+        if (bareGround(s.tiles[pos]) && local(pos)) sites.push(pos);
       }
       const camp = campPosition(s);
       space = sleepSite(s, sites.sort((a,b) => distance(camp,a) - distance(camp,b)), !s.world);
+      if (!space) {
+        const enclosed = enclosedTiles(s);
+        for (let pos = enclosed.indexOf(true); pos >= 0; pos = enclosed.indexOf(true, pos + 1)) {
+          if (!rooms[pos] && local(pos) && exploredCell(s,pos) && canPlace(s,pos,'roof') &&
+              (roofSite === undefined || distance(camp,pos) < distance(camp,roofSite))) roofSite = pos;
+        }
+      }
     }
-    return { missing, outdoor, inaccessible, obstructed, space };
+    return { missing, outdoor, inaccessible, obstructed, space, roofSite };
   }
   function sleepSite(s, sites, exploredOnly = false) {
     const rooms = indoorTiles(s);
@@ -14690,21 +16237,25 @@
     if (report.beds + report.coveredQueued >= target) return;
     const damaged = [...tilePositions(s, 'damagedHut')].find(pos => !s.tiles[pos].order);
     if (damaged !== undefined && placeForBot(s, [damaged], 'mend')) return;
-    const rooms = indoorTiles(s);
+    const rooms = indoorTiles(s), local=restArea(s);
     if (s.bunkRoom) {
       const trees = s.bunkRoom.filter(pos => plantJob(s.tiles[pos]) && !s.tiles[pos].order);
       if (trees.length) placeForBot(s, trees, 'clearArea');
     }
     if (s.bunkRoom) sites = [...new Set([...s.bunkRoom, ...sites])];
+    const enclosed = enclosedTiles(s);
+    const uncovered = sites.filter(pos => enclosed[pos] && !rooms[pos] && local(pos) && canPlace(s, pos, 'roof'));
+    if (uncovered.length && placeForBot(s, uncovered, 'roof')) return;
     // A roofed room can be used while a corner or a different building is unfinished.
-    const space = sleepSite(s, sites);
+    const sheltered = sites.filter(pos => rooms[pos] && local(pos));
+    const space = sleepSite(s, sheltered);
     if (space && placeForBot(s, [space.pos], 'sleepSpot', space.rotation)) return;
     for (const turn of [0, 1]) {
-      const indoorSites = sites.filter(pos => rooms[pos] && buildingFootprint(pos, 'sleepSpot', turn).every(cell =>
-        rooms[cell] && !s.tiles[cell].stockpile && !s.tiles[cell].order && !miningJob(s.tiles[cell])));
+      const indoorSites = sheltered.filter(pos => buildingFootprint(pos, 'sleepSpot', turn).every(cell =>
+        rooms[cell] && local(cell) && !s.tiles[cell].stockpile && !s.tiles[cell].order && !miningJob(s.tiles[cell])));
       if (autoBuild(s, indoorSites, 'sleepSpot', turn)) return;
     }
-    autoRoom(s, sites.filter(pos => !rooms[pos]), pending);
+    if (!pending('roof')) autoRoom(s, sites.filter(pos => !rooms[pos]), pending);
   }
   // The planner can start a workshop before the builders finish a pen.
   // Reserve its interior and the standing cell outside each gate, counting
@@ -14837,6 +16388,12 @@
     }
     if (!s.threats.active) for (const person of crew) if (person.drafted) setDraft(s, person.id, false);
     const workers = crew.filter(person => !person.casualty && !person.drafted && person.task?.job !== 'move');
+    // Keep someone available after supper once the camp can house its crew.
+    // Explicit schedules, including a return to the day shift, stay intact.
+    if (s.tick%DAY===1 && workers.length>=3 && !s.colonists.some(c=>!c.dead && c.shift) && shelters(s)>=crew.length) {
+      const carrier=workers.find(c=>workPriority(c,'haul') && !c.bondage);
+      if (carrier) issue(s,{kind:'shift',person:carrier.id,shift:'late'});
+    }
     for (const job of ['build', 'farm', 'wood', 'haul', 'forage']) {
       if (!workers.length || workers.some(person => workPriority(person, job))) continue;
       const person = workers.find(person => person.job === job) ?? workers[0];
@@ -14899,6 +16456,8 @@
       bareGround(s.tiles[pos]) && s.tiles[pos].type !== 'path').slice(0, storageNeed + 1), 'stockpile');
     planEarlyHarvest(s,report,crew,nearby);
     const frost = s.endlessBot && report.outlook.some(day => day.weather === 'cold');
+    // More portions per trip while rebuilding reserves. Keep standing crops intact.
+    const nextCrop = frost || report.foodDays < 2 ? 'roots' : strategy(s).crop;
     // Winter roots can take longer than a day to grow. Start a bounded
     // second sowing before the first missed meal, even on reduced rations.
     // Credit loose food here because the crew can still bring it inside.
@@ -14921,19 +16480,19 @@
         cost.get(a) + distance(a,origin) - cost.get(b) - distance(b,origin));
       const beds = fields.slice(0, needFields);
       if (placeForBot(s, beds, 'field') && s.endlessBot) {
-        const crop = frost ? 'roots' : report.foodDays < 1 ? 'greens' : strategy(s).crop;
-        issue(s, { kind: 'crop', pos: beds[0], crop });
+        issue(s, { kind: 'crop', pos: beds[0], crop: nextCrop });
       }
     }
     if (s.endlessBot && s.tick % DAY === 1) {
       // Changing the next sowing leaves the current harvest intact.
       if (frost) issue(s, { kind:'winterSowing' });
       else for (const zone of fieldDirectory(s)) {
-        const crop = strategy(s).crop;
-        if (zone.crop !== crop) issue(s, { kind:'crop', pos:zone.pos, crop });
+        if (zone.crop !== nextCrop) issue(s, { kind:'crop', pos:zone.pos, crop:nextCrop });
       }
     }
-    if (s.endlessBot && s.rations === 'light' && report.foodDays >= 1 && !fullDay?.missing) issue(s, { kind:'rations', plan:'full' });
+    // Restore lunch once there are two meals in store. Skipping it costs
+    // morale every day, even when today's harvest is already on its way.
+    if (s.endlessBot && s.rations === 'light' && report.foodReserve >= crew.length * 2) issue(s, { kind:'rations', plan:'full' });
     if (report.foodDays < 1.5) {
       const { berry, loose } = foodRecovery(s,true);
       if (loose) prioritizePile(s, loose.pos, loose.key);
@@ -14947,7 +16506,7 @@
           if (fish !== undefined) placeForBot(s, [fish], 'fish');
         }
       }
-      if (report.foodDays < .65 && !loose && berry === undefined &&
+      if ((s.endlessBot ? report.foodReserve < crew.length : report.foodDays < .65) && !loose && berry === undefined &&
           (!s.endlessBot || report.foodReserve + report.foodLoose < crew.length * 2)) issue(s, { kind: 'rations', plan: 'light' });
     } else if (report.foodDays >= 1.8 && s.rations === 'light') issue(s, { kind: 'rations', plan: 'full' });
     if (s.stock.wood < 32) {
@@ -14965,19 +16524,25 @@
       const frame = ordered.find(pos => ['wall', 'door'].includes(blueprint(s.tiles[pos])) && siteAccessible(s, pos));
       if (frame !== undefined && !s.tiles[frame].urgent) prioritizeOrder(s, frame);
     }
-    if (s.endlessBot && strategy(s).facilities.includes('butcherTable')) {
-      if (buildings(s, 'butcherTable')) issue(s, { kind: 'foodHunt', enabled: true });
-      else if (!pending('butcherTable') && s.stock.wood >= 18 && report.foodDays < 1.5) autoBuild(s, sites, 'butcherTable');
-    }
+    if (s.endlessBot && strategy(s).facilities.includes('butcherTable') && !builtOrQueued('butcherTable') &&
+        s.stock.wood >= 18 && report.foodDays < 1.5) autoBuild(s, sites, 'butcherTable');
     if (report.beds < report.bedDemand) {
       autoShelter(s, report, sites, pending);
     }
-    if (report.foodDays >= 1.5 && s.stock.wood >= 30 && !builtOrQueued('kitchen')) autoBuild(s, sites, 'kitchen');
+    // Leave timber for the first roof before starting a kitchen.
+    if (report.beds > 0 && report.foodDays >= 1.5 && s.stock.wood >= 30 && !builtOrQueued('kitchen')) autoBuild(s, sites, 'kitchen');
     if (s.stock.meds < 2 && s.stock.wood >= 12 && !report.herbBeds) autoBuild(s, sites, 'herbs');
     if (s.endlessBot) {
       if (!guardingThreat(s)) {
         for (const prisoner of s.valley?.prisoners?.slice() ?? []) {
-          if (prisoner.status === 'down') prisonerAction(s, prisoner.person.id, 'capture');
+          if (prisoner.status === 'down') {
+            if (report.beds>report.bedDemand && findPrisonBed(s,prisoner.person,prisoner.pos)===undefined) {
+              const spare=indoorSleeping(s).find(pos=>s.tiles[pos].bedOwner==null && !bedUse(s,pos).locked &&
+                !nearFire(s,pos) && findPath(s,prisoner.pos,pos));
+              if (spare!==undefined && setBedUse(s,{pos:spare,field:'forPrisoners',value:true})) report=settlementReport(s);
+            }
+            prisonerAction(s, prisoner.person.id, 'capture');
+          }
           else if (report.foodDays >= 1.1 && welcomeForecast(s,'recruit',prisoner.person.id)?.missing === 0 &&
               prisonerAction(s, prisoner.person.id, 'recruit')) report = settlementReport(s);
         }
@@ -15022,10 +16587,7 @@
       const localWeather = !forecast || ['storm', 'wind', 'heat'].includes(forecast) ? sample(s, ['clear', 'clear', 'rain', 'fog']) : forecast;
       startWeather(s, forecast ?? localWeather);
     }
-    if (s.grime && rainy(s) && s.tick % 8 === 0) {
-      const roof = indoorTiles(s);
-      for (const pos of Object.keys(s.grime)) if (!roof[pos] && --s.grime[pos].amount <= 0) delete s.grime[pos];
-    }
+    if (s.grime) weatherGrime(s);
     for (const seat of seats) {
       navigation.set(seat, nav);
       workThisTick.set(seat, []);
@@ -15060,7 +16622,12 @@
       // this tick. Record one stride per person across all movement phases.
       const walkers = seats.flatMap(seat => [...living(seat), ...(seat.children ?? []), ...stationTravelers(seat)]);
       for (const trip of s.valley?.wanderers ?? []) walkers.push(trip.person);
+      const sleepers = [];
       for (const person of walkers) {
+        // A walker who only reached the pillow last tick hasn't lain down yet.
+        if ((person.from === person.pos || person.outing) && restingInBed(s,person))
+          sleepers.push([person,person.facing || 1]);
+        delete person.wakeFacing;
         person.from = person.pos;
         delete person.stepVia;
       }
@@ -15069,6 +16636,11 @@
       for (const seat of seats) if (!seat.disbanded) stepColony(seat, everyone);
       if (s.valley) advanceFactions(s);
       separateFighters(s, battlefield(s, seats.flatMap(campCrew)));
+      for (const [person,facing] of sleepers) {
+        if (person.dead || person.defense || person.casualty || restingInBed(s,person) ||
+            person.lastRelief?.tick === s.tick && person.lastRelief.quick) continue;
+        person.wakeFacing = facing;
+      }
       for (const person of walkers) recordSettlerMotion(s, person);
       if (!living(s).length && !s.multiplayer) finish(s, meta, false);
     }
@@ -15239,7 +16811,7 @@
       if (!blocker) return advice;
     }
     const free = beds.filter(pos=>cover[pos] && s.tiles[pos].bedOwner == null && !problem(pos));
-    const pos = preferredBed(s,previous,free);
+    const pos = preferredBed(s,previous,free,c);
     if (pos != null) {
       advice.alternative = {pos};
       if (!advice.assigned) advice.reason = 'Место для сна пока не закреплено.';
@@ -15393,11 +16965,15 @@
     runtime.get(s).shifts = Math.min(4, Math.max(1, Math.ceil(group.length / 30)));
     irrigate(s);
     ageCargo(s, group);
+    for (const c of group) if (c.combatRole) updateRoleWeapon(s,c);
     applyChallenges(s, group);
     moveThreats(s, group, everyone);
     runtime.get(s).foodHazards = null;
     runtime.get(s).routeHazards = null;
     runtime.get(s).field = battlefield(s, everyone);
+    discoverTracks(s,group);
+    followTracks(s);
+    updateHuntOuting(s,group);
     scheduleFoodHunt(s);
     const hostiles = activeAnimals(s).filter(attackableHostile);
     const zones = workZones(s);
@@ -15415,17 +16991,22 @@
     const warmMeal = mealtime && !rationedMeal && shelteredDining(s);
     assignRescues(s, group);
     dispatchGuardPlan(s);
-    routeCivilians(s, group);
+    respondToAttack(s,group,hostiles);
     assignFirefighters(s, group);
     gatherForPatients(s, group);
     gatherBeforeStarvation(s,group);
     gatherForWarmth(s,group,shelter,hutBeds);
+    planEvening(s,group);
     // Visitors still need meals and shelter while their trip replaces normal work.
     const travelers = living(s).filter(c => eatsOnRoad(s,c));
     const sharing = packSupper(s);
     for (const [i, c] of [...group, ...travelers].entries()) {
       if (c.dead) continue;
       const travelingOnMap = i >= group.length;
+      if (c.task?.watch) {
+        if (guardingThreat(s)) delete c.task.watch;
+        else if (watchPost(s,c)!==c.task.pos || sleepDue(s,c)) c.task=null;
+      }
       dailyNeeds(s,c);
       if (c.casualty) {
         if (!travelingOnMap) recordRoutine(s,c,null);
@@ -15470,7 +17051,7 @@
       else if (!travelingOnMap && !['rest','recover','leisure','convalesce'].includes(c.task?.job)) {
         c.recreation = clamp(relaxation(c) - (c.trait === 'social' ? .74 : .62));
       }
-      c.mood = clamp(c.mood + .17 + scenery + roomMood(s,c,s.tick-1) + moodFromLeisure(c) + companyMood + rank(c, 'resolve') * .06 - c.hunger / 125 - (c.sick ? .24 : 0) -
+      c.mood = clamp(c.mood + .17 + restMood(s,c) + scenery + roomMood(s,c,s.tick-1) + moodFromLeisure(c) + companyMood + rank(c, 'resolve') * .06 - c.hunger / 125 - (c.sick ? .24 : 0) -
         (exposed ? .55 : 0) - (rainy(s) && c.trait !== 'calm' ? .13 : 0) - overheating * .055);
       if (c.sick) c.sick--;
       if (!c.sick && c.trackedBruise) delete c.trackedBruise;
@@ -15502,9 +17083,13 @@
           if (hasRoof && !oldHut && c.task?.wildlife == null) seekShelter(s, c, shelter);
         }
         updateStrain(s, c, friend);
-        work(s, c, friend, i);
+        if (c.lastRelief?.tick===s.tick || !stomachUpset(s,c,group)) work(s, c, friend, i);
       }
-      if (!c.dead) recordRoutine(s,c,shift.routineTask || c.task);
+      if (!c.dead) {
+        const task=shift.routineTask || c.task;
+        updateSleep(s,c,shift.asleep===c);
+        recordRoutine(s,c,task);
+      }
       if (!c.dead && c.injuries) {
         const walked = c.pos !== c.from;
         const loaded = runtime.get(s).handWork?.has(c) || walked && !!c.carry;
@@ -15521,6 +17106,7 @@
     if (s.tick % DAY === 0) closeRoutine(s);
     updatePledge(s);
     if (s.children?.length) stepChildren(s, group);
+    finishEvening(s,group);
     separateStandingPeople(s);
     resolveThreat(s);
     deliverFerryParcel(s);
@@ -15602,10 +17188,10 @@
     campReadiness, housingStatus, foodRecovery,
     modes, modeOf, endings, codeFor, seedFromCode, mapFromCode, gameTimeScale, tickDuration, speedOptions, setSpeed, tempoDefaults, tempo, setTempo, strikeInterval,
     project, settlementReport, foodOutlook, rationForecast, winterPlan, welcomeForecast, campSuggestion, rations, setRations,
-    modular, enclosedTiles, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings, assignedBed, bedOwner, setBedOwner, bedUse, bedAdvice, sleepSchedule, medicalBed, regularBed,
+    modular, migrateRoofs, enclosedTiles, indoorTiles, indoorBeds, indoorFurniture, shelterAt, canPlace, removable, legacyBuildings, assignedBed, bedOwner, setBedOwner, bedUse, bedAdvice, sleepSchedule, shifts, shiftOf, sleepHours, tired, rested, restMood, medicalBed, regularBed,
     outsideTemperature, temperatureSurvey, temperatureAt, seasonTransition:Climate.transition,
     warmRoomStatus, suggestWarmRoom, setWarmRoom,
-    deviceStatus, roomClimateControl, isLit:Climate.isLit,
+    deviceStatus, roomClimateControl, isLit:Climate.isLit, firesideLit, firesideStatus,
     footprintSizes, footprintRestriction, buildingFootprint, buildingAnchor, buildingCells, buildRotation, productionCell,
     canReinstall, reinstallReason, reinstallCells, queueReinstall, cancelReinstall, carryPlan,
     kitchenFootprint, kitchenAnchor: buildingAnchor, kitchenCells: buildingCells,
@@ -15617,18 +17203,18 @@
     childhoodPreference:Generations.preference,
     childhoodDays:Generations.childhood, startingExperience:Generations.startingExperience,
     lines: Civ.lines, industryStatus, flightStatus, eras: Civ.eras, eraIndex, powerBuildings, gridStatus,
-    roomReport, roomMood, ownsGrime, workProgress, beauty, cargoBeauty, objectBeauty, beautySurvey, surroundings, relaxation, pastimes, canPlanLeisure, planLeisure, moodFromLeisure, crisis,
+    roomReport, roomMood, ownsGrime, absorbable, kitchenSafety, workProgress, beauty, cargoBeauty, objectBeauty, beautySurvey, surroundings, relaxation, pastimes, canPlanLeisure, planLeisure, moodFromLeisure, crisis,
     expandSave, landmarks, mapSites, landmarkPosition, gathering, fishingStatus, materials, material, blueprint, prioritizeOrder, placementCells, queuePlacement,
-    vision, exploredCell, teamColors, neutralColor, factionColor, prepareFactions, knownFactions, visibleVisitors, factionRelation, factionBonds, factionTrade, tradeStatus, oreTrades, factionAction, prisonerAction,
+    vision, exploredCell, teamColors, neutralColor, factionColor, prepareFactions, knownFactions, visibleVisitors, factionRelation, factionBonds, recruitment, factionTrade, tradeStatus, tradeProposal, oreTrades, factionAction, prisonerAction, prisonerStatus, findPrisonBed, prisonBedHint,
     colonyCommand, ownerOf, colonyId, colonies, relation, acquainted, reliefStatus,
     buildLayer, layerOrders, cancelLayerOrder,
     walls, entrances, floors, furniture, rotatableBuilds, heatedBeds, setDoorHold, doorAmount, settlerStride, settlerPoint, settlerMotion,
     recipes, smeltable, smeltLimit, smeltQuote, smeltStatus, setSmelt, setCut, equipment, equipmentSlots, equipmentItems, equipped, equipmentOrder, setEquipmentOrder, unequip, gearStatus, gearBenchPlanned,
-    tactics, tacticalStatus, tacticalTargets, orderTactic,
+    tactics, tacticalStatus, tacticalTargets, orderTactic, combatRoles, weaponKind, roleWeapon,
     species, activeAnimals, domesticated, penInfo, herdRefuge, shelterPlan, herdReadiness, keeperVisit, livestockFeeding, milkStock, animalName, animalWorkDen, animalRestriction, orderAnimal,
     dailyHabits:Life.needs, amenities:Life.amenities, toiletStatus, sanitationReport, routineReport, freightPlan, pledgeStatus, pledgeBed,
     animalMind:Life.animalMind, tameable:Life.tameable,
-    setFoodHunt, foodHuntStatus, diningPlan, cookingBatch,
+    setFoodHunt, foodHuntEnabled, foodHuntStatus, visibleTracks, huntSigns, trackGame, setHuntOuting, huntOutingBlock, huntLimits, campHuntRange, diningPlan, cookingBatch,
     tameCost, milkAmount, takeEffects, workActivity, landingPlan, pioneerKits, haulLabels, prioritizePile, cargoCondition, stockpileFilters, stockpileCells, setStockpileRules,
     renameStockpile, stockpileDirectory,
     zoneAt, zoneCells, inZone, zoneEditCells, editZone,
@@ -15637,7 +17223,7 @@
     assignPatrol, recallPatrol, setDraft, orderMove, planMoveGroup, orderMoveGroup, canPursue, orderAttack, fieldCommands, orderFieldWork, orderConstruction, passable, standable,
     attackName, attackReputation, personFocus, onMapAnimal,
     availableGuards, orderGuard, releaseGuard: recallGuardLine, guardStatus, slingCells,
-    guardPlanPosts, guardPlanEntry, guardPostRestriction, setGuardPost, removeGuardPost, recallGuardPost,
+    attackResponse, guardPlanPosts, guardPlanEntry, guardPostRestriction, setGuardPost, removeGuardPost, recallGuardPost,
     raidShelterStatus, raidShelterRestriction, setRaidShelter,
     setGuardPlanAuto, deployGuardPlan, plannedSlingCells,
     recoveryNeeded, isRecovering, canRecover, setRecovery, casualtyStatus, prioritizeRescue, illnessWorkRate, medicalPlan,

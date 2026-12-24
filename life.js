@@ -43,7 +43,7 @@
     tidy:['Чистоплотный','Убирает после себя. Грязная уборная портит настроение.'],
     messy:['Неряха','Оставляет больше грязи на полу.'],
     picky:['Брезгливый','Ищет чистую отдельную кабинку, даже если она дальше.'],
-    shy:['Стеснительный','Без ширмы или отдельной комнаты теряет настроение.'],
+    shy:['Стеснительный','На природе ищет укрытие за деревом или ширмой. На виду теряет настроение.'],
     hardy:['Закалённый','Спокойно обходится без удобств.'],
     thirsty:['Водохлёб','Чаще нуждается в уборной.'],
     ordinary:['Неприхотливый','Выбирает ближайшее свободное место.']
@@ -53,7 +53,9 @@
   const habit=(s,c)=>Object.hasOwn(habits,c.habit) ? c.habit : defaultHabit(s.seed,c.id);
   function needs(s,c) {
     const key=habit(s,c);
-    return {key,name:habits[key][0],detail:habits[key][1],urgency:c.urgency ?? variant(s.seed,c.id,24),
+    // Older saves only have urgency. Keep it as the bladder gauge.
+    const bladder=c.urgency ?? variant(s.seed,c.id,24), bowels=c.bowels ?? 0;
+    return {key,name:habits[key][0],detail:habits[key][1],bladder,bowels,urgency:Math.max(bladder,bowels),
       hygiene:c.hygiene ?? 95};
   }
   const toilets=['latrine','bathroom'];

@@ -198,6 +198,18 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .crew-list .action{display:flex;align-items:center;gap:9px}
 .crew-list .portrait{width:34px;height:37px}
 .work-overview{display:contents}
+.evening-fire{border-color:#a47b4f}
+.evening-fire strong{color:#ffd69a}
+.evening-fire .action{min-height:44px;width:100%;text-align:center}
+.evening-fire .action[aria-pressed=true]{background:#533e27;border:1px solid #e6ad68}
+.shift-picker{min-width:0;border:1px solid #6c837b;border-radius:9px;background:#1a2926;color:#c5dfca}
+.shift-picker summary{padding:10px 8px;min-height:44px;line-height:24px;cursor:pointer;font-size:13px;font-weight:650}
+.shift-picker>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:5px;padding:0 6px}
+.shift-picker button[data-shift]{display:grid;gap:3px;min-height:50px;border:1px solid #53675c;border-radius:7px;background:#26352f;color:#eee2c9;padding:6px 2px;font-size:13px}
+.shift-picker button[aria-pressed=true]{background:#52402b;border-color:#e1ae70;color:#ffe2b7}
+.shift-picker small{font-size:12px}
+.shift-picker p{padding:8px;font-size:13px;line-height:1.4}
+.shift-picker .action{margin:0 6px 6px;width:calc(100% - 12px)}
 .work-people{display:flex;gap:6px;overflow-x:auto;padding:2px;min-height:48px}
 .resident-search{min-width:0;width:100%;min-height:44px;background:#172b30;color:var(--cream);border:1px solid #987a4d;border-radius:9px;padding:8px 12px;font-size:16px}
 .resident-search::placeholder{color:#d2c8b7}
@@ -217,6 +229,7 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .work-options button[data-priority="1"][aria-pressed=true]{background:#354632;color:#ddf2c3;border-color:#90a978}
 .work-options button[data-priority="0"][aria-pressed=true]{background:#502f2b;color:#ffd6c2;border-color:#bb7b69}
 .work-row .meter{height:3px}
+.work-row .hunt-range{grid-column:1/-1;font-size:12px;line-height:1.35;color:#e5dfc8;padding:0 2px 3px}
 .tempo-control{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:8px 0}
 .tempo-control input{grid-column:1/-1;width:100%;height:28px;accent-color:var(--gold)}
 .tempo-control output{color:var(--gold);font-variant-numeric:tabular-nums}
@@ -244,6 +257,8 @@ h2{font-family:Georgia,serif;font-weight:normal}
 .family-home .action {margin:3px 0 0}
 .relations{display:grid;gap:5px}
 .trade-actions{display:grid;gap:6px;min-width:0;padding:9px;border:1px solid #536e77;background:linear-gradient(115deg,#273e43,#132a33);border-radius:10px;overflow-wrap:anywhere}
+.game-trail{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,36%);gap:6px;margin-block:6px}
+#sheet .game-trail .action{margin:0;min-width:0;min-height:48px;overflow-wrap:anywhere;padding:8px}
 .trade-actions>b{font-size:14px;color:#ffe0a2}
 .trade-actions p,.trade-status small{font-size:13px;line-height:1.35}
 .trade-status{display:grid;gap:5px;padding:8px 0}
@@ -674,6 +689,17 @@ article.perk-card{grid-template-columns:58px minmax(0,1fr);min-height:76px;paddi
   .level-up-halo::after{display:none}
 }
 .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.attack-response .action{min-height:44px;text-align:center;padding:8px 4px}
+.attack-response .action.chosen{border-color:#e1ae70;background:#52402b}
+.attack-response small{display:block;color:#ccceba;line-height:1.35;margin:5px 2px 8px}
+.combat-roles{display:grid;grid-template-columns:1.28fr repeat(3,1fr);gap:4px;margin-top:6px}
+.combat-roles .action{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;min-width:0;font-size:13px}
+.combat-roles .perk-art{width:24px;height:24px}
+.attack-response .combat-roles~small:last-child{color:#f3ce91}
+.custody{background:#162e34;border:1px solid #53675f;border-radius:10px;padding:12px;color:#ffe0a2}
+.custody .meter{display:block;width:100%;height:9px;margin:9px 0}
+.custody p{margin:5px 0;color:#e6eadf}
+.custody small{color:#ffc792}
 .entry{border-left:2px solid #596552;padding:4px 9px;color:var(--cream);font-size:13px}.entry small{display:block;color:var(--muted);margin-bottom:3px}.entry.bad{border-color:#b96c58}.entry.good,.entry.construction{border-color:#9aab76}.entry.journey{border-color:#a2c2b4}
 .stats{display:grid;gap:7px}.stat{display:grid;gap:4px;grid-template-columns:1fr auto;color:var(--muted);font-size:12px}.stat .meter{grid-column:1/-1;height:4px}
 @media (min-width:650px){

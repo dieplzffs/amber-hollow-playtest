@@ -640,15 +640,18 @@
     }
     g.restore();
   }
+  const isCabin = type => type==='latrine' || type==='bathroom';
   function sprite(g, x, y, index, tile, snow, ink, crop = 'ripe', inField = false) {
     const type = tile.type;
     if (type === 'kitchen') { drawCookingStove(g, x, y, tile.rotation ?? 0, 1); return; }
-    const miniature = story() && Object.hasOwn(illustration.landmarks, type);
+    const cabin = isCabin(type);
+    const miniature = cabin || story() && Object.hasOwn(illustration.landmarks, type);
     if (miniature || !['tree', 'boulder', 'rock', 'copperVein', 'ironVein', 'hut', 'damagedHut', 'plot', 'field', 'herbs'].includes(type)) {
       if (miniature) {
         g.save();
         g.translate(x + 12, y + 14);
-        drawCachedSprite(g, propPrints, type + (snow ? ':snow' : ''), -14, -25, 28, 36,
+        const top = cabin ? -36 : -25;
+        drawCachedSprite(g, propPrints, type + (snow ? ':snow' : ''), -14, top, 28, 11-top,
           brush => illustration.miniature(brush, type, snow));
         g.restore();
       } else drawProp(g, x, y, type, tile.rotation, snow);
@@ -1048,11 +1051,6 @@
       ['#888981', 'M-3 1V-6Q-3-9 0-9Q3-9 3-6V1Z'],
       [null, 'M0-7V-2M-1.5-5H1.5M-7 3L-4 4M5 3L7 2']
     ],
-    latrine: [
-      ['#b67446','M-8-7L-4-12 9-7V5L3 8H-8Z'],['#664556','M3-6L9-7V5L3 8Z'],
-      ['#46766d','M-11-6L-4-15 6-16 11-8 3-6-4-11-9-4Z'],['#efca74','M-2-5Q-8-2-3 1H0Q-4-1-2-5Z'],
-      [null,'M-7 7V-6H1V7M-2 3H1']
-    ],
     privacyScreen: [
       ['#eebb79','M-10-8L-4-12 3-9 10-12V5L3 8-4 5-10 8Z'],['#af6152','M-4-11L3-8V7L-4 4Z'],
       [null,'M-9-5L-4-8 3-5 9-8M-9 5L-4 2 3 5 9 2']
@@ -1060,10 +1058,6 @@
     washstand: [
       ['#bc7848','M-8 6V-2H8V6L5 8 4 2H-4L-5 8Z'],['#dbefde','M-10-5Q-9 4 0 4Q9 4 10-5Q0-12-10-5Z'],
       ['#4fbcdf','M-9-5Q0-11 9-5Q0 1-9-5Z'],['#dfab4d','M3-7V-13H-2L-3-10H0V-7Z']
-    ],
-    bathroom: [
-      ['#50949e','M-9-8L-4-12 9-10V5L4 8H-9Z'],['#344b62','M4-7L9-10V5L4 8Z'],
-      ['#d8ede3','M-11-9L-6-14H8L11-10 4-6H-11Z'],['#b7faff','M-3-5Q-9 2-3 4Q3 3-3-5Z']
     ],
     hearth: [
       ['#b56341','M1-6V-14L7-13V-5ZM-1-15H8V-12H-1Z'],
@@ -1737,9 +1731,11 @@
       g.scale(scale, scale);
       drawSizedBuilding(g, 0, 0, type, 0, width * height, ink);
     } else {
-    const tall = ['hut', 'damagedHut', 'beacon', 'ruins', 'oldMill'].includes(type);
-      g.translate(tall ? 10 : 8, tall ? 27 : 14);
-      g.scale(tall ? 1.8 : 2, tall ? 1.8 : 2);
+      const tall = ['hut', 'damagedHut', 'beacon', 'ruins', 'oldMill'].includes(type);
+      const cabin = isCabin(type);
+      const scale = cabin ? 1.4 : tall ? 1.8 : 2;
+      g.translate(cabin ? 15 : tall ? 10 : 8, cabin ? 32 : tall ? 27 : 14);
+      g.scale(scale,scale);
       projectArt(g, 0, 0, type, undefined, ink);
     }
     return canvas;
@@ -1814,6 +1810,177 @@
     } else {
       outline(5, 5, 13, 13); outline(9, 9, 5, 5);
     }
+  }
+  // Only permanent, material-consuming projects get a frame. Clearing,
+  // demolition and free designations keep their own order marks.
+  function constructionStep({ order:type, buildWork }) {
+    if (!type || !Object.hasOwn(C.builds,type) || !C.builds[type].cost) return null;
+    if (!buildWork) return 0;
+    return Math.min(15, Math.ceil(16 * buildWork / C.builds[type].time));
+  }
+  function constructionStage(order, buildWork) {
+    const step = constructionStep({ order, buildWork });
+    if (!step || buildWork >= C.builds[order].time) return '';
+    if (C.floors.includes(order) || order === 'platform') return 'Укладка настила';
+    if (order === 'roof') return step<9 ? 'Стропила' : 'Кровля';
+    if (order === 'plot' || order === 'herbs') return 'Обустройство грядки';
+    if (step<5) return 'Основание';
+    if (order === 'stoneWall' || order === 'blockWall') return 'Кладка';
+    if (order === 'ironWall') return 'Монтаж секций';
+    if (wallType(order) || fenceType(order)) return step<10 ? 'Стойки' : 'Сборка';
+    if (!C.footprintSizes[order] && !tallProjects.has(order)) return 'Сборка';
+    return step<10 ? 'Каркас' : 'Отделка';
+  }
+  const tallProjects = new Set(['hut','infirmary','pantry','beacon','powerStation']);
+  const frameWood = ['#b77842','#ffcb79','#724033'];
+  const frameMetal = ['#a05738','#ffb46d','#663d40'];
+  function buildingBeam(g, x, y, endX, endY, width, finish = frameWood) {
+    const length = Math.hypot(endX-x,endY-y);
+    g.save();
+    g.translate(x,y);
+    g.rotate(Math.atan2(endY-y,endX-x));
+    const h = width/2;
+    const beam = roundedPath(-.45,-h,length+.9,width,.55);
+    inkMaterial(g,beam,finish[0]);
+    rect(g,finish[2],0,h-.95,length,.95);
+    rect(g,finish[1],0,-h+.12,length,.78);
+    if (length>6) {
+      rect(g,contour,.75,-.4,.85,.85);
+      rect(g,contour,length-1.6,-.4,.85,.85);
+    }
+    g.restore();
+  }
+  function wallInProgress(g, s, pos, type, step, snow) {
+    const joins = wallMask(offset => neighboringWalls(s.tiles,pos,offset,true,fenceType(type)));
+    const vertical = C.entrances.includes(type) && s.tiles[pos].orderRotation !== undefined ?
+      !!(s.tiles[pos].orderRotation & 1) : doorVertical(joins);
+    const axis = vertical ? wallUp | wallDown : wallLeft | wallRight;
+    const mask = joins || (fenceType(type) || type === 'door' ? axis : 0);
+    const finish = wallFinish[type] ?? frameWood;
+    const timber = fenceType(type) || type === 'wall' || type === 'door';
+    const x = pos%W*T+12, y = Math.floor(pos/W)*T+12;
+    g.save();
+    g.translate(x,y);
+    const foot = step<7 || fenceType(type) ? wallShapes[mask].plan : wallShapes[mask].face;
+    // Keep the bottom course flush with its neighbours as the upper layers rise.
+    g.save();
+    g.translate(0,2);
+    inkShape(g,foot,finish[2]);
+    g.restore();
+    const height = step*.34;
+    g.save();
+    g.translate(0,-height);
+    inkMaterial(g,foot,finish[0]);
+    g.clip(foot);
+    if (vertical) g.rotate(Math.PI/2);
+    const half = step<7 || fenceType(type) ? 3.7 : 5.6;
+    rect(g, snow ? '#e5f1ee' : finish[1], -13,-half,26,1.3);
+    rect(g, finish[2], -13,half-1.6,26,1.6);
+    const spacing = timber ? 4 : 8;
+    for (let i=-12+(step>=10 ? spacing/2 : 0); i<12; i+=spacing) {
+      rect(g,finish[2],i,-12,.85,24);
+      rect(g,finish[1],i+1,-12,.75,24);
+      if (type === 'ironWall') inkOval(g,'#d7e6ea',i+3,-1.7,.8,.8,true);
+    }
+    g.restore();
+    if (step>=5 && timber) {
+      const a = vertical ? 0 : mask & wallLeft ? -8 : -3;
+      const b = vertical ? 0 : mask & wallRight ? 8 : 3;
+      const back = vertical && (mask & wallUp) ? -5 : 2;
+      const front = vertical && (mask & wallDown) ? 9 : 2;
+      const h = 3+step*.57;
+      buildingBeam(g,a,back,a,back-h,3);
+      if (step>=7) buildingBeam(g,b,front,b,front-h,3);
+      if (step>=10 && !vertical) buildingBeam(g,a,1,b,2-h,2);
+      if (step>=12) buildingBeam(g,a,back-h,b,front-h,2.7);
+    }
+    g.restore();
+  }
+  function drawBuildingSite(g, s, pos, cells, type, step, ink, snow) {
+    const tile = s.tiles[pos], x = pos%W*T, y = Math.floor(pos/W)*T;
+    const wall = wallType(type) || fenceType(type);
+    const tall = tallProjects.has(type);
+    const flat = type === 'plot' || type === 'herbs' || type === 'platform';
+    const small = !tall && !flat && cells.length === 1;
+    const material = C.material(type);
+    const finish = material === 'wood' ? frameWood : material === 'copper' ? frameMetal :
+      material === 'blocks' ? wallFinish.blockWall : material === 'iron' ? wallFinish.ironWall : wallFinish.stoneWall;
+    const left = Math.min(...cells.map(p=>p%W))*T, top = Math.min(...cells.map(p=>Math.floor(p/W)))*T;
+    const width = (Math.max(...cells.map(p=>p%W))+1)*T-left;
+    const height = (Math.max(...cells.map(p=>Math.floor(p/W)))+1)*T-top;
+    const drawPlan = () => {
+      if (cells.length>1) drawSizedBuilding(g,x,y,type,tile.orderRotation,cells.length,ink,snow);
+      else if (type === 'plot') sprite(g,x,y,pos,{ type },snow,ink,'fallow');
+      else projectArt(g,x,y,type,tile.orderRotation,ink);
+    };
+    g.save();
+    if (wall) {
+      if (step) wallInProgress(g,s,pos,type,step,snow);
+      else planMark(g,x,y,type,tile.delivered ? '#edbe7b' : '#b2e5cd',
+        offset=>neighboringWalls(s.tiles,pos,offset,true,fenceType(type)),tile.orderRotation,ink);
+    } else {
+      outlineCells(g,cells,tile.delivered || step ? '#edbe7b' : '#b2e5cd');
+      // The translucent silhouette keeps the intended object and rotation legible.
+      g.save();
+      g.globalAlpha = step ? .28 : .54;
+      drawPlan();
+      g.restore();
+      if (step) {
+        const l = left+(small?6:4), r = left+width-(small?6:4), back = top+(small?12:7), front = top+height-6;
+        const h = flat || small ? 0 : Math.min(tall ? 10 : 6, Math.max(0,step-4)*(tall ? 2 : 1.4));
+        buildingBeam(g,l,front,r,front,3.8,finish);
+        buildingBeam(g,l,back,l,front,2.7,finish);
+        if (step>=3) buildingBeam(g,l,back,r,back,2.7,finish);
+        if (step>=4) buildingBeam(g,r,back,r,front,2.7,finish);
+        // Crosspieces follow the footprint, with upright posts in screen space
+        // so the front edge stays at the bottom after a quarter turn.
+        for (let i=1; i<cells.length && step>=i+2; i++) {
+          if (width>height) buildingBeam(g,left+i*T,back,left+i*T,front,2.3,finish);
+          else buildingBeam(g,l,top+i*T,r,top+i*T,2.3,finish);
+        }
+        if (h && !(tall && step>=13)) {
+          buildingBeam(g,l,back,l,back-h,2.6);
+          if (step>=6) buildingBeam(g,r,back,r,back-h,2.6);
+          if (step>=7) buildingBeam(g,l,back-h,r,back-h,2.7);
+          if (step>=8) {
+            buildingBeam(g,l,front,l,front-h,2.8);
+            buildingBeam(g,r,front,r,front-h,2.8);
+            buildingBeam(g,l,back-h,l,front-h,2.2);
+            buildingBeam(g,r,back-h,r,front-h,2.2);
+            buildingBeam(g,l,front,l+Math.min(12,width-8),front-h,2.2);
+          }
+          if (step>=9) buildingBeam(g,l,front-h,r,front-h,2.8,finish);
+          if (tall && type !== 'beacon' && step>=9) {
+            buildingBeam(g,l-1,front-h,x+12,front-h-10,2.6);
+            buildingBeam(g,x+12,front-h-10,r+1,front-h,2.6);
+          }
+        }
+        // Fit the real cladding, boards or work surface over the supporting frame.
+        const start = flat || small ? 1 : 8;
+        if (step>start) {
+          const fraction = (step-start)/(16-start);
+          g.save();
+          g.beginPath();
+          if (width>height) g.rect(left-2,top-12,width*fraction+2,height+14);
+          else {
+            const fitted = (height+(tall ? 8 : 0))*fraction;
+            g.rect(left-2,top+height-fitted,width+4,fitted+2);
+          }
+          g.clip();
+          drawPlan();
+          g.restore();
+        }
+      }
+    }
+    if (tile.delivered && step<7) {
+      g.save();
+      g.translate(left+width-8,top+height-9);
+      const scale = step ? .64 : .93;
+      g.scale(scale,scale);
+      drawCargo(g,s,{ key:material, amount:tile.delivered },0,0,false,ink);
+      g.restore();
+    }
+    g.restore();
   }
   function outlineCells(g, cells, color) {
     if (!cells.length) return;
@@ -1930,24 +2097,25 @@
       status + (s.layerQueue?.[pos]?.map(plan => plan.order).join(',') ?? '') +
       (tile.plantedCrop ?? '') + (s.tick < tile.bareUntil ? '-' : '') + (tile.storedWater ? '~' : '') +
       (s.tick < tile.scorchedUntil ? 'X' : '') +
-      (tile.buildCost !== undefined ? 'D' + tile.delivered : '');
+      (tile.buildCost !== undefined ? 'D' + tile.delivered : '') +
+      (tile.buildWork ? 'B' + constructionStep(tile) : '');
   }
   // An even gutter keeps tiles aligned to whole raster pixels at 1.5×.
   const chunkSize = 8, chunkGutter = 4, terrainChunks = new Map();
   let chunkState, chunkInk, chunkScale;
-  function drawTerrainChunks(g, s, ink, canvas, movingTiles, animateFoliage, cover) {
+  function drawTerrainChunks(g, world, ink, canvas, movingTiles, animateFoliage, cover, s) {
     const { a: zoomX, d: zoomY, e: mapX, f: mapY } = g.getTransform();
     const density = Math.max(zoomX, zoomY);
     const scale = density >= 2.6 ? 3 : density >= 1.7 ? 2 : density >= 1.15 ? 1.5 : 1;
-    if (chunkState !== s || chunkInk !== ink || chunkScale !== scale) {
-      chunkState = s; chunkInk = ink; chunkScale = scale;
+    if (chunkState !== world || chunkInk !== ink || chunkScale !== scale) {
+      chunkState = world; chunkInk = ink; chunkScale = scale;
       terrainChunks.clear();
     }
     const left = Math.max(0, -mapX / (zoomX * T));
     const top = Math.max(0, -mapY / (zoomY * T));
     const right = Math.min(W, (canvas.width - mapX) / (zoomX * T));
     const bottom = Math.min(H, (canvas.height - mapY) / (zoomY * T));
-    const layers = terrainLayers(cover), rooms = C.enclosedTiles(s);
+    const layers = terrainLayers(cover), rooms = C.enclosedTiles(world);
     const visible = [], dirty = [];
     for (let y = Math.floor(top / chunkSize) * chunkSize; y < bottom; y += chunkSize) {
       for (let x = Math.floor(left / chunkSize) * chunkSize; x < right; x += chunkSize) {
@@ -2025,7 +2193,7 @@
     while (terrainChunks.size > Math.max(maxCached, visible.length)) terrainChunks.delete(terrainChunks.keys().next().value);
   }
   let landscapeReduced, landscapeFoliage, landscapeRooms;
-  function landscape(s, ink, canvas, view, movingTiles, animateFoliage, cover) {
+  function landscape(world, ink, canvas, view, movingTiles, animateFoliage, cover, s) {
     const layers = terrainLayers(cover);
     if (layers.length === 1) delete ground[!layers[0]];
     const bound = (value, size) => Math.max(0, Math.min(size, value));
@@ -2037,11 +2205,11 @@
       y0 >= groundBounds[1] + Number(groundBounds[1] > 0) &&
       x1 <= groundBounds[2] - Number(groundBounds[2] < W) && y1 <= groundBounds[3] - Number(groundBounds[3] < H);
     const scale = Math.min(3, Math.max(.5, Math.round(view.scale * (view.ratio ?? 1) * 2) / 2));
-    if (fits && rasterScale === scale && landscapeState === s && landscapeTick === s.tick && landscapeInk === ink &&
+    if (fits && rasterScale === scale && landscapeState === world && landscapeTick === s.tick && landscapeInk === ink &&
         landscapeReduced === (movingTiles === null) && landscapeFoliage === animateFoliage &&
         layers.every(snow => ground[snow])) return;
     if (!fits) groundBounds = [bound(x0 - 5, W), bound(y0 - 5, H), bound(x1 + 5, W), bound(y1 + 5, H)];
-    landscapeState = s;
+    landscapeState = world;
     landscapeTick = s.tick;
     landscapeInk = ink;
     landscapeReduced = movingTiles === null;
@@ -2062,7 +2230,7 @@
       if (wallType(type) || fenceType(type)) key += index + ',';
     }
     if (layers.every(snow => ground[snow]?.painted === key)) return;
-    landscapeRooms = s.tiles.some(tile => C.walls.includes(tile.type)) ? C.enclosedTiles(s) : [];
+    landscapeRooms = s.tiles.some(tile => C.walls.includes(tile.type)) ? C.enclosedTiles(world) : [];
     const width = Math.ceil(((groundBounds[2] - groundBounds[0]) * T + 2 * SIDE) * rasterScale);
     const height = Math.ceil(((groundBounds[3] - groundBounds[1]) * T + OVERHANG + SIDE) * rasterScale);
     for (const snow of layers) {
@@ -2178,6 +2346,14 @@
         if (C.floors.includes(layerPlan) && !wallType(tile.type)) {
           ctx.globalAlpha = .46;
           paintFloor(ctx, x, y, index, layerPlan);
+          if (tile.order === layerPlan && tile.buildWork) {
+            const rows = layerPlan === 'stoneFloor' ? 3 : 4;
+            const height = Math.ceil(constructionStep(tile)*rows/16)*T/rows;
+            ctx.globalAlpha = 1;
+            ctx.beginPath(); ctx.rect(x,y,T,height); ctx.clip();
+            paintFloor(ctx,x,y,index,layerPlan);
+            rect(ctx,'#ffdb98',x,y+height-1,T,1);
+          }
         }
         ctx.restore();
         outlineCells(ctx, [index], layerPlan === 'removeFloor' ? '#efaf94' : '#9fe4ba');
@@ -2227,18 +2403,21 @@
         const color = blueprint === 'dismantle' ? '#f1a68c' : tile.delivered !== undefined ? '#edbe7b' : '#b2e5cd';
         const cells = C.buildingCells(s, index);
         for (const pos of cells) rect(ctx, '#1e382ccf', pos % W * T + 1, Math.floor(pos / W) * T + 1, T - 2, T - 2);
-        if (C.footprintSizes[blueprint] && cells.length > 1) {
+        const step = constructionStep(tile);
+        if (step !== null) {
+          drawBuildingSite(ctx,s,index,cells,blueprint,step,ink,snow);
+        } else if (C.footprintSizes[blueprint] && cells.length > 1) {
           drawSizedBuilding(ctx, x, y, blueprint, tile.orderRotation, cells.length, ink, snow);
           outlineCells(ctx, cells, color);
         } else for (const pos of cells) {
           planMark(ctx, pos % W * T, Math.floor(pos / W) * T, blueprint, color,
             offset => neighboringWalls(s.tiles, index, offset, true, fenceType(blueprint)), tile.orderRotation, ink);
         }
-        if (tile.buildCost !== undefined && tile.delivered) {
+        if (step === null && tile.buildCost !== undefined && tile.delivered) {
           drawCargo(ctx, s, { key: C.material(blueprint), amount: tile.delivered }, x + 17, y + 15, false, ink);
         }
         if (tile.urgent) { rect(ctx, '#f8bd73', x + 20, y + 2, 2, 5); rect(ctx, '#f8bd73', x + 20, y + 8, 2, 2); }
-      } else if (tile.partOf === undefined && (!animateFoliage || movingTiles?.has(index) || !foliageMoves(s, index, indoors))) {
+      } else if (tile.order !== 'wood' && tile.partOf === undefined && (!animateFoliage || movingTiles?.has(index) || !foliageMoves(s, index, indoors))) {
         drawOrder(ctx, x, y, tile.order);
       }
     }
@@ -2345,7 +2524,7 @@
       if (!heads) { heads = new Map(); illustratedHeads.set(c.appearance,heads); }
       const resting = pose === 'resting';
       const bare = resting || !workHat;
-      const feeling = resting ? 'quiet' : illustration.expression(c);
+      const feeling = resting ? 'quiet' : pose==='laugh' ? 'happy' : illustration.expression(c);
       const key = [c.id,bare ? '' : (c.kind ?? c.job),c.raised !== undefined,feeling,pose].join(':');
       if (heads.size >= 6 && !heads.has(key)) heads.delete(heads.keys().next().value);
       drawCachedSprite(g,heads,key,-9,-10,18,18,brush=>{
@@ -2544,15 +2723,18 @@
         objectShadow(g, 0, 4, 8.6, 2.9);
       }
       if (seated) {
-        g.save(); g.translate(2, 2);
+        const sit = rig?.sit ?? 1;
+        g.save(); g.translate(2*sit, 2*sit);
         drawFoot(g,c,true,illustrated);
         g.restore();
-        g.translate(0, 3);
+        g.translate(0, 3*sit);
+        if (rig?.drop) g.translate(0,rig.drop);
+        g.rotate(lean);
       } else {
         for (const [foot, tone] of illustrated ? bootPair : legacyBoots) {
           const transfer = foot < 0 ? -.8 : .45;
           g.save();
-          const stride = illustrated ? step * Math.sign(foot)*2.67 : step*foot;
+          const stride = (illustrated ? step * Math.sign(foot)*2.67 : step*foot) * (rig?.stepSize ?? 1);
           const rise = illustrated ? 1.63*Math.max(0,lift*Math.sign(foot)) : Math.max(0,step*foot*.72);
           g.translate(foot + stride + transfer * (rig?.stride ?? 0),
             transfer * (rig?.depth ?? 0) - rise - (foot > 0 ? 1.65 * (rig?.lift ?? 0) : 0));
@@ -2580,7 +2762,7 @@
       g.translate(.32*step,-.61*lift*lift - (rig?.breath ?? 0)*.35);
       g.scale(1.1,1.15);
       g.save();
-      g.scale(shoulderWidths[look.body],1-body.lift*.035);
+      g.scale(shoulderWidths[look.body]*(rig?.turn ?? 1),1-body.lift*.035);
       drawClothes(g,c,body,layer,chopping,true,step,!portrait && c.carry,rig?.team,rig?.twoHands);
       g.restore();
       g.translate(.12,-13.31 + body.lift*.4);
@@ -2595,7 +2777,7 @@
     if (c.raised !== undefined) g.scale(1.49, 1.5);
     else if (illustrated) g.scale(1.23,1.21);
     else g.scale(1.26, 1.28);
-    drawCrewHead(g,c,illustrated,rig?.blink ? 'blink' : 'awake');
+    drawCrewHead(g,c,illustrated,rig?.laugh ? 'laugh' : rig?.blink ? 'blink' : 'awake');
     if (c.apparel?.head && c.apparel.head.kind !== 'workHat') illustration.apparel(g,c.apparel.head.kind);
     else if (c.raised !== undefined) {
       inkShape(g, youngLeaf, '#72b493', '#273c33');
@@ -2648,6 +2830,9 @@
       drawBaby(g,child,s.color);
       g.restore();
     }
+    else if (motion.rise != null && !reduced && !lowDetail)
+      drawSleepingSettler(g,s,child,0,0,timestamp,ink,reduced,lowDetail,s.color,
+        {t:1-motion.rise,rising:true,facing:turn,layer});
     else if (sleeping) drawSleepingSettler(g,s,child,0,0,timestamp,ink,reduced,lowDetail);
     else {
       drawSettler(g,child,0,0,frame,turn,false,false,0,false,layer,story(),{team:s.color});
@@ -2669,10 +2854,87 @@
     }
     g.restore();
   }
-  function drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail, team = s.color) {
-    const tile = s.tiles[c.pos];
+  // Work in mattress coordinates, with the origin on the pillow tile.
+  function drawBedTransition(g,c,turn,team,{t,facing,layer,rising},long,headY) {
+    // t measures how far into bed the body is. On waking, sit upright
+    // before swinging the feet down, then lean over them to stand.
+    const sit = workEase(t,0,rising ? .26 : .31), shift = workEase(t,.29,rising ? .6 : .68);
+    const recline = rising ? workEase(t,.47,.86) : workEase(t,.36,.83);
+    const tuck = workEase(t,.73,.96);
+    const fold = (long ? 11 : 2.4)*(1-workEase(t,.48,.71)) + (long ? 7 : 1.8)*(1-tuck);
+    const dip = Math.sin(Math.PI*sit), press = Math.sin(Math.PI*workEase(t,.72,.96));
+    const side = turn===1 ? 1 : turn===3 ? -1 : -facing;
+    const angle = (turn===3 ? -1 : turn===2 ? facing*2 : turn)*Math.PI/2;
+    const upright = -angle*(1-recline);
+    const push = rising ? Math.sin(Math.PI*workEase(t,.04,.42)) : 0;
+    const lean = upright + facing*((rising ? .29*push : .19*dip)-.13*Math.sin(Math.PI*recline));
+    const span = long ? 1 : .52;
+    const standing = long ? 3 : 1;
+    const hipX = standing*Math.sin(angle)*(1-sit) + side*4.8*span*sit*(1-shift);
+    const edge = long ? 8.6 : 1.8;
+    const scoot = rising && long ? (turn===2 ? 8 : turn===0 ? 6 : 2)*sit*(1-shift) : 0;
+    const hipY = mix(standing*Math.cos(angle),edge,sit) + span*1.4*shift - scoot + 1.4*dip*Math.cos(angle);
+    const length = mix(story() ? 15.3 : 14,hipY-headY,recline) - 1.6*sit*(1-shift);
+    // When the pillow faces the camera the back tips towards us in depth.
+    // Shorten the projected spine as the head passes over the hips.
+    const depth = turn===2 ? 1-(rising ? .4 : .7)*Math.sin(Math.PI*recline) : 1;
+    const dx = Math.sin(lean)*depth, dy = Math.cos(lean);
+    g.save();
+    g.globalAlpha *= 1-workEase(t,.85,.98);
+    g.translate(hipX,hipY);
+    g.save();
+    g.rotate(upright);
+    inkOval(g,'#1c1b3050',0,3-2*sit,8,2.8);
+    g.restore();
+    // Swing the far knee up first. Keep each boot underneath its knee
+    // until the foot clears the side rail.
+    const plant = rising ? 1-workEase(t,.21,.42) : 0;
+    for (const leg of [-1,1]) {
+      const swing = leg===side ? workEase(t,.32,.65) : workEase(t,.23,.56);
+      const lift = Math.sin(Math.PI*swing);
+      const footAngle = -angle*(1-swing);
+      const offset = leg*2.35;
+      // On the way up transfer the weight over planted feet instead of
+      // dragging both boots along with the hips.
+      const stepX = mix(side*4*sit,standing*Math.sin(angle)-hipX,plant);
+      const stepY = mix(4*sit*Math.cos(angle),standing*Math.cos(angle)-hipY,plant);
+      const fx = mix(offset*Math.cos(angle)+stepX,offset,swing);
+      const fy = mix(-offset*Math.sin(angle)+stepY,long ? 10 : 1.6,swing);
+      const kneeX = fx*.6 + side*2*lift, kneeY = fy*.46 - 2*lift;
+      g.lineCap='round'; g.lineJoin='round';
+      g.beginPath(); g.moveTo(0,0); g.lineTo(kneeX,kneeY); g.lineTo(fx,fy);
+      g.strokeStyle=contour; g.lineWidth=4.4; g.stroke();
+      g.strokeStyle='#654939'; g.lineWidth=2.8; g.stroke();
+      g.save(); g.translate(fx,fy); g.rotate(footAngle);
+      g.scale(facing,1); g.globalAlpha *= 1-workEase(t,.53,.66);
+      drawFoot(g,c,leg===side,story()); g.restore();
+    }
+    g.save();
+    g.transform(dy,dx,-dx,dy,0,0);
+    g.scale(facing*mix(1.1,.88,recline),mix(1.15,.88*(long?1:.7),recline));
+    drawClothes(g,c,bodies[c.appearance.body],layer,true,story(),0,false,team,true);
+    g.restore();
+    const hands = [], grab = workEase(t,.6,.74);
+    for (const hand of [-1,1]) {
+      const brace = rising ? push : Math.sin(Math.PI*shift);
+      const shoulder = hand*mix(4,3,recline);
+      const sx = shoulder*dy+length*.48*dx, sy = shoulder*dx-length*.48*dy;
+      const reach = 6+1.2*push, spread = hand*(1+1.6*brace)-facing*2*push;
+      const hx = mix(sx+spread*dy-reach*dx,hand*3.35-hipX,grab);
+      const hy = mix(sy+spread*dx+reach*dy,fold+(long?1.4:.5)-hipY,grab);
+      const elbowX = (sx+hx)/2+hand*1.5*dy, elbowY = (sy+hy)/2+hand*1.5*dx;
+      drawWorkingArm(g,c,team,{sx,sy,elbowX,elbowY},hand,hx,hy);
+      hands.push([hipX+hx,hipY+hy]);
+    }
+    g.restore();
+    return { x:hipX+length*dx, y:hipY-length*dy+.65*press,
+      tilt:lean+facing*(.13*dip+.06*press), recline, tuck, hands, fold };
+  }
+  function drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail, team = s.color, transition = null) {
+    const pos = transition?.rising ? c.from : c.pos;
+    const tile = s.tiles[pos];
     const bed = ['bed', 'sleepSpot', 'hospitalBed'].includes(tile.type);
-    const long = bed && C.buildingCells(s, c.pos).length > 1;
+    const long = bed && C.buildingCells(s, pos).length > 1;
     const phase = timestamp + c.id * 410;
     const breath = reduced ? 0 : (1 - Math.cos(phase * Math.PI / 1350)) / 2;
     const turn = bed ? tile.rotation ?? 0 : -1;
@@ -2687,12 +2949,21 @@
     g.save(); g.translate(-.25, headY - 1);
     inkMaterial(g, sleepPillow, tile.type === 'hospitalBed' ? '#d7d0ac' : bed ? '#c1ab84' : '#9a7958');
     g.restore();
+    const pose = transition && drawBedTransition(g,c,turn,team,transition,long,headY);
+    const tucked = pose ? pose.tuck : 1;
+    // Pull the folded quilt over the legs, then lift the trim to the chin.
+    const fold = pose?.fold ?? 0;
     g.save();
-    g.scale(1 + .09 * breath, 1);
+    if (pose) g.globalAlpha *= workEase(transition.t,.36,.52);
+    g.translate(0,fold);
+    g.scale(1 + .09 * breath*tucked, 1);
+    g.save();
+    if (fold) g.scale(1,1-fold/(long ? 27.5 : 7));
     inkMaterial(g, cover, color);
     g.save(); g.clip(cover);
     if (long) g.scale(1, 2.5);
     inkShape(g, quiltShadePath, '#43313f42', null);
+    g.restore();
     g.restore();
     if (long) g.translate(0, .2);
     else g.translate(0, -.75);
@@ -2701,18 +2972,34 @@
     g.translate(0, 3.5);
     inkShape(g, sleepSeam, null, accents[c.appearance.accent]);
     g.restore();
-    g.translate(0, headY);
-    g.scale(.88, .86);
+    if (pose) {
+      g.save(); g.globalAlpha *= 1-workEase(transition.t,.91,1);
+      for (const [hx,hy] of pose.hands) inkOval(g,complexion[c.appearance.skin],hx,hy,1.4,1.2,true);
+      g.restore();
+      g.translate(pose.x,pose.y); g.rotate(pose.tilt);
+      g.scale(mix(1.36,.88,pose.recline),mix(1.4,.86,pose.recline));
+    } else {
+      g.translate(0, headY);
+      g.scale(.88, .86);
+    }
     g.save(); g.translate(-.25, 8.6); g.scale(.8, .7);
+    g.globalAlpha *= tucked;
     if (hasCoat(c)) inkShape(g, scarf, team, '#40342d');
     g.restore();
-    if (story()) drawCrewHead(g,c,true,'resting');
+    g.save();
+    const waking = transition?.rising;
+    if (bed) g.scale(waking && transition.t>.89 ? c.wakeFacing : transition?.facing ?? c.facing ?? 1,1);
+    if (pose && transition.t<(waking ? .95 : .84)) {
+      drawCrewHead(g,c,story(),transition.t>(waking ? .89 : .76)?'blink':'awake');
+    } else if (story()) drawCrewHead(g,c,true,'resting');
     else drawSettlerHead(g, c.appearance, 0, true);
     if (c.apparel?.head) illustration.apparel(g, c.apparel.head.kind);
+    g.restore();
+    g.globalAlpha *= tucked;
     inkOval(g, complexion[c.appearance.skin], 3.55, 3.7, 1.05, .72, true);
     g.restore();
 
-    if (lowDetail) return;
+    if (lowDetail || pose) return;
     for (let i = 0; i < (reduced ? 1 : 2); i++) {
       const age = reduced ? 0 : ((phase + i * 900) % 1800) / 1800;
       g.save();
@@ -3097,7 +3384,10 @@
     build: ['#8d634b', '#e7bf8a'], stone: ['#65616b', '#d2c7af'], forge: ['#b77854', '#fff0b0']
   };
   const singleContact = [.39], doubleContact = [.29, .66], secondSwing = .48;
-  const hammerContact = .36;
+  const hammerContact = .36, berryContact = .48;
+  const chopContact = .42, serveContact = .86;
+  const pourContact = .67, quenchContact = .69, gearRelease = .9;
+  const lastBlow = work => work.job==='makeGear' && work.metal && work.total && work.done===work.total;
   const axeContacts = kind => kind === 'doubleHit' ? doubleContact : singleContact;
   const woodLandingPhase = kind => mix(axeContacts(kind).at(-1), 1, .72);
   // The tool edge, recoil, debris and the target all use the same contact clock.
@@ -3110,12 +3400,80 @@
     forge: { tool:'hammer', edge:[13.4,1],  lift:.65, contact:hammerContact }
   };
   const workEase = (t, a, b) => Battle.ease((t-a)/(b-a));
+  function workContacts(activity) {
+    if (activity.job === 'forage') return [berryContact];
+    if (activity.job === 'cook') return [activity.output ? serveContact : chopContact];
+    if (activity.job === 'smelt') return [activity.output ? pourContact : .5];
+    if (lastBlow(activity)) return [hammerContact,gearRelease];
+    const motion = workAnimation(activity);
+    if (motion === 'wood') return axeContacts(activity.strike);
+    return strokes[motion] ? [strokes[motion].contact] : [];
+  }
+  // The simulation has already resolved this tick. Only hold back the visible result.
+  function pendingWork(s, phase, activities = C.colonies(s).flatMap(C.workActivity)) {
+    const pending = new Map();
+    if (phase >= 1) return pending;
+    for (const activity of activities) {
+      const hits = workContacts(activity);
+      if (!activity.total || !hits.length || phase >= hits.at(-1)) continue;
+      const done = phase < hits[0] ? activity.work : activity.afterFirst ?? activity.done;
+      pending.set(activity.pos, { activity, done });
+      if (activity.assisted !== undefined) pending.set(activity.assisted, { done:0 });
+    }
+    return pending;
+  }
+  function visibleWorkProgress(s, pos, pending) {
+    const held = pending.get(pos) ?? pending.get(C.buildingAnchor(s, pos));
+    if (!held) return C.workProgress(s, pos);
+    if (!held.activity) return null;
+    const { activity: { actor:id, job, total }, done } = held;
+    const name = C.colonies(s).flatMap(seat => seat.colonists).find(c => c.id === id)?.name;
+    return { id, name, job, done, total, fraction:Math.min(1, done / total),
+      quenching:job==='makeGear' && done===total };
+  }
+  let heldTerrain = '';
+  function workTerrain(s, pending, loads) {
+    let tiles, key = '';
+    for (const [pos, { activity, done }] of pending) {
+      if (activity?.before) {
+        // Shadow only the affected cells, including the other end of a large building.
+        tiles ??= Object.create(s.tiles);
+        for (const [cell, tile] of activity.before) tiles[cell] = tile;
+      } else if (s.tiles[pos].buildWork && (activity?.job === 'build' || !activity)) {
+        // The frame and the progress bar must both wait for hammer contact.
+        tiles ??= Object.create(s.tiles);
+        tiles[pos] = { ...s.tiles[pos], buildWork:done };
+      } else continue;
+      key += pos + ',';
+    }
+    for (const { item, held, site } of loads.values()) {
+      if (item.cells && held) {
+        tiles ??= Object.create(s.tiles);
+        for (const pos of item.cells) {
+          const tile = s.tiles[pos];
+          tiles[pos] = { ...tile, type:tile.foundation ?? 'grass', order:undefined,
+            partOf:undefined, kitchenLink:undefined, rotation:undefined };
+        }
+        key += 'F'+item.cells[0]+',';
+      } else if (site !== undefined) {
+        tiles ??= Object.create(s.tiles);
+        const tile = tiles[site];
+        tiles[site] = { ...tile, delivered:Math.max(0,(tile.delivered ?? 0)-item.amount) };
+        key += 'D'+site+',';
+      }
+    }
+    if (key !== heldTerrain) {
+      heldTerrain = key;
+      invalidateTerrain();
+    }
+    return tiles ? Object.assign(Object.create(s), { tiles }) : s;
+  }
   function workContact(work, phase) {
     if (work.motion === 'wood') {
       const hits = axeContacts(work.strike);
       return hits.length > 1 && phase >= secondSwing ? hits[1] : hits[0];
     }
-    return strokes[work.motion]?.contact ?? (work.motion === 'pluck' ? .48 : .36);
+    return strokes[work.motion]?.contact ?? (work.motion === 'pluck' ? berryContact : .36);
   }
   function strokePose(work, phase) {
     const { motion, origin, aim, contact, strike } = work;
@@ -3124,8 +3482,9 @@
     const start = twice && phase >= secondSwing ? secondSwing : 0;
     const end = twice && phase < secondSwing ? secondSwing : 1;
     const up = (phase-start)/(contact-start), after = (phase-contact)/(end-contact);
+    const heavy = motion === 'mine' || motion === 'wood';
     const wind = workEase(up,0,.61);
-    const swing = workEase(up,.63,1);
+    const swing = heavy ? Math.max(0,Math.min(1,(up-.59)/.41)) ** 1.65 : workEase(up,.63,1);
     const pull = workEase(after,.1,.6);
     const recover = workEase(after,motion === 'soil' ? .46 : .13,1);
     const raised = wind*(1-swing), reach = swing*(1-recover);
@@ -3136,17 +3495,23 @@
     const low = motion === 'soil' || aim === origin;
     // Keep the head of a raised tool outside the face, including on an uphill strike.
     const uphill = row < 0 && !side, downhill = row > 0 && !side;
-    const hitAngle = uphill ? -1.93 : downhill ? 1.42 : row ? row*.76 : low ? .84 : motion === 'mine' ? -.1 : .16;
-    const hitX = uphill ? 7.6 : downhill ? 3.6 : low ? 3.9 : 7.6;
+    const hitAngle = uphill ? (motion==='wood' ? -1.68 : -1.93) :
+      downhill ? (motion==='mine' ? 1.07 : motion==='wood' ? 1.24 : 1.42) :
+      row ? row*.76 : low ? .84 : motion === 'mine' ? -.22 : .16;
+    const hitX = downhill ? (heavy ? 7.1 : 3.6) : low ? 3.9 : 7.6;
     const hitY = row ? -5 + row*3.2 : low ? -5.7 : motion === 'mine' ? -5.8 : -4.2;
     const scrape = motion === 'soil' ? pull*reach : 0;
-    const lean = uphill ? .17*raised - .18*reach : -.18*raised*lift + .23*reach*weight - .07*scrape;
+    const recoil = heavy ? bounce*weight : 0;
+    const lean = uphill ? (heavy ? -.12 : .17)*raised - .18*reach :
+      -.18*raised*lift + (heavy ? .31 : .23)*reach*weight - .11*recoil - .07*scrape;
+    const arc = uphill ? (heavy ? -.18 : .68) : heavy ? -1.29*lift : -Math.min(1.09,lift);
     return { tool, twoHands, lean, tilt:.12*raised - .09*reach,
-      drop: reach*(low ? 2.4 : 1.18) + .43*bounce - .48*raised,
-      stride: 1.15*(raised+reach), depth:.55*reach,
-      hx: 5 + (uphill ? 4 : 2.35)*raised + (hitX-5)*reach - 3.9*scrape - .8*bounce,
-      hy: -5 - 4.7*raised*lift + (hitY+5)*reach - 1.45*bounce,
-      angle: -.48 + (uphill ? .68 : -Math.min(1.09,lift))*raised + (hitAngle+.48)*reach + (uphill ? .17 : -.14)*bounce,
+      turn:heavy ? 1-.22*raised-.12*reach : 1,
+      drop: reach*(low ? 2.4 : heavy ? 1.85 : 1.18) + .43*bounce - .48*raised,
+      stride: (heavy ? 1.8 : 1.15)*(raised+reach), depth:.55*reach,
+      hx: 5 + (heavy ? 1.2 : uphill ? 4 : 2.35)*raised + (hitX-5)*reach - 3.9*scrape - .8*bounce-.55*recoil,
+      hy: -5 - (heavy ? 6.35 : 4.7)*raised*lift + (hitY+5)*reach - 1.45*bounce,
+      angle: -.48 + arc*raised + (hitAngle+.48)*reach + (uphill ? .17 : -.14)*bounce,
       impactX: hitX + edge[0]*Math.cos(hitAngle) - edge[1]*Math.sin(hitAngle),
       impactY: hitY + edge[0]*Math.sin(hitAngle) + edge[1]*Math.cos(hitAngle),
       age: phase-(twice && phase<doubleContact[1] ? doubleContact[0] : contact), scrape };
@@ -3156,21 +3521,43 @@
   function drawWoodImpact(g, strike, age) {
     g.save();
     if (age < .24) {
-      g.globalAlpha = 1 - age / .25;
+      g.save();
+      g.globalAlpha *= 1 - age / .25;
       inkShape(g, barkCut, '#e0b779');
+      g.restore();
     }
     const t = age / .32;
     if (t < 1) {
       const count = strike === 'crit' || strike === 'fell' ? 8 : 5;
-      g.globalAlpha = 1 - t;
+      g.globalAlpha *= 1 - t*t;
       for (let i = 0; i < count; i++) {
         g.save();
-        g.translate((i%2 ? -1 : 1)*t*(8 + i*1.6), 23*t*t - (15+i%4*5)*t);
+        g.translate((i%2 ? -1 : 1)*t*(11 + i*1.6), 32*t*t - (19+i%4*6)*t);
         g.rotate((i - 2) * .65 + t * 1.8);
         g.scale(i % 3 === 0 ? .7 : .95, .8);
-        inkShape(g, woodChip, i % 2 ? '#dfb67c' : '#9a6243');
+        inkShape(g, woodChip, i % 2 ? '#ffe19b' : '#d38746','#603419');
         g.restore();
       }
+    }
+    g.restore();
+  }
+  const mineralColors = {
+    copperVein:['#d66332','#ffbe65','#ffdf81'],
+    ironVein:['#608aba','#b5e7ff','#e1fbff']
+  };
+  const splinter = new Path2D('M0 0 2.8-.85 6 0 2.8.85Z');
+  function drawSparks(g, age, colors) {
+    const t = age/.29;
+    if (t >= 1) return;
+    g.save();
+    g.globalAlpha *= 1-t*t;
+    for (let i=0; i<5; i++) {
+      g.save();
+      g.rotate(-.16-i*.68);
+      g.translate(2+t*(12+i%3*5),0);
+      g.scale(1-t*.7,1);
+      inkShape(g,splinter,colors[2],colors[0]);
+      g.restore();
     }
     g.restore();
   }
@@ -3194,7 +3581,7 @@
   const workSaw = new Path2D('M-6-4H-3V-1H8L10 1 7 3 6 2 4 3 3 2 1 3 0 2-2 3-4 1H-6Z');
   const stirringSpoon = new Path2D('M-1 0L-.8-10Q-1.6-12.8 0-13Q2-13 1-10L.7 0Z');
   const servingTray = roundedPath(-10,-5.7,20,11.4,3);
-  function stirPot(g, phase, reduced) {
+  function stirPot(g, phase, reduced, handStirred=false) {
     const turn = phase * Math.PI * 2;
     const glow = g.createRadialGradient(0,1,1,0,1,18);
     glow.addColorStop(0, '#ffbe49a8'); glow.addColorStop(1, '#f0802500');
@@ -3214,12 +3601,14 @@
       const rise = (phase * 2 + i * .26) % 1;
       inkOval(g,'#fff3b7',(i-2)*1.8,-7.6-rise*rise*4.1,.8*(1-rise),.68*(1-rise));
     }
-    g.save();
-    g.translate(Math.sin(turn)*3.1,-7.6+Math.cos(turn)*.7);
-    g.rotate(.45+.34*Math.sin(turn));
-    inkShape(g, stirringSpoon, '#d29556', '#503236');
-    rect(g,'#ffda93',-.4,-11,.44,8);
-    g.restore();
+    if (!handStirred) {
+      g.save();
+      g.translate(Math.sin(turn)*3.1,-7.6+Math.cos(turn)*.7);
+      g.rotate(.45+.34*Math.sin(turn));
+      inkShape(g, stirringSpoon, '#d29556', '#503236');
+      rect(g,'#ffda93',-.4,-11,.44,8);
+      g.restore();
+    }
     for (let i=0;i<3;i++) {
       const rise = reduced ? .2+i*.27 : (phase + i/3)%1;
       g.save();
@@ -3229,6 +3618,116 @@
       inkShape(g, steamCurl, null, '#fff3cb');
       g.restore();
     }
+  }
+  const choppingBoard = roundedPath(-9,-5,18,11,2);
+  const rootSlice = new Path2D('M-3-.6-2-2 2-1.6 3 .6 0 2-2 1.4Z');
+  function kitchenFrame(s,work,phase,reduced) {
+    const station = workshopFrame(s,work,phase,reduced);
+    const {small,vertical,facing,approach} = station;
+    const t = reduced ? (work.output ? 1 : .54) : phase;
+    const prep = !work.work && !work.output;
+    const offset = small ? 9 : 20;
+    const trayX = vertical ? 0 : -offset, trayY = vertical ? offset : small ? 6 : 0;
+    const reach = prep ? 1-workEase(t,.54,1) : work.output ? workEase(t,.13,.6) : 0;
+    station.dx += facing*trayX*.81*reach*approach;
+    station.dy += trayY*.74*reach*approach;
+    const lift = prep ? workEase(t,.04,.27)-workEase(t,.27,chopContact) : 0;
+    const turn = t*Math.PI*2;
+    const pour = work.output ? workEase(t,.18,.61) : 0;
+    const tipX = mix(3.2*Math.sin(turn),trayX,pour);
+    const tipY = mix(-7.6+Math.cos(turn),trayY-7,pour)-4*Math.sin(pour*Math.PI);
+    return {...station,t,prep,lift,tipX,tipY,trayX,trayY,heat:work.done/work.total};
+  }
+  function drawKitchen(g,work,reduced) {
+    const {x,y,facing,t,prep,trayX,trayY} = work.station;
+    g.save();
+    g.translate(x,y+tableTopY);
+    g.scale(facing,1);
+    stirPot(g,t,reduced,true);
+    if (prep) {
+      const meat = C.meats[work.ingredient] || work.ingredient==='jerky';
+      const berry = work.ingredient==='berries';
+      const milk = work.ingredient==='milk';
+      const tone = meat ? '#e16758' : work.ingredient==='greens' ? '#97c551' : '#f5ac4a';
+      if (!milk && !berry) {
+        g.save();
+        g.translate(trayX,trayY);
+        inkMaterial(g,choppingBoard,'#bb7849');
+        inkShape(g,roundedPath(-8.5,-5.7,17,9,2),'#f0c288','#64382f');
+        if (t<chopContact) {
+          g.scale(.64,.64);
+          inkShape(g,meatCut,tone);
+          inkShape(g,meatMarbling,null,meat?'#ffe3bd':'#8c542d');
+        }
+        g.restore();
+      }
+      if (!berry && !milk && t>=chopContact) for (let i=0;i<5;i++) {
+        const toss = workEase(t,.49+i*.043,.77+i*.043);
+        if (toss>=1) continue;
+        g.save();
+        g.translate(mix(trayX+(i-2)*2.65,0,toss),mix(trayY-i%2*2,-8,toss)-Math.sin(toss*Math.PI)*10);
+        g.rotate(i+toss*4);
+        inkShape(g,rootSlice,tone,'#603927');
+        g.restore();
+      }
+    } else if (work.output && t<serveContact) {
+      const n = work.output;
+      for (let i=0;i<n;i++) {
+        const dx = (i%2-.5)*(n>1?9:0), dy = n>2 ? Math.floor(i/2)*6-3 : 0;
+        drawPortion(g,trayX+dx,trayY+dy,n>1?.62:.87,workEase(t,.49+i*.05,.65+i*.05));
+      }
+    }
+    g.restore();
+  }
+  function drawCook(g,c,team,pose,work,cx,cy) {
+    const {t,prep,lift,tipX,tipY,trayX,trayY,approach} = work.station;
+    const skin = complexion[c.appearance.skin];
+    const whole = work.ingredient==='berries' || work.ingredient==='milk';
+    const hx = 7.6+.6*Math.sin(t*Math.PI*2), hy = -6.2-lift*3.4+Math.cos(t*Math.PI*2);
+    const [sx,sy] = carrierArm(g,c,team,-1,pose.lean,pose.drop,1.1,-3.3);
+    inkOval(g,skin,sx,sy,1.55,1.52,true);
+    carrierArm(g,c,team,1,pose.lean,pose.drop,hx,hy);
+    if (prep && whole && t<.82) {
+      const milk = work.ingredient==='milk';
+      const tip = workEase(t,.21,.56);
+      const x = mix(hx+4,cx-7,tip), y = mix(hy,cy+tableTopY-14,tip);
+      buildingBeam(g,hx,hy,x,y,1.9);
+      g.save();
+      g.translate(x,y);
+      g.rotate(tip*1.24);
+      inkShape(g,mealBowl,'#ad6242');
+      inkOval(g,'#62352a',0,-1.5,6.85,2.77,true);
+      if (milk && tip<1) inkOval(g,'#fff5cd',0,-1.55,5.9*(1-tip),2.1);
+      g.restore();
+      if (milk && t>=chopContact && t<.76) {
+        g.beginPath(); g.moveTo(x+3,y); g.quadraticCurveTo(cx,y,cx,cy+tableTopY-7);
+        g.strokeStyle='#fff3c9'; g.lineWidth=2.2; g.stroke();
+      }
+      if (!milk) for (let i=0;i<5;i++) {
+        const roll = workEase(t,chopContact+i*.036,.62+i*.036);
+        if (roll<1) inkOval(g,i%2?'#ab3861':'#ee5471',mix(x+(i-2)*1.85,cx,roll),
+          mix(y-2+i%2,cy+tableTopY-7,roll),1.85,1.78,true);
+      }
+    } else if (prep && t<.69) {
+      const dx = cx+trayX-hx, dy = cy+tableTopY+trayY-hy;
+      const angle = mix(Math.atan2(dy,dx)-.21,-1.44,lift);
+      g.save();
+      g.translate(hx,hy);
+      g.rotate(angle);
+      g.scale(Math.max(.62,Math.min(1.85,Math.hypot(dx,dy)/11.6)),.88);
+      drawWorkTool(g,'cleaver');
+      g.restore();
+    } else {
+      const tx = mix(hx+7,cx+tipX,approach), ty = mix(hy-1,cy+tableTopY+tipY,approach);
+      if (work.output && t>.52 && t<.79) {
+        g.beginPath(); g.moveTo(tx,ty); g.lineTo(cx+trayX,cy+tableTopY+trayY);
+        g.strokeStyle='#ffb543'; g.lineWidth=1.85; g.stroke();
+      }
+      buildingBeam(g,hx-1,hy,tx,ty,1.8);
+      inkOval(g,'#753c28',tx,ty,2.95,2,true);
+      inkOval(g,'#ffc058',tx,ty-.5,2.34,1.26);
+    }
+    inkOval(g,skin,hx,hy,1.58,1.53,true);
   }
   function slicePortions(g, activity, phase, vertical, cells, reduced) {
     const gap = cells === 1 ? 7 : 17;
@@ -3274,13 +3773,38 @@
   }
   const spill = new Path2D('M-8 0Q-7-3-4-2Q-4-5 1-4L3-2Q10-3 8 1L4 2Q5 5-2 4Q-4 2-7 3Z');
   const broom = new Path2D('M-1.6 3H1.6L4.1 8.6Q0 10-4.1 8.6Z');
+  const urinePuddle=new Path2D('M-8 1Q-10-2-5-2.5Q-4-5 1-3L4-2Q10-2 8 1Q7 3 3 3Q0 5-4 3Z');
+  const heap=new Path2D('M-7 3Q-9 0-5-1Q-6-4-2-5Q0-6-1-8Q4-8 4-4Q7-3 6 0Q10 1 7 4Q0 7-7 3Z');
   function drawGrime(g, pos, stain) {
     g.save();
     g.translate((pos%W+.5)*T, (Math.floor(pos/W)+.54)*T);
-    g.rotate((pos%5-2)*.17);
+    g.rotate((pos%5-2)*(stain.kind==='feces'?.035:.17));
     const scale = .75 + stain.amount*.11;
     g.scale(scale,scale);
-    if (stain.kind === 'mud') {
+    if (stain.kind === 'urine') {
+      inkShape(g,urinePuddle,'#eeb627ed','#684325');
+      inkOval(g,'#ffdb4f',-.5,-.4,6.6,2.1);
+      inkOval(g,'#fff6b8',-3,-1.3,2.7,.76);
+      inkOval(g,'#fff6b8',4,.3,1.1,.64);
+      inkOval(g,'#f8ca37',-6,4.7,1.7,1.1,true);
+      inkOval(g,'#ffde68',7,-4,1.25,.84,true);
+    } else if (stain.kind === 'feces') {
+      inkOval(g,'#30304180',.6,4,8.6,2.6);
+      inkShape(g,heap,'#663423','#301e22');
+      inkOval(g,'#9b5330',-1,1.55,5.9,1.95);
+      inkOval(g,'#aa6039',-.75,-2.36,4.15,1.56);
+      inkOval(g,'#c27b46',1,-5.27,1.75,1.46);
+      inkOval(g,'#efaf68',-3.6,.9,1.87,.64);
+      inkOval(g,'#f2b772',-2,-2.85,1.24,.57);
+      inkOval(g,'#84472e',-8,4.5,1.65,1.34,true);
+    } else if (stain.kind === 'vomit') {
+      inkShape(g,spill,'#a4ae49','#403b2a');
+      inkOval(g,'#6e803c',1,1,4,1.8);
+      inkOval(g,'#dce988',-3,-1.7,2.4,.75);
+      inkOval(g,'#f8e796',3,-.6,1.1,.7);
+      inkOval(g,'#98ab45',-6,4.6,1.65,1.15,true);
+      inkOval(g,'#c7ce61',7,-4,1.35,1,true);
+    } else if (stain.kind === 'mud') {
       for (const sign of [-1,1]) {
         g.save();
         g.translate(sign*3.4, sign*2);
@@ -3301,8 +3825,176 @@
     g.restore();
   }
 
+  const occupiedLock=new Path2D('M-2.6 0V-1.6A2.6 2.6 0 0 1 2.6-1.6V0');
+  function drawOccupied(g,x,y,latrine,phase) {
+    g.save();
+    g.translate(x,y-1);
+    const open=1-workEase(phase,0,.33);
+    if (open) illustration.cabinDoor(g,!latrine,open);
+    // The small brass lock also reads on the plumbed bathroom.
+    g.translate(6,-20);
+    inkOval(g,'#352932',0,0,6.1,6.1,true);
+    inkShape(g,occupiedLock,null,'#fff0bc');
+    rect(g,'#fca957',-3.5,-.4,7,4.3);
+    inkOval(g,'#61332d',0,1.6,.9,1.15);
+    g.restore();
+  }
+  function drawNeedsPose(g,c,x,y,facing,kind,phase,layer,team,reduced) {
+    const sick=kind==='vomit', uneasy=kind==='queasy', pee=kind==='urine', outside=kind==='outdoors' || pee;
+    const t=reduced ? .52 : phase;
+    const dip=Math.sin(Math.PI*Math.min(1,t));
+    const bob=reduced?0:Math.sin(t*4*Math.PI);
+    const lean=sick ? .18+.52*dip:uneasy ? .21+.04*bob:pee ? -.08*dip:outside ? .15+.1*dip:.06*bob;
+    const pose={team,lean,tilt:sick ? .3*dip:uneasy ? .12 : 0,blink:sick || outside,
+      drop:pee?1.5*dip:outside?1.5+3*dip:sick?1.6*dip:uneasy?1:.5*Math.abs(bob),
+      stride:outside?1.4:0,lift:!sick && !outside && !uneasy?Math.max(0,bob):0,twoHands:true};
+    drawSettler(g,c,x,y,0,facing,false,false,lean,true,layer,story(),pose);
+    g.save();
+    g.translate(x,y); g.scale(facing,1);
+    for (const side of [1,-1]) {
+      const hx=lean*5+side*(outside?4:1.55),hy=outside?1:uneasy?-5.4:-3.2;
+      drawWorkingArm(g,c,team,pose,side,hx,hy);
+      inkOval(g,complexion[c.appearance.skin],hx,hy,1.6,1.5,true);
+    }
+    if (sick) {
+      for (let i=0;i<6;i++) {
+        const u=(t-.23-i*.064)/.33;
+        if (u<0 || u>1) continue;
+        inkOval(g,i%2?'#b4c85a':'#dce689',9.4+3*u-3.7*u*u+Math.sin(i*3)*u,-6+10*u*u,1.2,1.55,true);
+      }
+    } else if (pee) {
+      for (let i=0;i<4;i++) {
+        const u=(t-.2-i*.1)/.34;
+        if (u>=0 && u<=1) inkOval(g,'#ffdc62',4+5*u,3+4*u*u,.92,1.15,true);
+      }
+    } else if (outside) {
+      for (let i=0;i<3;i++) {
+        const u=(t-.15-i*.1)/.7;
+        if (u<0 || u>1) continue;
+        g.globalAlpha=.83*Math.sin(Math.PI*u);
+        inkOval(g,'#f5dfb0',-5-i*2-4*u,2-u*(5+i),1.5+u,1.2+u,true);
+      }
+    } else {
+      inkOval(g,uneasy?'#bdde71':'#91dbff',-8,-15+bob,1.65,2.5,true);
+      inkOval(g,'#fffae5',-8.4,-16+bob,.6,.8);
+    }
+    g.restore();
+    if (sick) drawMedicalBadge(g,x-6,y-14,false);
+  }
+  // The footprint may run in either direction. Keep the table in three-quarter
+  // view and put the worker on the side selected by the simulation.
+  function workshopFrame(s,work,phase,reduced) {
+    const cells = C.buildingCells(s,work.pos);
+    const center = cells[Math.floor(cells.length/2)] ?? work.pos;
+    const x = center%W*T+12, y = Math.floor(center/W)*T+12;
+    const side = Math.sign(center%W-work.origin%W);
+    const behind = Math.floor(work.origin/W)<Math.floor(center/W);
+    const facing = side || (behind ? -1 : 1);
+    const vertical = !!(s.tiles[work.pos].rotation & 1);
+    const small = cells.length===1;
+    const final = work.done===work.total;
+    const t = reduced ? 1 : phase;
+    const approach = reduced ? 1 : (work.work ? 1 : workEase(t,0,.29)) - (final ? workEase(t,.78,1) : 0);
+    const smith = work.motion==='forge';
+    const reachX = side ? 21 : 20, reachY = behind ? -21 : side ? 5 : smith ? 10 : 12;
+    const heat = smith ? (t<hammerContact && !reduced ? work.work : work.done)/work.total :
+      mix(work.work/work.total,final ? 1 : work.done/work.total,final ? workEase(t,0,.19) : t);
+    return { x,y,small,vertical,facing,t,heat,final,approach,reachX,reachY,
+      bathX:small || vertical ? 3 : 7, bathY:vertical ? 6 : behind ? -6 : -1,
+      dx:(x-facing*reachX-(work.origin%W*T+12))*approach,
+      dy:(y+reachY-(Math.floor(work.origin/W)*T+15))*approach };
+  }
+  const foundryColors = {
+    copper:['#bf532a','#ffba69','#ffc03e'],
+    iron:['#59749b','#c4e7f7','#fff292']
+  };
+  const ingot = new Path2D('M-6 1-4-2H5L7 1 4 3H-5Z');
+  const ingotTop = new Path2D('M-5 .5-4-2H5L3.4.5Z');
+  function hotIngot(g,metal,cool) {
+    const [base,face,hot] = foundryColors[metal];
+    inkShape(g,ingot,base);
+    inkShape(g,ingotTop,face,null);
+    g.save();
+    g.globalAlpha *= 1-cool;
+    inkShape(g,ingot,'#f16928','#932f2b');
+    inkShape(g,ingotTop,hot,null);
+    g.restore();
+  }
+  function drawKiln(g,work,reduced) {
+    const { x,y,facing,t,heat,final,vertical,small } = work.station;
+    const pour = final ? workEase(t,.16,pourContact) : 0;
+    const cool = final ? workEase(t,pourContact,.99) : 0;
+    const fire = (.24+.76*workEase(heat,.05,.75))*(1-pour*.67);
+    const clock = reduced ? 0 : work.work+(work.done-work.work)*t;
+    g.save();
+    g.translate(x,y+tableTopY);
+    g.scale(facing,1);
+    const size = small || vertical ? .79 : 1;
+    lampGlow(g,0,2,12+fire*16,.14+.41*fire);
+    g.save();
+    g.scale(size,size);
+    inkOval(g,'#472532',0,1.3,6.45,5.6);
+    for (let i=0;i<5;i++) {
+      inkOval(g,i%2 ? '#f35825' : '#ffae32',i*2.35-4.7,3.8-i%2,1.65,1.5,true);
+    }
+    paintFlames(g,0,4,clock*5,.22+fire*.53);
+    g.restore();
+    if (!reduced) for (let i=0;i<4;i++) {
+      const rise = (clock*.85+i*.25)%1;
+      g.save();
+      g.globalAlpha *= fire*(1-rise);
+      inkOval(g,'#ffe492',Math.sin(7*rise+i)*5,2-15*rise,.65,1.18);
+      g.restore();
+    }
+    // The mould sits on the free end of the bench, below the tap.
+    const mx = small ? 6 : vertical ? 0 : 20, my = small ? 9 : vertical ? 21 : 2;
+    g.save();
+    g.translate(mx,my);
+    if (small) g.scale(.75,.75);
+    inkMaterial(g,roundedPath(-8.5,-5.6,17,12,2),'#65505a');
+    inkShape(g,roundedPath(-7.3,-4.5,14.6,8.5,1.6),'#392b39');
+    if (pour>0) {
+      lampGlow(g,0,0,16,(1-cool)*.64);
+      const count = work.output;
+      for (let i=0;i<count;i++) {
+        const fill = Math.max(0,Math.min(1,pour*count-i));
+        if (!fill) break;
+        g.save();
+        g.translate(0,(i+.5-count/2)*8/count);
+        g.scale(.93*fill,Math.min(.84,1.7/count));
+        hotIngot(g,work.metal,cool);
+        g.restore();
+      }
+    }
+    g.restore();
+    if (final && t>.09 && t<pourContact) {
+      const reach = workEase(t,.09,.16), width = 1-workEase(t,.58,pourContact);
+      g.lineCap='round';
+      g.beginPath();
+      g.moveTo(3,3);
+      g.quadraticCurveTo(mx*.76,vertical ? 7 : -1,mix(3,mx,reach),mix(3,my,reach));
+      for (const [w,color] of [[4.5,'#8e3727'],[3.2,'#ff6a20'],[1.6,'#fff78f']]) {
+        g.lineWidth=w*width;
+        g.strokeStyle=color;
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
   function drawActivity(g, s, activity, phase, reduced, time) {
     const { pos, origin, motion } = activity;
+    if (motion==='fire' && activity.station) return drawKiln(g,activity,reduced);
+    if (motion==='steam' && activity.station) return drawKitchen(g,activity,reduced);
+    if (motion==='forge' && activity.station?.final && !reduced) {
+      const {x,y,facing,bathX,bathY,t} = activity.station;
+      g.save();
+      g.translate(x+facing*bathX,y+bathY);
+      g.globalAlpha *= workEase(t,0,.24)-workEase(t,.9,1);
+      inkMaterial(g,tub,'#9b6150');
+      inkOval(g,'#6cabb9',0,0,7,3.7,true);
+      inkOval(g,'#bbf5ed',1,-.8,4,1.2);
+      g.restore();
+    }
     if (strokes[motion] || motion === 'pluck' || motion === 'sow') return;
     const tile = s.tiles[pos];
     const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 12;
@@ -3370,31 +4062,100 @@
     if (colors) workDebrisAt(g, (phase-activity.contact)/.55, colors, direction);
     g.restore();
   }
+  const cutFace = new Path2D('M0-2.2 4.7.1 0 2.2 .6.2Z');
+  const cutLip = new Path2D('M0 1.8 4.55.05 .5.25Z');
+  const fissure = new Path2D('M-3-7 .6-3 -1.6-.6 2 2 .3 4 3.2 9M-1.6-.6 -4 1 -7 0');
+  const fork = new Path2D('M2 2 4.6-.3 6 .5 9-2M.3 4 -3 4 -5 7');
+  const workDirection = (pos,origin) => Math.sign(pos%W-origin%W) || (pos%2 ? 1 : -1);
+  function drawDamage(g,pos,origin,type,fraction) {
+    if (!(fraction>0)) return;
+    g.save();
+    const direction = workDirection(pos,origin);
+    if (type==='tree') {
+      g.translate((noise(pos*67+103)-.5)*3-.6-direction*2.15,treeFootY-6);
+      g.scale(direction*(.33+.67*fraction),.43+.64*fraction);
+      inkShape(g,cutFace,'#884421','#321f21');
+      inkShape(g,cutLip,'#ffe397',null);
+    } else {
+      g.translate(0,12);
+      const size = .26+.78*fraction;
+      g.scale(direction*size,size);
+      g.lineJoin = g.lineCap = 'round';
+      for (const [width,color] of [[3,'#ffecbdad'],[1.65,'#201e2e']]) {
+        g.lineWidth = width;
+        g.strokeStyle = color;
+        g.stroke(fissure);
+        if (fraction>=.55) g.stroke(fork);
+      }
+    }
+    g.restore();
+  }
+  function drawDust(g,t,wood) {
+    g.save();
+    g.globalAlpha *= .7*(1-t*t);
+    for (let i=0; i<7; i++) {
+      const x = (i-3)*(2.6+3*t), y = -t*(4+3*(i%3));
+      const radius = (2+i%3)*(.5+1.6*t);
+      inkOval(g,wood ? '#a97951' : '#746878',x,y,radius*1.35,radius);
+      inkOval(g,wood ? '#eed39a' : '#d8d2c2',x,y-radius*.5,radius*1.27,radius*.81);
+    }
+    g.restore();
+  }
+  const rubble = new Path2D('M-4 1-3-2 0-4 3-2 4 1 1 3-3 3Z');
+  const rubbleFacet = new Path2D('M-3-2 0-4 3-2 .4 0Z');
+  function drawCollapse(g,pos,type,t) {
+    const colors = mineralColors[type] ?? workDebris.stone;
+    g.save();
+    g.translate(pos%W*T+12,Math.floor(pos/W)*T+18);
+    drawDust(g,t,false);
+    g.globalAlpha *= 1-workEase(t,.45,1);
+    for (let i=0; i<6; i++) {
+      const drop = Math.min(1,t*(1.6+i%3*.45));
+      g.save();
+      g.translate((i%3-1)*(6+7*t)+(i<3?-1:1), (i<3?-10:-4)*(1-drop*drop)-4*Math.sin(drop*Math.PI)+i%3);
+      g.rotate((i-2)*(.21+t));
+      g.scale(1-t*.58,1-t*.58);
+      inkShape(g,rubble,i%2 ? colors[0] : '#51495a');
+      inkShape(g,rubbleFacet,colors[1],null);
+      g.restore();
+    }
+    g.restore();
+  }
   function drawMovingTile(g, s, activity, blend, ink, snow) {
     const { pos, origin, type } = activity;
     const tile = s.tiles[pos];
     const x = pos % W * T, y = Math.floor(pos / W) * T;
-    const direction = Math.sign(pos % W - origin % W) || (pos % 2 ? 1 : -1);
-    const felled = type === 'tree' && tile.type === 'stump';
+    const direction = workDirection(pos,origin);
+    if (activity.pick && C.berryBush(tile)) {
+      const { tug } = activity.pick;
+      const ripe = blend < activity.contact || C.berriesReady(s, tile);
+      berries(g, x, y, pos * 199 + s.seed, ripe, ink, snow, direction * tug);
+      return;
+    }
     const contacts = axeContacts(activity.strike);
-    const contact = felled ? contacts.at(-1) : contacts.findLast(at => at <= blend) ?? contacts[0];
+    const contact = contacts.findLast(at => at <= blend) ?? contacts[0];
+    const felled = type === 'tree' && tile.type !== 'tree';
+    const falling = felled && blend >= contacts.at(-1);
     const at = type === 'tree' ? contact : activity.contact;
     const hit = Math.max(0, (blend-at)/(1-at));
-    if (felled && blend >= contact) sprite(g, x, y, pos, tile, snow, ink);
+    if (falling && tile.type==='stump') sprite(g, x, y, pos, tile, snow, ink);
     g.save();
     const pivot = type === 'tree' ? treeFootY : 20;
     g.translate(x + 12, y + pivot);
-    if (felled) {
-      const fall = Math.max(0, (blend - contact) / (1 - contact));
-      g.globalAlpha *= Math.min(1, (1 - fall) * 3);
-      g.rotate(direction * (fall ** 1.55) * 1.55);
+    if (falling) {
+      const landing = woodLandingPhase(activity.strike);
+      const fall = Math.min(1,(blend-contact)/(landing-contact));
+      const settled = Math.max(0,(blend-landing)/(1-landing));
+      g.globalAlpha *= 1-workEase(settled,.1,1);
+      g.rotate(direction * (fall**1.67 * 1.48 - .1*Math.sin(settled*Math.PI)));
       drawTree(g, pos, activity, snow, ink);
     } else {
       const rigidity = activity.motion === 'mine' ? .16 : 1;
       const flex = Math.sin(Math.PI * hit) * rigidity;
       g.rotate(Math.sin(hit * Math.PI * 4) * (1 - hit) ** 2 * .18 * rigidity * direction);
       g.scale(1 + .07 * flex, 1 - .11 * flex);
-      if (C.berryBush(tile)) berries(g, -12, -20, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow);
+      if (felled) drawTree(g,pos,activity,snow,ink);
+      else if (C.berryBush(tile)) berries(g, -12, -20, pos * 199 + s.seed, C.berriesReady(s, tile), ink, snow);
       else sprite(g, -12, -pivot, pos, tile, snow, ink, C.crops.includes(type) ? C.cropStage(s, tile) : undefined, true);
     }
     g.restore();
@@ -3440,14 +4201,49 @@
     cleaver: ['M5.2-1.25 7.6-2.25 8.3-3.7 14.7-3.55 15.1 2.05 7.85 2.8 6.35.45Z',
       'M7.85 2.8l7.25-.75-.13-1.3-7.9.9Z', 'M11.5-2.3l1.5.1m.05.1v.36']
   }).map(([name, paths]) => [name, paths.map(path => new Path2D(path))]));
-  function drawWorkTool(g, name) {
+  function drawWorkTool(g, name, shaft) {
     const [head, bevel, scratches] = workTools[name];
     if (name === 'cleaver' || name === 'chisel') g.scale(.81, 1);
-    inkMaterial(g, toolShaft, '#aa7950');
-    inkShape(g, toolGrain, null, '#63432d');
+    if (shaft) {
+      buildingBeam(g,-2.5,0,shaft,0,2.4);
+      g.translate(shaft-11.1,0);
+    } else {
+      inkMaterial(g, toolShaft, '#aa7950');
+      inkShape(g, toolGrain, null, '#63432d');
+    }
     inkMaterial(g, head, '#778688');
     inkShape(g, bevel, '#f4f1d7', null);
     inkShape(g, scratches, null, '#414a48');
+  }
+  function berryPose(work, phase, seed, reduced) {
+    const row = Math.sign(Math.floor(work.pos/W) - Math.floor(work.origin/W));
+    const side = Math.sign(work.pos%W - work.origin%W);
+    const at = work.contact;
+    // Stay beside the bush between picks. Step back only after the harvest.
+    const approach = work.work > 0 ? 1 : workEase(phase,.02,.36);
+    const step = reduced ? 0 : approach - (work.drops ? workEase(phase,.65,.99) : 0);
+    const reach = workEase(phase,.16,at) - workEase(phase,at+.05,.81);
+    const bend = workEase(phase,.09,at-.04) - workEase(phase,at+.08,.89);
+    const gather = workEase(phase,at,at+.09) - workEase(phase,.79,.93);
+    const lean = (row < 0 ? -.08 : row ? .29 : .33)*bend;
+    const drop = (row < 0 ? -.3 : row ? 2.8 : 2.1)*bend;
+    // Rotate two fixed-length bones about the shoulder. The feet and torso
+    // close the distance to the bush, even when it is a full row away.
+    const sx = 3.6*Math.cos(lean) + 7*Math.sin(lean);
+    const sy = 3.6*Math.sin(lean) - 7*Math.cos(lean) + drop;
+    const upper = mix(1.94, row < 0 ? -.39 : row ? 2.13 : .64, reach);
+    const forearm = mix(.29, row < 0 ? -1.42 : row ? 1.48 : -.24, reach) - .48*gather*(1-reach);
+    const elbowX = sx + 3.35*Math.cos(upper), elbowY = sy + 3.35*Math.sin(upper);
+    const swing = Math.sin(Math.PI*step);
+    const key = work.pos * 199 + seed;
+    // Approach the edge of the foliage. Leave the fruit visible above the far shoulder.
+    const dx = side ? 5.7 + side*(noise(key+35)*5-2) : row < 0 ? -4.4 : 0;
+    const dy = row ? (row > 0 ? 11.6 : -6.7) + noise(key+53)*5-2.5 : 0;
+    return { lean, drop, tilt:.12*bend-.14*gather, gather, sx, sy, elbowX, elbowY,
+      hx:elbowX+3.45*Math.cos(forearm), hy:elbowY+3.45*Math.sin(forearm),
+      dx:dx*step, dy:dy*step,
+      stride:Math.abs(side)*3.2*swing, depth:row*2.4*swing, lift:swing,
+      tug:.15*(workEase(phase,at-.09,at)-workEase(phase,at,at+.14)) };
   }
   function fieldPose(work, phase) {
     const sow = work.motion === 'sow';
@@ -3462,9 +4258,12 @@
       age:phase-work.contact, gather };
   }
   function drawWorkingArm(g, c, team, pose, side, hx, hy) {
-    const sx = side*3.6 + 7*pose.lean, sy = -7 + pose.drop;
-    const elbowX = mix(sx,hx,.42) - 1.65;
-    const elbowY = mix(sy,hy,.42) + Math.max(.65,3.8-Math.hypot(sx-hx,sy-hy)*.27);
+    const heavy = pose.tool === 'axe' || pose.tool === 'pick';
+    // The far shoulder turns towards the handle as the hands rise together.
+    const sx = pose.sx ?? (heavy && side < 0 ? Math.max(-2+7*pose.lean,hx-6.2) : side*3.6 + 7*pose.lean);
+    const sy = pose.sy ?? -7 + pose.drop - (heavy ? Math.max(0,-hy-7)*.4 : 0);
+    const elbowX = pose.elbowX ?? mix(sx,hx,.42) - 1.65;
+    const elbowY = pose.elbowY ?? mix(sy,hy,.42) + Math.max(.65,3.8-Math.hypot(sx-hx,sy-hy)*.27);
     g.lineCap = g.lineJoin = 'round';
     g.beginPath();
     g.moveTo(sx,sy); g.lineTo(elbowX,elbowY); g.lineTo(hx,hy);
@@ -3481,13 +4280,15 @@
     if (work.motion === 'wood') drawWoodImpact(g,work.strike,age);
     else {
       const mine = work.motion === 'mine', soil = work.motion === 'soil';
-      const colors = workDebris[mine ? 'stone' : work.motion];
+      const metal = mine && mineralColors[work.type];
+      const colors = metal || workDebris[mine ? 'stone' : work.motion];
       workDebrisAt(g,age/.45,colors,soil ? -1 : .45);
+      if (metal) drawSparks(g,age,metal);
       if (!soil && age < .17) {
         g.globalAlpha *= 1-age/.17;
         const size = work.strike === 'crit' ? 1.15 : .68;
         g.scale(size,size);
-        inkShape(g,hammerImpact,mine ? '#e2f5fc' : '#ffe3a2',mine ? '#53636a' : '#9d592f');
+        inkShape(g,hammerImpact,metal ? metal[2] : mine ? '#e2f5fc' : '#ffe3a2',mine ? '#53636a' : '#9d592f');
       }
     }
     g.restore();
@@ -3505,6 +4306,12 @@
         inkOval(g,'#ffe19a',7.7+(i*2.3-5)*t,-7-5*t+19*t*t,1.14,.91,true);
         g.restore();
       }
+    } else if (work.pick && gather > 0) {
+      g.save(); g.translate(hx,hy); g.scale(gather,gather);
+      inkOval(g,'#93b74f',2.4,-3.6,1.8,.95,true);
+      inkOval(g,'#dc4141',1.45,-2,1.9,1.9,true);
+      inkOval(g,'#ffb486',.92,-2.61,.71,.64);
+      g.restore();
     } else if (gather > 0) {
       g.save(); g.translate(hx,hy); g.scale(gather,gather);
       g.rotate(.5-gather*.9);
@@ -3512,17 +4319,167 @@
       inkOval(g,grain ? '#eab760' : '#9abb58',1,-3,1.3,3,true);
       g.rotate(-.7);
       inkOval(g,grain ? '#ffe4a0' : '#64934d',0,-2.8,1.25,2.7,true);
-      if (work.job === 'forage') inkOval(g,'#df4941',1.8,-1.7,1.65,1.5,true);
       if (work.crop === 'roots') inkShape(g,pickedRoot,'#ed9351');
       g.restore();
     }
     inkOval(g,complexion[c.appearance.skin],hx,hy,1.8,1.55,true);
   }
-  function drawWorkPose(g,c,x,y,facing,work,pose,team) {
+  const fireShovel = new Path2D('M-5-1-3 3H4L6-2 0-3Z');
+  const forgeShapes = {
+    towerShield:new Path2D('M-6-4Q0-7 6-4L5 2 0 6-5 2Z'),
+    warSling:new Path2D('M-7 1Q-3-7 3-3L7-2 6 2 3 3Q-3 5-7 1Z'),
+    pike:new Path2D('M-8-1H-4L-2-3 8 0-2 3-4 1H-8Z'),
+    greaves:new Path2D('M-7-2-5-4 5-3 7 3 2 2-4 3Z'),
+    circlet:new Path2D('M-7 0Q0-5 7 0L6 3Q0-1-6 3Z'),
+    staff:new Path2D('M-6-1-2-2 1-4 6 0 1 4-2 2-6 1Z'),
+    surcoat:new Path2D('M-5 0-2-3H2L5 0 2 3H-2Z')
+  };
+  const tub = new Path2D('M-7 0Q-7 7-5 7.5Q0 10 5 7.5L7 0Z');
+  const sparkColors = ['#ea6727','#ffcf69','#fff7ad'];
+  function workshopPose(work,reduced) {
+    const { t,heat,final } = work.station;
+    if (work.motion==='steam') {
+      const reach = .5+.5*Math.sin(t*Math.PI*2);
+      return {lean:.08+.13*reach,tilt:-.14*reach,drop:1.2*reach,stride:reach,twoHands:true};
+    }
+    if (work.motion==='fire') {
+      const push = reduced ? .55 : heat<.3 ? workEase(heat,.02,.23) : .74+.26*Math.cos(heat*4*Math.PI);
+      return { lean:.18*push,drop:1.2*push,tilt:-.13*push,stride:push,push,twoHands:true };
+    }
+    const dip = final ? workEase(t,.45,quenchContact) : 0;
+    const lift = reduced ? 0 : workEase(t,0,.2)-workEase(t,.2,hammerContact);
+    const hit = reduced ? 0 : workEase(t,.21,hammerContact)-workEase(t,.42,.8);
+    const recoil = reduced ? 0 : Math.sin(Math.PI*workEase(t,hammerContact,.55));
+    return { lean:.21*hit-.13*lift+.16*dip,drop:hit+dip-.6*lift,tilt:.1*lift-.12*hit,
+      stride:1.35*(lift+hit+dip),twoHands:true,dip,hit,recoil,raised:lift };
+  }
+  function drawKilnTool(g,c,team,pose,work) {
+    const { push } = pose, { heat,final,t,reachX,reachY } = work.station;
+    const pull = final ? workEase(t,.08,.36) : 0;
+    const feed = push*(1-pull);
+    const hx = 4+2.6*feed, hy = -4.5-1.6*feed;
+    const dx = reachX-7.6, dy = 4.1-reachY;
+    const length = Math.hypot(dx,dy);
+    const angle = mix(.13,Math.atan2(dy,dx),feed);
+    const tipX = hx+length*Math.cos(angle), tipY = hy+length*Math.sin(angle);
+    const skin = complexion[c.appearance.skin];
+    drawWorkingArm(g,c,team,pose,1,hx,hy);
+    drawWorkingArm(g,c,team,pose,-1,hx-3,hy+1);
+    buildingBeam(g,hx-4,hy+1,tipX,tipY,2.1);
+    inkOval(g,skin,hx,hy,1.55,1.55,true);
+    inkOval(g,skin,hx-3,hy+1,1.45,1.45,true);
+    g.save();
+    g.translate(tipX,tipY);
+    g.rotate(-.08+.68*workEase(heat,.14,.24)-.65*workEase(heat,.24,.35));
+    inkShape(g,fireShovel,'#566379');
+    const ore = foundryColors[work.metal];
+    for (let i=0;i<2;i++) {
+      const roll = workEase(heat,.13+i*.04,.21+i*.04);
+      if (roll>=1) continue;
+      g.save();
+      g.translate(-2+i*4+roll*4,-2.8+roll*2);
+      g.scale(.64,.69);
+      inkShape(g,rubble,ore[0]);
+      inkShape(g,rubbleFacet,ore[1],null);
+      g.restore();
+    }
+    g.restore();
+  }
+  function drawTongs(g,hx,hy,x,y) {
+    const length = Math.hypot(x-hx,y-hy);
+    g.save();
+    g.translate(hx,hy);
+    g.rotate(Math.atan2(y-hy,x-hx));
+    g.lineCap = g.lineJoin = 'round';
+    for (const sign of [-1,1]) {
+      g.beginPath();
+      g.moveTo(-2,sign*1.35);
+      g.lineTo(length*.57,0);
+      g.lineTo(length-2,-sign*2.35);
+      g.lineTo(length,-sign*1.6);
+      g.lineWidth=2.4; g.strokeStyle=contour; g.stroke();
+      g.lineWidth=1.08; g.strokeStyle='#a5bacc'; g.stroke();
+    }
+    inkOval(g,'#ffd583',length*.57,0,1.08,1.08,true);
+    g.restore();
+  }
+  function drawSmith(g,c,team,pose,work,cx,cy,reduced) {
+    const { small,vertical,heat,t,final,approach,reachX,reachY } = work.station;
+    const { dip,raised,hit,recoil } = pose;
+    const skin = complexion[c.appearance.skin];
+    const face = tableTopY-(story() && (small || vertical) ? 9.5 : 12);
+    const top = cy+face;
+    const bucketX = cx+work.station.bathX, bucketY = cy+work.station.bathY;
+    const cool = final ? workEase(t,quenchContact,gearRelease) : 0;
+    const age = t-hammerContact;
+    const gripX = 3.25+dip*1.7, gripY = -4.4+3*dip;
+    drawWorkingArm(g,c,team,{...pose,sx:-1.6},-1,gripX,gripY);
+    inkOval(g,skin,gripX,gripY,1.65,1.65,true);
+    if (!final || t<gearRelease) {
+      const x = mix(mix(12,cx,approach),bucketX,dip);
+      const y = mix(mix(-7,top,approach),bucketY,dip)-Math.sin(dip*Math.PI)*4;
+      const shape = forgeShapes[C.equipment[work.gear]?.family==='staff' ? 'staff' : work.gear] ?? ingot;
+      const size = .64+.36*heat;
+      drawTongs(g,gripX,gripY,x-4.8*size,y);
+      g.save();
+      g.translate(x,y);
+      lampGlow(g,0,0,13,(.36+hit*.27)*(1-cool));
+      g.scale(size,1-.28*heat);
+      if (heat<.45) hotIngot(g,work.metal,0);
+      else {
+        inkShape(g,shape,cool>.58 ? foundryColors[work.metal][0] : '#f97229');
+        g.scale(.84,.5);
+        inkShape(g,shape,cool>.58 ? foundryColors[work.metal][1] : '#fff19b',null);
+      }
+      g.restore();
+    }
+    if (final && t>=quenchContact && !reduced) {
+      const steam = (t-quenchContact)/(1-quenchContact);
+      g.save();
+      g.translate(bucketX,bucketY);
+      g.globalAlpha *= 1-steam*steam;
+      inkOval(g,'#aefff5',0,1.6,6.6,1.1);
+      for (let i=-1;i<=1;i++) {
+        g.save();
+        g.translate(i*(3+steam*4),-steam*(i ? 10 : 16));
+        g.scale(1+steam,.35+steam);
+        inkShape(g,steamCurl,null,'#fff6dd');
+        g.restore();
+      }
+      g.restore();
+    }
+    // Aim the flat face of the hammer at the blank, including on a rotated bench.
+    const strikeY = reachY<0 ? -6.2 : -11.2;
+    const hx = 6.4+1.6*hit+.6*raised-.45*recoil, hy = -5.7-7.1*raised+(strikeY+5.7)*hit-recoil;
+    const dx = reachX-8, dy = face-1-reachY-strikeY;
+    const length = Math.hypot(dx,dy);
+    const impact = Math.atan2(dy,dx)-Math.asin(3.4/length);
+    const rest = reachY<0 ? -.38 : -1.38;
+    const angle = mix(mix(rest,-1.75,raised),impact,hit)-recoil*.23;
+    drawWorkingArm(g,c,team,{...pose,sy:-7.5-1.4*raised},1,hx,hy);
+    g.save();
+    g.translate(hx,hy);
+    g.rotate(angle);
+    drawWorkTool(g,'hammer',Math.sqrt(length*length-3.4*3.4));
+    g.restore();
+    inkOval(g,skin,hx,hy,1.65,1.65,true);
+    if (!reduced && age>=0 && age<.29) {
+      g.save();
+      g.translate(cx,top);
+      drawSparks(g,age,sparkColors);
+      g.restore();
+    }
+  }
+  function drawWorkPose(g,c,x,y,facing,work,pose,team,reduced) {
     const { hx, hy, angle, twoHands, tool } = pose;
     g.save();
     g.translate(x,y); g.scale(facing,1);
-    if (!tool) {
+    if (work.station) {
+      const cx = (work.station.x-x)*facing, cy = work.station.y-y;
+      if (work.motion==='fire') drawKilnTool(g,c,team,pose,work);
+      else if (work.motion==='steam') drawCook(g,c,team,pose,work,cx,cy);
+      else drawSmith(g,c,team,pose,work,cx,cy,reduced);
+    } else if (!tool) {
       drawWorkingArm(g,c,team,pose,1,hx,hy);
       drawFieldHand(g,c,work,pose);
     } else {
@@ -3681,6 +4638,9 @@
   const slingPocket = new Path2D('M2-3Q5-5 7-2L6 .5Q3 1 2-3Z');
   const healerStaff = new Path2D('M-11 .2-9.5-1.05 5.2-1.2 6.7-3.9 9.5-4.15 11.6-1.75 11.35 1.7 7.8 3.05 5 1.2-10.6 1.05Z');
   const staffGem = new Path2D('M6.85-.85 8.45-2.6 10-1.55 9.7.7 8.1 1.25Z');
+  const towerRim = new Path2D('M-5.8-6Q0-9 5.8-6L5 3Q4 6 0 8Q-4 6-5 3Z');
+  const towerFace = new Path2D('M-4.1-4.7Q0-6.7 4.1-4.7L3.4 2Q3 4 0 6Q-3 4-3.4 2Z');
+  const sunCrown = new Path2D('M4-1L6-5 7-3 10-5 10-2 13 0 10 1 10 4 7 2 6 4 4 1Z');
   function gearMark(g, kind, x, y, size = 1, angle = -.52) {
     g.save();
     g.translate(x, y);
@@ -3692,21 +4652,27 @@
     } else if (slot === 'head' || slot === 'torso') {
       g.translate(0, slot === 'head' ? 5 : 3);
       illustration.apparel(g, kind);
+    } else if (kind === 'towerShield') {
+      inkMaterial(g,towerRim,'#afc1d3');
+      inkShape(g,towerFace,'#325977');
+      inkShape(g,shieldRivet,'#ffd680','#8a562c');
+      inkOval(g,'#ffe5ac',0,2,1.15,1.15,true);
     } else if (kind === 'buckler') {
       inkOval(g, '#d1a775', 0, 0, 5.5, 5, true);
       inkOval(g, '#4e7880', 0, 0, 4.1, 3.8);
       inkOval(g, '#c0d7cf', 0, -.4, 1.7, 1.55, true);
       inkOval(g, '#f2db9e', -3.5, -2.4, .5, .5);
       inkOval(g, '#f2db9e', 3.6, 2.35, .5, .5);
-    } else if (kind === 'sling') {
+    } else if (kind === 'sling' || kind==='warSling') {
       g.rotate(angle);
-      inkShape(g, slingCords, null, '#d7b181');
-      inkShape(g, slingPocket, '#79503c');
+      inkShape(g, slingCords, null, kind==='warSling' ? '#e37a49' : '#d7b181');
+      inkShape(g, slingPocket, kind==='warSling' ? '#718fae' : '#79503c');
       inkOval(g, '#c6cfc5', 4.7, -2.3, 1.3, 1.05, true);
-    } else if (kind === 'staff') {
+    } else if (kind === 'staff' || C.equipment[kind]?.family==='staff') {
       g.rotate(angle);
-      inkMaterial(g, healerStaff, '#bd8547');
-      inkShape(g, staffGem, '#77ffdc', '#215768');
+      inkMaterial(g, healerStaff, kind==='willowStaff' ? '#97683b' : '#bd8547');
+      if (kind==='sunStaff') inkShape(g,sunCrown,'#ffc056');
+      inkShape(g, staffGem, kind==='willowStaff' ? '#a4cd77' : '#77ffdc', '#215768');
     } else {
       g.rotate(angle);
       rect(g, inkEdge, -8, -1.3, 14, 2.6);
@@ -3723,7 +4689,7 @@
     canvas.setAttribute('aria-hidden', 'true');
     const g = canvas.getContext('2d');
     g.setTransform(3.35, 0, 0, 3.35, 36, 36);
-    gearMark(g, kind, 0, 0, ['staff','pike'].includes(kind) ? .94 : 1.17);
+    gearMark(g, kind, 0, 0, C.equipment[kind]?.role==='heal' ? .85 : kind==='pike' ? .94 : 1.17);
     return canvas;
   }
   function outfitPreview(c, weather, team = C.neutralColor) {
@@ -3786,7 +4752,7 @@
   const foldedLining = new Path2D('M-8.1.7Q-2.6.5 1.8-2.2L7.8-.9 7.5 1.7 4.1 3.9-5.6 3.65Z');
   const foldedCollar = new Path2D('M-5.5-3.1-.65-5.35 3.25-4.35.5-2.2-.9-.45-2.75-2.1Z');
   const foldedStrap = new Path2D('M-1.8-5.4.4-6.1 2.4-3.3 1.9 3.9.4 4.5-1.1 1.8-.5-2.4Z');
-  function drawCargo(g, s, item, x, y, count, ink) {
+  function drawCargo(g, s, item, x, y, count, ink, held = false) {
     g.save();
     g.translate(x, y);
     const cargoArt = cargoIllustrations[item.key];
@@ -3798,15 +4764,15 @@
       drawSettlerBody(g, person, false, wardrobeLayer(s.weather), s.color);
       if (count) drawDeathBadge(g);
     } else if (gear) {
-      objectShadow(g, 0, 3.8, 7.5, 2);
+      if (!held) objectShadow(g, 0, 3.8, 7.5, 2);
       gearMark(g, gear, 0, 0);
     } else if (carcass) {
-      inkOval(g, '#25282166', 0, 2, 8, 2);
+      if (!held) inkOval(g, '#25282166', 0, 2, 8, 2);
       g.save(); g.rotate(Math.PI - .13); g.scale(.62, .57);
-      animalShape(g, carcass.kind, 0, ink);
+      animalShape(g, carcass.kind, 0, ink, held);
       g.restore();
     } else if (item.key === 'food') {
-      objectShadow(g, 0, 4, 8, 2.3);
+      if (!held) objectShadow(g, 0, 4, 8, 2.3);
       inkMaterial(g, provisionCrate, story() ? illustration.ramp(g,-6,-3,9,7,'#ffcb74','#c27335','#864335') : '#b78c5c');
       inkShape(g, provisionSlats, null, '#664c3a');
       inkOval(g, '#d4a84e', -1, -6.2, 2.5, 1.8, true);
@@ -3817,19 +4783,19 @@
         inkOval(g,'#68973d',-3.85,-7.5,1.56,.84);
       }
     } else if (item.key === 'meds') {
-      objectShadow(g, 0, 4, 8, 2.3);
+      if (!held) objectShadow(g, 0, 4, 8, 2.3);
       inkMaterial(g, medicineSatchel, '#eadcbe');
       inkShape(g, medicineFold, null, '#a08a6b');
       inkShape(g, medicineMark, null, '#d3363c');
     } else if (item.key === 'clothing') {
-      objectShadow(g, 0, 4, 8, 2.4);
+      if (!held) objectShadow(g, 0, 4, 8, 2.4);
       inkMaterial(g, foldedCoat, '#776476');
       inkShape(g, foldedLining, '#c0a184', '#655144');
       inkShape(g, foldedCollar, '#b29b8d', '#655144');
       inkShape(g, foldedStrap, '#725138', '#49372f');
       inkOval(g, '#d2ad71', .65, .05, 1.2, .85, true);
     } else if (Object.hasOwn(C.meats, item.key)) {
-      inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
+      if (!held) inkOval(g, '#25282165', 0, 3.2, 7.8, 2);
       inkShape(g, meatCut, '#ad5e4b');
       inkShape(g, meatMarbling, null, '#eed1aa');
     } else if (item.key === 'jerky') {
@@ -3852,7 +4818,7 @@
       inkShape(g, milkPail, '#a78b63');
       inkOval(g, '#ebe5c9', 0, -2, 4.9, 1.5, true);
     } else if (item.key === 'wood') {
-      objectShadow(g, 0, 4, 8, 2.3);
+      if (!held) objectShadow(g, 0, 4, 8, 2.3);
       inkMaterial(g, logBundle, story() ? illustration.ramp(g,-4,-5,2,9,'#e69740','#b5642d','#743333') : '#a5704e');
       inkShape(g, logEnds, null, '#6d4937');
       for (const [px, py] of [[4,-2], [4,2], [-.2,.1]]) {
@@ -3860,7 +4826,7 @@
         inkOval(g, '#9d6e4a', px, py, .6, .48);
       }
     } else if (cargoArt) {
-      objectShadow(g, 0, 4, 8, 2.3);
+      if (!held) objectShadow(g, 0, 4, 8, 2.3);
       for (const [i, [fill, shape, outline]] of cargoArt.entries()) {
         if (i === 0) inkMaterial(g, shape, fill);
         else inkShape(g, shape, fill, outline ?? null);
@@ -3879,16 +4845,276 @@
     }
     g.restore();
   }
-  function drawHeldCargo(g, s, c, x, y, facing, eating, timestamp, reduced, ink) {
-    if (!eating || c.carry.key !== 'meal') {
-      drawCargo(g, s, c.carry, x + facing * 4, y - 2, false, ink);
-      return;
+  const pickupAt = .32;
+  // A builder can start swinging in the same tick as the last delivery.
+  const deliveryContact = transfer => transfer === 'site' ? .16 : 1-pickupAt;
+  function cargoFrame(s, seats, activities, phase) {
+    const loads = new Map(), piles = seats.flatMap(seat => [...seat.piles, ...seat.stacks]);
+    for (const seat of seats) for (const c of seat.colonists) {
+      if (c.task?.job !== 'install' || !c.task.moving || c.dead) continue;
+      const pos = c.task.pos, tile = s.tiles[pos];
+      loads.set(c.id,{ item:{ type:tile.type, rotation:tile.rotation ?? 0, cells:C.buildingCells(s,pos) }, held:true });
     }
-    const bite = reduced || Math.floor(timestamp / 180) % 2 === 1;
+    if (phase>=1) return { loads, piles };
+    for (const activity of activities) {
+      // Only remove the new portions. The cook may have topped up a pile
+      // which already held dishes, or filled two piles with one batch.
+      if (activity.servings && phase<serveContact) for (const serving of activity.servings) {
+        const i = piles.findIndex(p=>p.pos===serving.pos && p.key==='meal');
+        if (i<0) continue;
+        const amount = piles[i].amount-serving.amount;
+        if (amount>0) piles[i]={...piles[i],amount};
+        else piles.splice(i,1);
+      }
+      if (!activity.transfer) continue;
+      const { actor, item, pos, job, transfer } = activity;
+      const lift = job === 'haul';
+      const previous = loads.get(actor);
+      // A backhaul picks up a second load just after setting down the first.
+      const backhaul = lift && previous?.placing;
+      const at = lift ? (backhaul ? .79 : pickupAt) : deliveryContact(transfer);
+      const held = lift ? phase>=at : phase<at;
+      if (phase<at && (transfer==='pile' || transfer==='stack')) {
+        const index = piles.findIndex(pile => pile.pos===pos && pile.key===item.key);
+        const pile = piles[index];
+        const amount = (pile?.amount ?? 0) + (lift ? item.amount : -item.amount);
+        if (index<0 && amount>0) piles.push({ ...item, pos });
+        else if (index>=0 && amount<=0) piles.splice(index,1);
+        else if (index>=0) piles[index] = { ...pile, amount };
+      }
+      if (backhaul && phase<.7 || lift && previous?.lifting) continue;
+      const release = transfer==='site' ? .23 : 1;
+      if (!lift && phase>=release) continue;
+      const time = lift ? (phase-at)/(1-at) : (at-phase)/at;
+      const height = workEase(time,0,.8);
+      const bend = held ? 1-height : lift ? workEase(phase,backhaul ? .7 : 0,at) : 1-workEase(phase,at,release);
+      const aim = item.cells?.reduce((near,cell) =>
+        C.distance(activity.origin,cell)<C.distance(activity.origin,near) ? cell : near, pos) ?? pos;
+      loads.set(actor,{ item, held, height, bend, lifting:lift, placing:!lift,
+        pos:aim, site:transfer==='site' && held ? pos : undefined });
+    }
+    return { loads, piles };
+  }
+  const basketHandle = new Path2D('M-5 0Q-5-9 0-9Q5-9 5 0');
+  const basketLight = new Path2D('M-5 0Q-5-7-2-8');
+  const basketWeave = new Path2D('M-5 1H5M-4.5 3H4.5M-3-.5L-2 4M2-.5L1.5 4');
+  const basketKeys = new Set(['berries','grain','greens','roots']);
+  const heavyKeys = new Set(['stone','blocks','copperOre','ironOre','iron','copper']);
+  function harvestBasket(g,s,item,ink) {
     g.save();
-    g.translate(x + facing * (bite ? 4 : 6), y - (bite ? 8 : 3));
-    g.scale(.67, .67);
-    drawCargo(g, s, c.carry, 0, 0, false, ink);
+    g.scale(.75,.75);
+    drawCargo(g,s,item,0,-1,false,ink,true);
+    g.restore();
+    inkMaterial(g,berryBasket,'#bf8146');
+    inkShape(g,basketWeave,null,'#75462e');
+    rect(g,'#ffcb71',-5.3,-1,10.6,1.1);
+    inkShape(g,basketHandle,null,'#523321');
+    inkShape(g,basketLight,null,'#f1bb66');
+  }
+  function shoulderTimber(g,amount) {
+    for (const [x,y] of (amount>1 ? [[-1,-1.7],[1,1.65]] : [[0,0]])) {
+      buildingBeam(g,x-10,y,x+9,y,3.8);
+      inkOval(g,'#ffca78',x+9,y,1.85,1.9,true);
+      inkOval(g,'#a25c32',x+9,y,.74,.85);
+    }
+    if (amount>1) {
+      rect(g,'#50342c',-4,-3.6,2.4,7.2);
+      rect(g,'#ffcd89',-3.5,-3.4,.84,6.8);
+    }
+  }
+  // Solve the elbow from the shoulder and grip. A passing load can be
+  // farther away than the arm reaches, especially on a multi-cell bench.
+  function carrierArm(g,c,team,side,lean,drop,gripX,gripY) {
+    const sx = side*4*Math.cos(lean)+7*Math.sin(lean);
+    const sy = side*4*Math.sin(lean)-7*Math.cos(lean)+drop;
+    const dx = gripX-sx, dy = gripY-sy, distance = Math.max(.001,Math.hypot(dx,dy));
+    const span = Math.min(7,distance), ux = dx/distance, uy = dy/distance;
+    const curve = Math.sqrt(3.6**2-(span/2)**2)*(side<0 ? -1 : 1);
+    const elbowX = sx+ux*span/2-uy*curve, elbowY = sy+uy*span/2+ux*curve;
+    const hx = sx+ux*span, hy = sy+uy*span;
+    drawWorkingArm(g,c,team,{sx,sy,elbowX,elbowY},side,hx,hy);
+    return [hx,hy];
+  }
+  function drawCarrier(g,s,c,x,y,facing,frame,motion,load,layer,team,ink) {
+    const { item, held=true, height=1, bend=0, pos=c.pos } = load;
+    const { key, cells } = item;
+    const timber = key==='wood', basket = basketKeys.has(key), animal = C.carcasses[key];
+    const drag = animal && animal.kind!=='rabbit';
+    const heavy = cells || heavyKeys.has(key) || timber || drag || key==='food';
+    const cycle = heavy ? frame*1.5 : frame;
+    const swing = Math.sin(cycle), bounce = Math.sin(cycle)**2;
+    const lean = mix(drag ? .25 : timber ? .1 : heavy ? -.14 : -.055, .38, bend);
+    const drop = bend*3.1 + (heavy ? .55 : 0) - bounce*.42;
+    const rig = { team, twoHands:true, tilt:-lean*.5, drop, stepSize:heavy ? .65 : .92 };
+    // Leave room for the pile at the worker's feet during the handoff.
+    const back = (pos===c.pos ? 7.8 : pos%W===c.pos%W ? 0 : -7.5)*bend;
+    const up = (pos===c.pos ? 3.6 : 8*Math.sign(Math.floor(c.pos/W)-Math.floor(pos/W)))*bend;
+    x -= facing*back; y -= up;
+    if (drag && held) {
+      g.save();
+      g.translate(x,y); g.scale(facing,1);
+      const from = motion.cells[motion.segment], to = motion.cells[motion.segment+1] ?? from;
+      const trail = Math.sign(Math.floor(from/W)-Math.floor(to/W));
+      const tx = mix((pos%W-c.pos%W)*T*facing+back,trail ? -12 : -19.5,height);
+      const ty = mix((Math.floor(pos/W)-Math.floor(c.pos/W))*T-2+up,1.3+bounce*.55+trail*13,height);
+      g.save();
+      g.translate(tx,ty); g.rotate(.06*swing);
+      g.scale(-1.15,1.15);
+      drawCargo(g,s,item,0,0,false,ink);
+      g.restore();
+      if (height>.4) {
+        g.beginPath();
+        g.moveTo(tx+6,ty); g.quadraticCurveTo(-10,1.5,-7,-2.5);
+        g.lineWidth=2; g.strokeStyle=contour; g.stroke();
+        g.lineWidth=.9; g.strokeStyle='#e7ae68'; g.stroke();
+      }
+      g.restore();
+    }
+    drawSettler(g,c,x,y,cycle,facing,false,false,lean,true,layer,story(),rig);
+    g.save();
+    g.translate(x,y); g.scale(facing,1);
+    const vertical = cells && cells.length>1 && cells[0]%W===cells[1]%W;
+    const centerX = timber ? -3.4 : basket ? 8 : vertical ? 7 : 3.6;
+    const centerY = (timber ? -7.6 : basket ? .4 : -4.7) - bounce*.65;
+    const gripX = mix(5.5,centerX,height), gripY = mix(1.6,centerY,height);
+    const hands = [];
+    if (drag) {
+      hands.push(carrierArm(g,c,team,-1,lean,drop,mix(1,-7,height),mix(1,-2.5,height)));
+      hands.push(carrierArm(g,c,team,1,lean,drop,8+1.6*swing,-2+drop));
+    } else if (basket) {
+      hands.push(carrierArm(g,c,team,-1,lean,drop,-5.5-swing*2,-1+drop));
+      hands.push(carrierArm(g,c,team,1,lean,drop,gripX,gripY-7.3*height));
+    } else {
+      const span = timber ? 5.7 : vertical ? 2.5 : 4.3;
+      const support = timber ? 2.1 : 2.5;
+      for (const side of [-1,1]) hands.push(carrierArm(g,c,team,side,lean,drop,
+        gripX+side*span+(timber ? 1.8*height : 0),gripY+(support+(timber ? side*1.6 : 0))*height));
+    }
+    if (held && !drag) {
+      // Move from the actual source coordinates into the grip, then follow
+      // the feet. Furniture stays in world orientation when the worker turns.
+      const first = cells?.[0] ?? pos, last = cells?.at(-1) ?? pos;
+      const gx = ((first%W+last%W)/2-c.pos%W)*T*facing+back;
+      const gy = ((Math.floor(first/W)+Math.floor(last/W))/2-Math.floor(c.pos/W))*T-(cells ? 3 : 2)+up;
+      const close = workEase(height,0,.68);
+      g.save();
+      g.translate(mix(gx,gripX,close),mix(gy,gripY,close));
+      if (cells) {
+        const scale = mix(1,Math.min(.76,(vertical ? 18 : 24)/(cells.length*T)),close);
+        g.scale(facing*scale,scale);
+        const ox = (first%W-last%W-1)*T/2, oy = (Math.floor(first/W)-Math.floor(last/W)-1)*T/2;
+        if (cells.length>1) drawSizedBuilding(g,ox,oy,item.type,item.rotation,cells.length,ink,false);
+        else projectArt(g,ox,oy,item.type,item.rotation,ink);
+      } else if (basket) {
+        g.translate(0,-7.3); g.rotate(.22*swing); g.translate(0,7.3);
+        g.scale(.85,.85);
+        harvestBasket(g,s,item,ink);
+      } else if (timber) {
+        g.rotate(.32*height+.045*swing);
+        shoulderTimber(g,item.amount);
+      } else {
+        const scale = mix(1,animal ? 1.06 : .78,height);
+        g.rotate(swing*(heavy ? .04 : .1));
+        g.scale(scale,scale);
+        drawCargo(g,s,item,0,0,false,ink,true);
+      }
+      g.restore();
+    }
+    for (const [hx,hy] of hands) inkOval(g,complexion[c.appearance.skin],hx,hy,1.6,1.45,true);
+    g.restore();
+  }
+  function drawPortion(g,x,y,scale,full) {
+    g.save();
+    g.translate(x,y);
+    g.scale(scale,scale);
+    inkShape(g,mealBowl,'#b66039');
+    inkOval(g,'#ffdea2',0,-1.5,6.85,2.77,true);
+    inkOval(g,'#62352a',0,-1.5,5.95,2.14);
+    if (full>0) {
+      inkOval(g,'#f0cb80',0,-.55-full,5.8*Math.sqrt(full),1.98*full);
+      if (full>.32) inkOval(g,'#759248',-1.6,-1.6,1.1,.68);
+      if (full>.65) inkOval(g,'#bf482f',2,-1,1,.76);
+    }
+    g.restore();
+  }
+  // Keep the last bite on screen after eatWork has consumed the bowl.
+  // A diner still waiting for company has a full bowl and never takes a bite.
+  function diningFrame(s,seats,activities,reduced) {
+    const diners = new Map(), tables = new Map();
+    if (!reduced) for (const work of activities) if (work.job==='eat') {
+      diners.set(work.actor,{pos:work.pos,ground:work.ground,finish:true});
+    }
+    for (const seat of seats) for (const c of seat.colonists) {
+      if (c.task?.job==='eat' && c.task.eating && c.carry?.key==='meal' && !c.task.path.length) {
+        diners.set(c.id,{pos:c.task.pos,ground:c.task.ground,waiting:!!c.task.tableWait});
+      }
+      const diner = diners.get(c.id);
+      if (!diner || diner.ground || s.tiles[diner.pos]?.type!=='table' || s.tiles[c.pos]?.type!=='bench') continue;
+      diner.seated = true;
+      const guests = tables.get(diner.pos) ?? [];
+      guests.push(c);
+      tables.set(diner.pos,guests);
+    }
+    for (const guests of tables.values()) for (const c of guests) {
+      const diner = diners.get(c.id);
+      const other = guests.find(p=>p!==c && p.pos!==c.pos);
+      if (!other) continue;
+      diner.partner = other.pos;
+      diner.reply = c.id>other.id;
+      diner.laugh = !c.sick && (s.tick+c.id+other.id)%3===0;
+    }
+    return diners;
+  }
+  function drawDiner(g,c,x,y,facing,diner,phase,reduced,layer,team) {
+    const {seated,finish,waiting,partner,reply} = diner;
+    const t = reduced ? .55 : phase;
+    const sit = !seated ? 0 : finish ? 1-workEase(t,.83,1) : waiting || reduced ? 1 : workEase(t,0,.32);
+    const pulse = (a,b,d,e) => workEase(t,a,b)-workEase(t,d,e);
+    const talk = partner==null || reduced ? 0 : finish ? pulse(.29,.34,.4,.46) :
+      reply ? pulse(.52,.61,.77,.9) : pulse(.19,.28,.44,.53);
+    const laugh = diner.laugh && talk>.38;
+    const bite = finish ? pulse(0,.17,.24,.35)+pulse(.38,.54,.61,.7) : 0;
+    const wipe = finish ? pulse(.7,.77,.84,.92) : 0;
+    const release = finish ? workEase(t,.76,.93) : 0;
+    const full = finish ? 1-.46*workEase(t,.13,.22)-.54*workEase(t,.5,.59) : 1;
+    const lean = .12*bite-.09*talk+.1*wipe;
+    const drop = laugh ? -.85*Math.sin(t*56)**2 : 0;
+    const rig = {team,twoHands:true,sit,drop,laugh,blink:bite>.92,tilt:.08*bite-.15*talk};
+    drawSettler(g,c,x,y,0,facing,false,seated,lean,true,layer,story(),rig);
+    g.save();
+    g.translate(x,y); g.scale(facing,1);
+    const body = 3*sit+drop;
+    const brace = finish || waiting || reduced ? 1 : workEase(t,.07,.45);
+    const bx = 5.2-.65*bite, by = body-3.85-1.85*brace-.55*bite;
+    const skin = complexion[c.appearance.skin];
+    const lx = mix(bx-4,-4,release), ly = mix(by+1.6,body-2,release);
+    drawWorkingArm(g,c,team,{lean,drop:body,elbowX:-4.3,elbowY:body-3.5},-1,lx,ly);
+    const handX = mix(mix(9.4,7.8,bite),2.4+Math.sin(30*t),wipe);
+    const handY = body-6.7-2.95*bite-1.35*talk;
+    const hx = mix(handX,5,release), hy = mix(mix(handY,body-10.7,wipe),body-2,release);
+    drawWorkingArm(g,c,team,{lean,drop:body,elbowX:7.1,elbowY:body-3.9-2.6*(bite+wipe)},1,hx,hy);
+    if (release<1) {
+      g.save(); g.globalAlpha *= 1-release;
+      drawPortion(g,bx,by,.76,full);
+      g.restore();
+    }
+    inkOval(g,skin,lx,ly,1.56,1.46,true);
+    if (!waiting && (!finish || t<.7)) {
+      const tipX = mix(bx,2.1+lean*11,bite), tipY = mix(by-1,body-11.05,bite);
+      g.beginPath(); g.moveTo(hx+.7,hy-.5); g.lineTo(tipX,tipY);
+      g.lineCap='round'; g.strokeStyle=contour; g.lineWidth=2.1; g.stroke();
+      g.strokeStyle='#edbe7e'; g.lineWidth=.9; g.stroke();
+      inkOval(g,bite>.12?'#ffd36d':'#cc874a',tipX,tipY,1.5,.9,true);
+    }
+    inkOval(g,skin,hx,hy,1.56,1.46,true);
+    if (talk>.12) {
+      g.globalAlpha *= talk;
+      const count = laugh ? 3 : 2;
+      for (let i=0;i<count;i++) {
+        const px=9+i*3, py=body-16-1.2*Math.sin(i+t*24);
+        inkOval(g,laugh?'#ffda79':'#fff3cf',px,py,1.23,1.23,true);
+      }
+    }
     g.restore();
   }
   function attackAngle(from, to, facing = 1) {
@@ -3901,7 +5127,7 @@
     const {ready=0,drive=0,follow=0,step=0,spin=0,event}=track?.attack ?? {};
     const guard=track?.guard ?? 0, hurt=track?.hurt ?? 0;
     const dx=Math.cos(angle), dy=Math.sin(angle);
-    const sling=c.gear==='sling', staff=c.gear==='staff', pike=c.gear==='pike';
+    const sling=C.weaponKind(c)==='sling', staff=C.weaponKind(c)==='staff', pike=C.weaponKind(c)==='pike';
     const ranged=sling && event?.sling!==false || staff && (event?.staff || event?.kind==='staffReady');
     const reach=step*(ranged ? 1.8 : pike ? 5 : 4.2)-ready*1.9;
     const bend=(.19*drive-.15*ready+.065*follow)*Math.abs(dx) + .09*guard + (track?.dx ?? 0)*.036*facing;
@@ -3924,8 +5150,8 @@
       g.lineWidth=2.7; g.strokeStyle=armColor(c,team); g.stroke();
       g.translate(hx,hy);
       if (staff) {
-        const a=-Math.PI/2+facing*(.15-.43*ready+.88*drive);
-        gearMark(g,'staff',0,0,.92,a);
+        const a=-Math.PI/2+facing*(.42-.27*ready+.7*drive);
+        gearMark(g,c.gear,0,0,.92,a);
         if (ready) inkOval(g,'#acffdbab',8*Math.cos(a),8*Math.sin(a),2.3+ready,2.3+ready);
       } else if (sling) {
         const a=angle+facing*(-2.6*ready+.88*follow+spin);
@@ -3933,8 +5159,8 @@
         g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(4,-2,8.5,-1);
         g.quadraticCurveTo(6,1.9+3*drive,0,.5);
         g.lineWidth=2.5; g.strokeStyle=contour; g.stroke();
-        g.lineWidth=1.1; g.strokeStyle='#edbf86'; g.stroke();
-        inkOval(g,'#976443',8.4,-.8,2.6,1.55,true);
+        g.lineWidth=1.1; g.strokeStyle=c.gear==='warSling' ? '#e37a49' : '#edbf86'; g.stroke();
+        inkOval(g,c.gear==='warSling' ? '#718fae' : '#976443',8.4,-.8,2.6,1.55,true);
         if (drive<.93 && follow<.03) inkOval(g,'#b3c9cc',8.3,-1.7,1.65,1.4,true);
       } else {
         g.rotate(armAngle);
@@ -3953,9 +5179,9 @@
     if (behind) paintArm();
     drawSettler(g,c,px,py,frame,facing,false,false,bend,true,layer,story(),rig);
     if (!behind) paintArm();
-    if (c.gear==='buckler') {
+    if (C.weaponKind(c)==='buckler') {
       const a=track?.guardAngle ?? angle;
-      gearMark(g,'buckler',px+facing*3.8+Math.cos(a)*guard*5,py-3.5+guard*(4*Math.sin(a)-3),.82+.24*guard);
+      gearMark(g,c.gear,px+facing*3.8+Math.cos(a)*guard*5,py-3.5+guard*(4*Math.sin(a)-3),.82+.24*guard);
     }
   }
 
@@ -4082,6 +5308,44 @@
   function signalAge(event, timestamp) {
     return event.motion ? Battle.sinceHit(event,timestamp) : (timestamp-event.start)/C.gameTimeScale;
   }
+  const dustWisp = new Path2D('M-3.8 0Q-1.6-.3-1-1.4Q.2-3.7 2-2.2Q4.6-2.1 3.8-.5Q2.7.7-3.8 0Z');
+  const dustCrest = new Path2D('M-1.7-1Q.1-4 1.9-2.1Q.4-2.6-.2-1.6Z');
+  const brushFleck = new Path2D('M-1.9.4Q-.2-1.4 1.3-.7Q2.1.1 1 .6Q-.1 1-1.9.4Z');
+  function drawDeliveryDust(g,x,y,t) {
+    // Keep the contact low and leave the count in the middle of the pile clear.
+    const spread = 1-(1-t)**3;
+    for (const side of [-1,1]) {
+      const size = (side<0 ? .86 : 1)*(.52+.75*spread);
+      g.save();
+      g.globalAlpha *= .9*(1-workEase(t,.2,1));
+      g.translate(x+side*(7+4.4*spread),y+6.6-t*(side<0 ? 2.4 : 1.8));
+      g.scale(side*size,size);
+      inkShape(g,dustWisp,'#574153bb',null);
+      g.translate(0,-.68);
+      inkShape(g,dustWisp,'#e1bd89',null);
+      inkShape(g,dustCrest,'#fff0c1',null);
+      g.translate(1+2*t,-2-2.6*Math.sin(Math.PI*t));
+      g.rotate(t-.65);
+      g.scale(.56,.68);
+      inkShape(g,brushFleck,'#ffe7b4',null);
+      g.restore();
+    }
+  }
+  function drawWorkFlecks(g,x,y,color,t,count) {
+    g.save();
+    g.globalAlpha *= 1-workEase(t,.12,1);
+    for (let i=0;i<count;i++) {
+      const angle = i*2.4;
+      const radius = 3+(1-(1-t)**2)*(5+i%3*2);
+      g.save();
+      g.translate(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius*.6-12*t+9*t*t);
+      g.rotate(angle+t*1.3);
+      g.scale(1-.45*t,1-.6*t);
+      inkShape(g,brushFleck,color,'#49304469');
+      g.restore();
+    }
+    g.restore();
+  }
   function drawWorkEffect(g, event, timestamp, reduced, point) {
     const { kind, pos, also, start } = event;
     const age = timestamp - start;
@@ -4134,14 +5398,10 @@
         rect(g, '#e0bb83', x + dx + 3, y - rise + Math.abs(dx) / 2, 2, 3);
       }
     }
-    const t = age / 490;
-    if (!signal && !reduced && t < 1 && (!event.axe || kind === 'wood' || kind === 'bonus')) {
-      g.globalAlpha = 1 - t;
-      for (let n = 0; n < (event.label ? 8 : 3); n++) {
-        const angle = n * 2.4;
-        const radius = 3 + t * (n % 3 + 2) * 7;
-        rect(g, color, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius - t * 8, 2, 2);
-      }
+    const t = age / (C.gameTimeScale * (kind==='delivery' ? 460 : 580));
+    if (!signal && !reduced && t >= 0 && t < 1 && (!event.axe || kind === 'wood' || kind === 'bonus')) {
+      if (kind==='delivery') drawDeliveryDust(g,x,y,t);
+      else drawWorkFlecks(g,x,y,color,t,event.label ? 5 : 3);
     }
     g.globalAlpha = Math.max(0, 1 - age / 700);
     if (also?.length) {
@@ -4411,6 +5671,7 @@
     const snow = season.snow >= .5;
     ColonyLighting.sunlight(g, view, width, height, hour, season, daylight, (brush, dx, dy) => {
       brush.fillStyle = '#000';
+      const wallTops = new Path2D();
       for (let row = Math.max(0, top - 1); row < bottom; row++) {
         for (let col = Math.max(0, left - 2); col < Math.min(W, right + 2); col++) {
           const pos = row * W + col, tile = s.tiles[pos];
@@ -4423,6 +5684,7 @@
           } else if (wallType(tile.type) && !tile.doorOpen) {
             const mask = wallMask(offset => neighboringWalls(s.tiles, pos, offset));
             castLedge(brush, x + 12, y + 15, mask, 7, dx * 16, dy * 16);
+            wallTops.addPath(wallShapes[mask].rim, { e: x + 12, f: y + 9 });
           } else if (veinTypes.has(tile.type)) {
             const mask = veinConnections(s.tiles, pos);
             if (mask) castLedge(brush, x + 12, y + 12, mask, 7, dx * 9, dy * 9);
@@ -4434,6 +5696,11 @@
           }
         }
       }
+      // A ground shadow from the next section must stop at the raised wall top.
+      brush.save();
+      brush.globalCompositeOperation = 'destination-out';
+      brush.fill(wallTops);
+      brush.restore();
       const onScreen = (x, y) => x >= left - 2 && x <= right + 2 && y >= top - 1 && y <= bottom;
       const cast = (x, y, kind, facing = 1) => {
         if (!onScreen(x,y)) return;
@@ -4455,7 +5722,10 @@
       const castPerson = person => {
         if (!canSee(person.pos) || person.casualty || person.task?.job === 'sleep') return;
         const [x,y] = C.settlerPoint(s, person, blend);
-        cast(x,y);
+        const work = actors.activeWork.get(person.id);
+        if (work?.station) cast(x+work.station.dx/T,y+work.station.dy/T);
+        else if (work?.pick) cast(x+C.settlerFacing(person,work.pos)*work.pick.dx/T,y+work.pick.dy/T);
+        else cast(x,y);
       };
       for (const person of crew) castPerson(person);
       for (const { person, raider, prisoner } of visitors) if (!raider && !prisoner) castPerson(person);
@@ -4467,14 +5737,28 @@
       }
     });
   }
-  const warmDetails = new Set(['beacon','smelter','hut','infirmary']);
-  function nightLights(g, s, view, width, height, bounds, darkness, time, reduced, canSee) {
+  const nightWorkshops=new Set(['smelter','kitchen','gearBench','researchBench','stonecutter','butcherTable']);
+  const lanternCase=new Path2D('M-3 -2 L0 -4 L3 -2 L2.4 3 Q0 4 -2.4 3 Z');
+  const lanternHook=new Path2D('M-1.6 -3 Q-2 -7 0 -7 Q2 -7 1.6 -3');
+  function watchLantern(g,x,y,phase) {
+    g.save();
+    g.translate(x,y);
+    g.rotate(Math.sin(phase)*.14);
+    lampGlow(g,0,0,14,.68);
+    inkShape(g,lanternHook,null,'#382c30');
+    inkShape(g,lanternCase,'#de8836','#382333');
+    rect(g,'#fff6b8',-1.55,-1.7,3.1,3.9);
+    rect(g,'#7b452e',-3,-2.8,6,1);
+    rect(g,'#62372c',-2.7,2.4,5.4,1);
+    g.restore();
+  }
+  function nightLights(g, s, view, width, height, bounds, darkness, time, reduced, canSee, extra) {
     const { left, right, top, bottom } = bounds;
-    const sources = [];
+    const sources = extra;
     for (let row = Math.max(0, top - 3); row < Math.min(H, bottom + 3); row++) {
       for (let col = Math.max(0, left - 3); col < Math.min(W, right + 3); col++) {
         const pos = row * W + col, type = s.tiles[pos].type;
-        if ((type !== 'lamp' && !C.isLit(s.tiles[pos])) || !canSee(pos)) continue;
+        if ((type !== 'lamp' && !C.isLit(s.tiles[pos]) && !C.firesideLit(s,pos)) || !canSee(pos)) continue;
         const lamp = type === 'lamp', pulse = .026 * Math.sin(flamePhase(time, pos, reduced));
         sources.push({ x: col * T + 12, y: row * T + 9, radius: lamp ? 86 : 63,
           power: (lamp ? .98 : .88) + pulse });
@@ -4521,7 +5805,7 @@
       const pos = row * W + col, tile = s.tiles[pos];
       if (movingTiles?.has(pos) || !foliageMoves(s, pos, indoors)) continue;
       drawWindPlant(g, s, pos, ink, season, time, strength);
-      if (tile.order) orders.push(pos);
+      if (tile.order && tile.order !== 'wood') orders.push(pos);
     }
     for (const pos of orders) drawOrder(g, pos % W * T, Math.floor(pos / W) * T, s.tiles[pos].order);
   }
@@ -4562,14 +5846,14 @@
     let ox, oy, w, h, lastAnchor;
     for (let row=first; row<Math.min(H,first+2); row++) for (let col=left; col<=right; col++) {
       const cell = row*W+col, pos = C.buildingAnchor(s,cell);
-      if (pos === lastAnchor) continue;
+      if (pos === lastAnchor || pos === actor.strikeTarget) continue;
       const tile = s.tiles[pos], type = tile.type;
       if (type === 'tree') {
         // The cached crown extends 41 units above the trunk, plus a small
         // allowance for rotation. Most trees cannot reach across two rows.
         const top = row*T + treeFootY - 41*treeHeightScale(pos,treeKind(pos,tile)) - 2;
         if (top > y+8 && !movingTiles?.has(pos)) continue;
-      } else if (movingTiles?.get(pos)?.type !== 'tree' && (row*T > y+20 ||
+      } else if (movingTiles?.get(pos)?.type !== 'tree' && (row*T > y+(isCabin(type) ? 30 : 20) ||
           !(raisedProps.has(type) || veinTypes.has(type) || C.walls.includes(type) || type === 'fence'))) continue;
       lastAnchor = pos;
       if (ox === undefined) {
@@ -4598,6 +5882,51 @@
   }
   const fogRaster = document.createElement('canvas');
   let fogFrame, fogTileset;
+  // Only the last readable print of each unseen animal gets a pin.
+  function drawGameTracks(g,s,view,mapX,mapY,visibleTile,canSee) {
+    const searches=s.huntSearches ?? [];
+    const prints=C.visibleTracks(s);
+    const signs=C.huntSigns(s,prints);
+    if (!prints.length && !searches.length) return;
+    g.save();
+    const tips=[...signs,...searches];
+    const ends=new Map(tips.map(mark=>[mark.animal,mark.pos]));
+    for (const print of prints) {
+      // Fresh footprints remain legible even while the quarry is in view.
+      if (ends.get(print.animal)===print.pos || !visibleTile(print.pos) ||
+          !ends.has(print.animal) && s.tick-print.tick>6) continue;
+      const x=mapX+(print.pos%W+.5)*T*view.scale, y=mapY+(Math.floor(print.pos/W)+.5)*T*view.scale;
+      g.fillStyle=print.until>s.tick?'#ffe5ab':'#c6c1ab';
+      g.strokeStyle='#352920';
+      g.lineWidth=1.5;
+      for (const side of [-1,1]) {
+        g.beginPath(); g.ellipse(x+side*2.7,y+side*1.6,1.9,3.4,.42,0,Math.PI*2); g.fill(); g.stroke();
+      }
+    }
+    for (const mark of tips) {
+      if (!visibleTile(mark.pos) || !canSee(mark.pos)) continue;
+      const active=searches.includes(mark), old=s.tick>=mark.until;
+      const x=mapX+(mark.pos%W+.5)*T*view.scale, y=mapY+(Math.floor(mark.pos/W)+.5)*T*view.scale;
+      g.save();
+      g.translate(x,y);
+      const scale=Math.min(1.45,Math.max(1,T*view.scale/29));
+      g.scale(scale,scale);
+      g.lineWidth=1.6;
+      g.strokeStyle=active?'#aaf4dc':old?'#dcd3bd':'#ffe19b';
+      g.fillStyle=active?'#164542':'#32281f';
+      g.beginPath(); g.arc(0,0,9,0,Math.PI*2); g.fill(); g.stroke();
+      g.fillStyle=mark.kind==='boar'?'#ff9b72':g.strokeStyle;
+      const hoof=mark.kind!=='rabbit';
+      for (const side of [-1,1]) {
+        g.beginPath(); g.ellipse(2.65*side,0,hoof?2.1:1.55,hoof?4.7:3.9,.26*side,0,Math.PI*2); g.fill();
+        if (!hoof || mark.kind==='boar') {
+          g.beginPath(); g.arc(4*side,4.7,1.3,0,Math.PI*2); g.fill();
+        }
+      }
+      g.restore();
+    }
+    g.restore();
+  }
   function drawExploration(g, vision) {
     if (!vision) return;
     if (fogFrame !== vision || fogTileset !== activeTileset) {
@@ -4933,8 +6262,8 @@
     g.restore();
   }
 
-  function drawWorkProgress(g, s, pos, view) {
-    const job = C.workProgress(s, pos);
+  function drawWorkProgress(g, s, pos, view, pending) {
+    const job = visibleWorkProgress(s, pos, pending);
     if (!job) return;
     const cells = C.buildingCells(s, pos);
     const xs = cells.map(cell => cell % W), ys = cells.map(cell => Math.floor(cell / W));
@@ -4979,17 +6308,44 @@
     const combatFocus = s.colonists.find(c => c.id === selected)?.combatFocus;
     const illustratedSky = story() && lighting && !lowDetail;
     const animateFoliage = (ambientMotion || illustratedSky) && !lowDetail;
-    const roofOverlay = (showRoofs || C.buildLayer(placing) === 'roof') && !lowDetail ? C.indoorTiles(s) : null;
+    const drawRoofs = !lowDetail && (showRoofs || C.buildLayer(placing) === 'roof');
+    const drawWeather = !lowDetail && skies.some(([sky, opacity]) => opacity && ['rain','storm','cold','wind'].includes(sky));
+    let cover = drawRoofs || drawWeather ? C.indoorTiles(s) : null;
     const activeWork = new Map(), movingTiles = reduced ? null : new Map();
     const seats = C.colonies(s);
-    if (!lowDetail) for (const activity of seats.flatMap(C.workActivity)) {
+    const activities = seats.flatMap(C.workActivity);
+    const diners = lowDetail ? null : diningFrame(s,seats,activities,reduced);
+    const pending = pendingWork(s, reduced || lowDetail ? 1 : blend, activities);
+    const { loads, piles } = cargoFrame(s,seats,activities,reduced || lowDetail ? 1 : blend);
+    const terrain = workTerrain(s, pending, loads);
+    if (cover) {
+      const current = cover;
+      for (const [pos, { activity }] of pending) {
+        const order = terrain.tiles[pos].order;
+        if (!activity?.before || C.buildLayer(order) !== 'roof') continue;
+        if (cover === current) cover = current.slice();
+        cover[pos] = order === 'removeRoof';
+      }
+    }
+    const roofOverlay = drawRoofs ? cover : null;
+    const delayedDrops = new Set();
+    for (const { activity } of pending.values()) {
+      for (const pos of activity?.drops ?? []) delayedDrops.add(pos);
+    }
+    if (!lowDetail) for (const activity of activities) {
       const motion = workAnimation(activity);
       if (!motion) continue;
       const work = { ...activity, motion };
       work.contact = workContact(work, blend);
+      if ((motion==='forge' || motion==='fire') && foundryColors[work.metal] && work.total) {
+        work.station = workshopFrame(s,work,blend,reduced);
+      }
+      if (motion==='steam' && work.total) work.station = kitchenFrame(s,work,blend,reduced);
+      if (work.job==='build' && activities.some(a=>a.transfer==='site' && a.actor===work.actor)) work.start = .23;
+      if (work.job === 'forage') work.pick = berryPose(work, reduced ? 0 : blend, s.seed, reduced);
       work.aim = work.pos;
       if (motion === 'forge' || motion === 'build') {
-        const cells = C.buildingCells(s, work.pos);
+        const cells = C.buildingCells(terrain, work.pos);
         for (const cell of cells) {
           if (C.distance(cell, work.origin) < C.distance(work.aim, work.origin)) work.aim = cell;
         }
@@ -4997,7 +6353,7 @@
       activeWork.set(work.actor, work);
       if (motion === 'splash') continue;
       const tile = s.tiles[work.pos];
-      if ((work.type === 'tree' && tile.type === 'stump') ||
+      if ((motion === 'wood' && work.type === 'tree') ||
           tile.type === work.type && !(veinTypes.has(tile.type) && veinConnections(s.tiles, work.pos)) &&
           (C.crops.includes(tile.type) || C.berryBush(tile) ||
           ['tree', 'rock', 'boulder', 'ironVein', 'copperVein', 'wildHerbs'].includes(tile.type))) {
@@ -5005,7 +6361,7 @@
       }
     }
     if (lowDetail) overviewTerrain(s, ink);
-    else if (!large) landscape(s, ink, viewport, view, movingTiles, animateFoliage, season.snow);
+    else if (!large) landscape(s, ink, viewport, view, movingTiles, animateFoliage, season.snow, terrain);
     const mapX = view.x, mapY = view.y;
     const lightingPass = lighting && !lowDetail && !placing && canvas.id === 'world' ? window.ColonyLighting : null;
     if (canvas.id === 'world' && !lightingPass) window.ColonyLighting?.hide();
@@ -5027,7 +6383,7 @@
       g.imageSmoothingEnabled = story();
       g.drawImage(overview, 0, 0, WIDTH, HEIGHT);
       g.imageSmoothingEnabled = true;
-    } else if (large) drawTerrainChunks(g, s, ink, canvas, movingTiles, animateFoliage, season.snow);
+    } else if (large) drawTerrainChunks(g, s, ink, canvas, movingTiles, animateFoliage, season.snow, terrain);
     else {
       const surface = (ground.false ?? ground.true).surface;
       drawTerrainPair(g, ground, season.snow, groundBounds[0] * T - SIDE, groundBounds[1] * T - OVERHANG,
@@ -5045,13 +6401,12 @@
     // for the foreground, after lighting and clipping out the interiors.
     const rain = {};
     let outdoors;
-    if (!lowDetail && skies.some(([sky, opacity]) => opacity && ['rain','storm','cold','wind'].includes(sky))) {
+    if (drawWeather) {
       outdoors = new Path2D();
       outdoors.rect(0,0,WIDTH,HEIGHT);
-      const indoors = roofOverlay ?? C.indoorTiles(s);
       for (let row=firstRow; row<lastRow; row++) for (let col=left; col<right; col++) {
         const pos = row*W+col;
-        if (indoors[pos] && canSee(pos)) outdoors.rect(col*T,row*T,T,T);
+        if (cover[pos] && canSee(pos)) outdoors.rect(col*T,row*T,T,T);
       }
       const density = Math.min(1, view.scale*view.scale*.75, 920*tilePixels*tilePixels/(width*height));
       for (const [sky, opacity] of skies) {
@@ -5069,8 +6424,8 @@
       const pos = Number(key);
       if (visibleTile(pos) && canSee(pos)) drawGrime(g,pos,s.grime[pos]);
     }
-    if (illustratedSky) sunShadows(g, s, view, width, height, bounds, hour, daylight, blend, movingTiles, canSee,
-      { crew, visitors, animals }, season);
+    if (illustratedSky) sunShadows(g, terrain, view, width, height, bounds, hour, daylight, blend, movingTiles, canSee,
+      { crew, visitors, animals, activeWork }, season);
     const indoors = animateFoliage && (large ? C.enclosedTiles(s) : landscapeRooms);
     const windTime = ambientTime / 590, windStrength = ambientMotion ?
       gustStrength(season.from) * (1-season.sky) + gustStrength(season.to) * season.sky : 0;
@@ -5081,16 +6436,54 @@
         snowDetail(g, season.snow, snow => drawMovingTile(g, s, work, blend, ink, snow));
       }
     }
+    // Keep cuts through rest ticks. Only the unfinished task or the held
+    // contacts own progress, so a cancelled job leaves no stale damage.
+    if (!lowDetail) for (const seat of seats) for (const c of seat.colonists) {
+      const work = activeWork.get(c.id);
+      if (work ? work.motion !== 'wood' && work.motion !== 'mine' :
+          !c.task?.work || c.task.job !== 'wood' && C.workType(c.task.job) !== 'mine') continue;
+      const {pos} = work ?? c.task;
+      if (!visibleTile(pos) || !canSee(pos)) continue;
+      const origin = work?.origin ?? c.pos;
+      const type = work?.type ?? s.tiles[pos].type;
+      if (!reduced && work?.motion === 'mine' && work.before && blend>=work.contact) {
+        const t = (blend-work.contact)/(1-work.contact);
+        for (const [cell,tile] of work.before) {
+          if (canSee(cell) && veinTypes.has(tile.type)) drawCollapse(g,cell,tile.type,t);
+        }
+        continue;
+      }
+      const x = pos%W*T+12, y = Math.floor(pos/W)*T;
+      const held = pending.get(pos);
+      if (s.tiles[pos].type !== type && !held) {
+        if (type==='tree' && !reduced && work) {
+          const landing = woodLandingPhase(work.strike);
+          if (blend>=landing) {
+            g.save();
+            g.translate(x+workDirection(pos,origin)*23,y+treeFootY);
+            drawDust(g,(blend-landing)/(1-landing),true);
+            g.restore();
+          }
+        }
+        continue;
+      }
+      const fraction = held?.activity ? held.done/held.activity.total :
+        work?.total && c.task?.pos===pos ? c.task.work/work.total : C.workProgress(seat,pos)?.fraction;
+      g.save();
+      g.translate(x,y);
+      drawDamage(g,pos,origin,type,fraction);
+      g.restore();
+    }
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
-      const tile = s.tiles[pos];
+      const tile = terrain.tiles[pos];
       if (!C.entrances.includes(tile.type)) continue;
       g.save();
       g.translate((col + .5) * T, (row + .5) * T);
-      const turn = tile.rotation ?? doorRotation(s.tiles, pos, false);
+      const turn = tile.rotation ?? doorRotation(terrain.tiles, pos, false);
       const open = C.doorAmount(s, pos, blend, reduced);
       if (tile.type === 'door') {
-        const joinsTop = story() && C.walls.includes(s.tiles[pos - W]?.type);
+        const joinsTop = story() && C.walls.includes(terrain.tiles[pos - W]?.type);
         illustration.portal(g, !!(turn & 1), open, season.snow, joinsTop);
       } else {
         g.rotate(turn * Math.PI / 2);
@@ -5098,9 +6491,31 @@
       }
       g.restore();
     }
+    const litRooms=new Map(), passingLights=[];
+    if (!lowDetail && s.tick > 4 && daylight<1) {
+      for (const work of activeWork.values()) {
+        if (nightWorkshops.has(s.tiles[work.pos]?.type) && canSee(work.pos)) litRooms.set(work.pos,'shop');
+      }
+      for (const person of crew) {
+        if (!canSee(person.pos) || !visibleTile(person.pos)) continue;
+        if (person.task?.watch) {
+          const [x,y]=C.settlerMotion(s,person,blend).point;
+          passingLights.push({x:x*T+12,y:y*T+12,radius:46,power:.78});
+        }
+        // A bedside candle is extinguished once its occupant has settled.
+        const bed=person.task?.kind==='bedtime' ? person.task.bed : person.task?.job==='rest' && person.task.pos;
+        if (Number.isInteger(bed) && canSee(bed) && C.regularBed(s.tiles[bed]) &&
+            C.distance(person.pos,bed)<=3 && !(person.sleepRun>=2)) litRooms.set(bed,'bed');
+      }
+      for (const [pos,kind] of litRooms) {
+        const shop=kind==='shop';
+        passingLights.push({x:pos%W*T+(shop?12:5),y:Math.floor(pos/W)*T+8,
+          radius:shop?50:34,power:shop ? .73 : .56});
+      }
+    }
     if (illustratedSky) {
       if (s.tick > 4 && daylight < 1) {
-        nightLights(g, s, view, width, height, bounds, 1 - daylight, ambientTime, reduced, canSee);
+        nightLights(g, terrain, view, width, height, bounds, 1 - daylight, ambientTime, reduced, canSee, passingLights);
       }
     }
     for (const [sky, opacity] of skies) {
@@ -5129,7 +6544,7 @@
         const last = C.buildingCells(s, work.pos).at(-1) ?? work.pos;
         const x = ((work.pos % W + last % W) / 2 + .5) * T;
         const y = ((Math.floor(work.pos / W) + Math.floor(last / W)) / 2 + .4) * T;
-        addLight(x, y, 42, .67);
+        addLight(x, y, 42, work.station ? .3+.51*work.station.heat : .67);
       }
     }
     if (beauty) drawSurveyLayer(g,beauty.survey,bounds,tilePixels,sight);
@@ -5142,12 +6557,15 @@
       drawStockpiles(g, s, left, right, firstRow, lastRow, showAllStockpiles ? null : zone);
     if (!lowDetail && (zone || penPreview?.size))
       outlineArea(g, zone ? pos => C.inZone(s, pos, zone) : pos => penPreview.has(pos), left, right, firstRow, lastRow);
-    else if (target !== null) outlineCells(g, C.buildingCells(s, target), '#e7bd88');
+    else if (target !== null) outlineCells(g, C.buildingCells(terrain, target), '#e7bd88');
     if (!lowDetail) {
       const workCell = target !== null && C.productionCell(s, target);
       if (Number.isInteger(workCell)) outlineCells(g, [workCell], '#9ccbb6');
       for (const plan of Object.values(s.reinstalls ?? {})) {
         if (plan.cells.some(visibleTile)) outlineCells(g, plan.cells, '#9ccbb6');
+      }
+      for (const { item, placing, held } of loads.values()) {
+        if (placing && held && item.cells?.some(visibleTile)) outlineCells(g,item.cells,'#9ccbb6');
       }
       if (reinstall) {
         const { source, target, rotation } = reinstall;
@@ -5206,7 +6624,7 @@
     let powerReadout;
     for (let row = firstRow; !lowDetail && row < lastRow; row++) for (let col = left; col < right; col++) {
       const pos = row * W + col;
-      const tile = s.tiles[pos];
+      const tile = terrain.tiles[pos];
       if ((tile.type === 'generator' || tile.type === 'powerStation' || tile.type === 'battery') && canSee(pos)) {
         const x = col*T+12, y = row*T+14;
         if (tile.type === 'battery' && C.ownerOf(s, pos) === -1) {
@@ -5251,7 +6669,19 @@
           addLight(x,y,23,.46);
         }
       }
-      if (illustratedSky && daylight < .94 && warmDetails.has(tile.type) && canSee(pos)) {
+      if (daylight<.94 && litRooms.has(pos)) {
+        const shop=litRooms.get(pos)==='shop', x=col*T+(shop?12:5), y=row*T+8;
+        const pulse=1+.07*Math.sin(flamePhase(ambientTime,pos,reduced));
+        lampGlow(g,x,y,shop?21:15,(1-daylight)*.6*pulse);
+        addLight(x,y,shop?40:28,(1-daylight)*.57);
+        if (!shop) {
+          rect(g,'#593433',x-2,y+2,4,2);
+          rect(g,'#ffe8b6',x-1,y-1,2,4);
+          paintFlames(g,x,y-1,flamePhase(ambientTime,pos,reduced),.18);
+        }
+      }
+      if (illustratedSky && daylight < .94 && canSee(pos) && (tile.type==='beacon' || tile.type==='infirmary' ||
+          tile.type==='hut' && hour>=18 && hour<22 || tile.type==='smelter' && litRooms.has(pos))) {
         const kiln = tile.type === 'smelter', tower = tile.type === 'beacon';
         const cells = kiln ? C.buildingCells(s,pos) : null;
         const center = kiln ? cells[Math.floor(cells.length/2)] : pos;
@@ -5264,7 +6694,8 @@
           g.restore();
         }
       }
-      const brazier = C.isLit(tile);
+      const circle=tile.type==='hearth' && canSee(pos) && C.firesideLit(s,pos);
+      const brazier = C.isLit(tile) || circle;
       if (tile.type === 'lamp' || brazier) {
         const lx = col * T + 12, ly = row * T + 7;
         const phase = flamePhase(ambientTime, pos, reduced);
@@ -5279,7 +6710,16 @@
           if (!illustratedSky) lampGlow(g, lx, ly, lightingPass ? 21 : 31, (lightingPass ? .4 : .66) * strength);
           addLight(lx, ly, illustratedSky ? 20 : brazier ? 48 : 66, .33 + .59 * strength);
         }
-        if (tile.type === 'hearth') paintFlames(g,lx-1,ly+8,phase,tile.fireMode === 'high' ? .48 : .34);
+        if (circle) {
+          lampGlow(g,lx,ly+6,30,.4+.06*Math.sin(phase));
+          addLight(lx,ly+5,57,.9);
+          paintFlames(g,lx-1,ly+8,phase,.7);
+          for (let k=0;k<4;k++) {
+            const u=(phase*.085+k*.25)%1;
+            inkOval(g,'#ffe093',lx+Math.sin(k*7+u*5)*(2+u*4),ly-2-u*13,.63*(1-u),1-u,true);
+          }
+        }
+        else if (tile.type === 'hearth') paintFlames(g,lx-1,ly+8,phase,tile.fireMode === 'high' ? .48 : .34);
         else paintFlames(g, lx, ly + (brazier ? 5 : -1), phase, brazier ? .7 : .22);
       }
       if (tile.type === 'spring' && ambientMotion) {
@@ -5287,7 +6727,13 @@
         const drift = Math.floor(ambientTime / 140) % 7;
         for (const dx of [0, 5]) rect(g, '#c5e0c773', x + dx, y - drift - dx % 2, 2, 1);
       }
-      if ((tile.order === 'wood' || tile.order === 'clearPlants') && (tile.afterCut || tile.partOf !== undefined)) {
+      // Draw the mark above both the resting tree and the animated crown.
+      // The final swing still owns the order until the axe makes contact.
+      if (tile.order === 'wood' && !tile.afterCut && tile.partOf === undefined || pending.get(pos)?.activity?.cutOrder) {
+        g.save();
+        drawOrder(g,col*T,row*T,'wood');
+        g.restore();
+      } else if ((tile.order === 'wood' || tile.order === 'clearPlants') && (tile.afterCut || tile.partOf !== undefined)) {
         // Keep both the blueprint and the cut visible, even under a multi-cell preview.
         g.save();
         g.translate(col * T + 6, row * T + 18);
@@ -5301,11 +6747,26 @@
         g.stroke(clearanceAxe);
         g.restore();
       }
-      if (!tile.buildWork) continue;
+      const buildWork = tile.buildWork;
+      if (!buildWork) continue;
+      if (tile.order === 'roof' && (roofOverlay || target === pos)) {
+        const step = constructionStep(tile);
+        const x = col*T, y = row*T;
+        buildingBeam(g,x+2,y+16,x+12,y+4,2.7);
+        if (step>=5) buildingBeam(g,x+12,y+4,x+22,y+16,2.7);
+        if (step>=7) buildingBeam(g,x+3,y+15,x+21,y+15,2.5);
+        if (step>=9) {
+          g.save();
+          g.beginPath(); g.rect(x,y,T,(step-7)*T/9); g.clip();
+          ColonyRoofs.thumbnail(g,x,y,illustration);
+          g.restore();
+        }
+      }
+      if (constructionStep(tile) !== null && (target == null || C.buildingAnchor(s,target) !== pos)) continue;
       const x = pos % W * T + 3, y = Math.floor(pos / W) * T + 19;
       const duration = Colony.project(tile.order).time;
       rect(g, '#342c21', x, y, 18, 3);
-      rect(g, '#edb574', x + 1, y + 1, Math.ceil(tile.buildWork / duration * 16), 1);
+      rect(g, '#edb574', x + 1, y + 1, Math.ceil(buildWork / duration * 16), 1);
     }
     const guard = Colony.guardStatus(s);
     if (guard) drawGuardPosts(g, guard, lowDetail, view.scale);
@@ -5329,7 +6790,7 @@
       drawSettlerRoute(g, s, person, blend, view.scale, '#f4d288');
     }
     if (!lowDetail && !placing) {
-      const shooter = crew.find(c => c.id === selected && c.gear === 'sling');
+      const shooter = crew.find(c => c.id === selected && C.weaponKind(c) === 'sling');
       if (shooter) for (const pos of C.slingCells(s, shooter)) {
         const x = pos % W * T + 12, y = Math.floor(pos / W) * T + 12;
         inkOval(g, '#ffe2a296', x, y, 1.9, 1.9);
@@ -5337,11 +6798,11 @@
     }
     const handlers = new Map(crew.filter(person => person.task?.job === 'lead' && person.task.leading)
       .map(person => [person.task.animal, person]));
-    const depth = lowDetail ? null : { s, transform:g.getTransform(), ink, season, movingTiles, blend, indoors, windTime, windStrength };
-    for (const pile of seats.flatMap(seat => [...seat.piles, ...seat.stacks])) {
-      if (!canSee(pile.pos)) continue;
+    const depth = lowDetail ? null : { s:terrain, transform:g.getTransform(), ink, season, movingTiles, blend, indoors, windTime, windStrength };
+    for (const pile of piles) {
+      if (!canSee(pile.pos) || delayedDrops.has(pile.pos)) continue;
       const harvest = movingTiles?.get(pile.pos);
-      if (pile.key === 'wood' && harvest?.type === 'tree' && s.tiles[pile.pos].type === 'stump' &&
+      if (pile.key === 'wood' && harvest?.type === 'tree' && s.tiles[pile.pos].type !== 'tree' &&
           blend < woodLandingPhase(harvest.strike)) continue;
       const col = pile.pos % W, row = Math.floor(pile.pos / W);
       if (col >= left && col < right && row >= firstRow && row < lastRow) {
@@ -5461,7 +6922,7 @@
       // Heavy axes and hammers have rest ticks. Keep the same grip between blows.
       if (!work && c.task?.nextStrike > s.tick && !c.task.path.length && !motion.moving &&
           (c.task.job === 'wood' || c.task.job === 'build')) {
-        work = { motion:c.task.job, origin:c.pos, aim:c.task.pos, contact:1, waiting:true };
+        work = { motion:c.task.job, origin:c.pos, aim:c.task.pos, contact:1, waiting:true, work:c.task.work };
       }
       const track=tracks.get(Battle.person(c.id));
       const hunting = c.task?.job === 'hunt';
@@ -5472,19 +6933,44 @@
       const activeHunt = hunting && !c.task.path.length;
       const combatTarget = track?.attack?.aim ?? staffWindup?.pos ?? hostile?.pos ??
         (activeHunt || c.task?.job === 'engage' ? c.task.pos : undefined);
-      const byFire = c.task?.warmRoom !== undefined && c.pos === c.task.pos && motion.arrived;
+      const byFire = (c.task?.atFire || (c.task?.warmRoom !== undefined || c.task?.fireside!=null) &&
+        c.pos === c.task.pos) && motion.arrived;
       const partner = c.task?.job === 'leisure' && c.task.partner !== undefined ?
         crew.find(p => p.id === c.task.partner)?.pos : byFire ?
           crew.find(p => p !== c && p.task?.warmRoom === c.task.warmRoom && p.pos === p.task.pos)?.pos ?? c.task.warmRoom : undefined;
       const station = work && (work.motion === 'block' || work.motion === 'steam') ? C.buildingCells(s, work.pos) : null;
-      const facing = motion.moving && !track?.attack ? motion.facing :
-        C.settlerFacing(c, combatTarget ?? station?.[Math.floor(station.length / 2)] ?? work?.aim ?? partner);
+      const transfer = loads.get(c.id);
+      const diner = diners?.get(c.id);
+      const verticalStrike = !motion.moving && !track?.attack &&
+        (work?.motion==='wood' || work?.motion==='mine') && Math.abs(work.aim-work.origin)===W;
+      const bench = !motion.moving && !track?.attack && work?.station;
+      const facing = bench ? bench.facing : verticalStrike ? workDirection(work.aim,work.origin) : motion.moving && !track?.attack ? motion.facing :
+        C.settlerFacing(c, combatTarget ?? transfer?.pos ?? diner?.partner ?? diner?.pos ?? station?.[Math.floor(station.length / 2)] ?? work?.aim ?? c.task?.fireside ?? c.task?.bed ?? partner);
       const angle = attackAngle(c.pos, combatTarget, facing);
-      const x = col * T + 12 + (track?.dx ?? 0);
-      const y = row * T + 15 + (track?.dy ?? 0);
+      let x = col * T + 12 + (track?.dx ?? 0) + facing*(work?.pick?.dx ?? 0);
+      let y = row * T + 15 + (track?.dy ?? 0) + (work?.pick?.dy ?? 0);
+      // Step beside a target in the same column so the crown leaves room
+      // for the swing. Hold this stance through pauses between axe blows.
+      let strikeTarget;
+      if (bench) {
+        x += bench.dx;
+        y += bench.dy;
+        strikeTarget = work.pos;
+      } else if (verticalStrike) {
+        const below = work.aim>work.origin;
+        const finish = !work.waiting && s.tiles[work.aim].type!==work.type;
+        const stance = reduced ? 1 : (work.work ? 1 : workEase(blend,0,.26)) - (finish ? workEase(blend,.69,1) : 0);
+        const besideTree = below && work.motion==='wood';
+        x -= facing*stance*(besideTree ? 11.8 : 7);
+        if (below) {
+          y += stance*(besideTree ? 10.5 : 8);
+          // Keep the tool edge visible against the near side of this target.
+          strikeTarget = work.aim;
+        }
+      }
       const team = outsiders.get(c) ?? s.color;
       if (track) track.point={x:col*T+12,y:row*T+11};
-      actors.push({ x, y, draw(g) {
+      actors.push({ x, y, strikeTarget, draw(g) {
         if (c.id === selected || group?.has(c.id)) {
           selectionEllipse(g, x, y + 3, 8, 4, '#f7c481');
         }
@@ -5506,22 +6992,68 @@
           drawMedicalBadge(g, x, y - 12, c.casualty.stabilizedAt !== undefined);
           return;
         }
+        if (motion.rise != null && !reduced && !lowDetail && !track?.attack) {
+          drawSleepingSettler(g,s,c,x,y,timestamp,ink,reduced,lowDetail,team,
+            {t:1-motion.rise,rising:true,facing,layer});
+          return;
+        }
+        const visit=c.task?.job==='toilet' && c.task.pos===c.pos && motion.arrived;
+        const quick=c.lastRelief?.tick===s.tick && c.lastRelief.quick;
+        const relief=c.lastRelief?.tick===s.tick && (c.lastRelief.outdoors || c.lastRelief.accident);
+        const outdoorsPose=(relief ? c.lastRelief.waste==='urine' : (c.bowels ?? 0)<75)?'urine':'outdoors';
+        const sick=c.lastVomit?.tick===s.tick;
+        if (quick && blend<.4 && !reduced && !track?.attack && !c.defense) {
+          drawNeedsPose(g,c,x,y,facing,outdoorsPose,blend/.4,layer,team,false);
+          return;
+        }
+        if (!motion.moving && !track?.attack && !c.defense) {
+          if (visit && !c.task.outdoors) {
+            drawOccupied(g,x,y,s.tiles[c.pos].type==='latrine',reduced || c.task.work ? 1 : blend);
+            return;
+          }
+          const idle=!work && !c.task && !c.carry && !c.drafted;
+          const kind=sick?'vomit':(relief && (!quick || reduced)) || visit?outdoorsPose:idle && c.queasy?'queasy':
+            (idle || c.task?.job==='toilet') && Math.max(c.urgency ?? 0,c.bowels ?? 0)>=75?'waiting':null;
+          if (kind) { drawNeedsPose(g,c,x,y,facing,kind,blend,layer,team,reduced); return; }
+        }
         g.save();
-        const sleeping = !byFire && ['rest', 'shelter', 'convalesce'].includes(c.task?.job) && c.task.pos === c.pos && !c.task.path.length &&
+        const sleeping = !byFire && (c.task?.job==='rest' || c.task?.job==='convalesce' ||
+          c.task?.job==='shelter' && c.task.asleep) && c.task.pos === c.pos && !c.task.path.length &&
           !c.defense && motion.arrived;
-        if (sleeping) drawSleepingSettler(g, s, c, x, y, timestamp, ink, reduced, lowDetail, team);
+        if (sleeping) {
+          // Finish the walk before sitting. The first stationary tick also
+          // covers someone who was already standing at their assigned bed.
+          const firstRest = c.lastMovedAt===s.tick-1 || c.sleepRun===1 && c.task.job!=='shelter';
+          const entering = !reduced && !lowDetail && ['bed','sleepSpot','hospitalBed'].includes(s.tiles[c.pos].type);
+          const t = !entering ? 1 : motion.cells.length>1 ? 0 : firstRest ? Math.min(1,blend/.72) : 1;
+          drawSleepingSettler(g,s,c,x,y,timestamp,ink,reduced,lowDetail,team,t<1 ? {t,facing,layer} : null);
+        }
         else {
           const eating = c.task?.job === 'eat' && c.task.eating && !c.task.path.length && motion.arrived;
           const seated = byFire || eating && !c.task.ground && s.tiles[c.pos].type === 'bench' && s.tiles[c.task.pos].type === 'table';
           const swing = work && !reduced && blend < .44 ? Math.sin(Math.PI * blend / .55) : 0;
-          const frame = motion.moving && !reduced ? motion.phase * 4 * Math.PI : 0;
+          const frame = motion.moving && !reduced ? motion.phase * 4 * Math.PI :
+            bench && !reduced ? bench.approach*2*Math.PI : 0;
           const armed = track?.attack || track?.guard || staffWindup || hunting || c.defense ||
             c.task?.job === 'engage' || c.task?.job === 'guard' || c.patrol !== undefined;
-          const phase = reduced || work?.waiting ? 0 : blend;
+          const phase = reduced || work?.waiting ? 0 : work?.start && blend<work.contact ?
+            work.contact*Math.max(0,blend-work.start)/(work.contact-work.start) : blend;
           const pose = !armed && work && !motion.moving &&
-            (strokes[work.motion] ? strokePose(work,phase) :
-              work.motion === 'pluck' || work.motion === 'sow' ? fieldPose(work,phase) : null);
-          if (armed) drawFighter(g,c,x,y,frame,facing,angle,track,layer,team);
+            (bench ? workshopPose(work,reduced) : strokes[work.motion] ? strokePose(work,phase) :
+              work.pick ?? (work.motion === 'pluck' || work.motion === 'sow' ? fieldPose(work,phase) : null));
+          const carry = !armed && !eating && !seated && (transfer ||
+            (!work && c.carry && !C.isBody(c.carry.key) && { item:c.carry }));
+          const dining = diner && !armed && !motion.moving;
+          if (dining) drawDiner(g,c,x,y,facing,diner,blend,reduced,layer,team);
+          else if (carry) drawCarrier(g,s,c,x,y,facing,frame,motion,carry,layer,team,ink);
+          else if (armed) {
+            drawFighter(g,c,x,y,frame,facing,angle,track,layer,team);
+            if (c.task?.watch && !track?.attack && !c.defense && !lowDetail && canSee(c.pos)) {
+              const lx=x+facing*8, ly=y-2;
+              watchLantern(g,lx,ly,frame);
+              addLight(lx,ly,38,.78);
+            }
+          }
           else {
             const workLean = pose ? pose.lean :
               work?.motion === 'block' && !reduced ? .18 * Math.sin((blend-.35)*Math.PI*2) : -.13 * swing;
@@ -5533,16 +7065,16 @@
               rig.blink = phase % (4050 + (c.id%7)*217) < 126;
             }
             drawSettler(g,c,x,y,frame,facing,false,seated,workLean+(track?.dx ?? 0)*.05*facing,!!pose,layer,story(),rig);
-            if (c.gear === 'buckler') gearMark(g,c.gear,x+facing*4,y-3,.62);
-            else if (c.gear === 'pike') gearMark(g,c.gear,x+facing*7,y-5,.94,-Math.PI/2+.31*facing);
-            else if (c.gear === 'sling') gearMark(g,c.gear,x+facing*5,y-3,.87);
-            else if (c.gear === 'staff') gearMark(g,c.gear,x+facing*7,y-6,.92,-Math.PI/2+.18*facing);
+            if (C.weaponKind(c) === 'buckler') gearMark(g,c.gear,x+facing*4,y-3,.62);
+            else if (C.weaponKind(c) === 'pike') gearMark(g,c.gear,x+facing*7,y-5,.94,-Math.PI/2+.31*facing);
+            else if (C.weaponKind(c) === 'sling') gearMark(g,c.gear,x+facing*5,y-3,.87);
+            else if (C.weaponKind(c) === 'staff') gearMark(g,c.gear,x+facing*7,y-6,.92,-Math.PI/2+.18*facing);
           }
-          if (pose) drawWorkPose(g,c,x,y,facing,work,pose,team);
-          else if (!track?.attack) workTool(g, c, x, y, swing, facing, work, blend, reduced, team);
-          if (c.carry && !['steam','block'].includes(work?.motion) || c.task?.job === 'install' && c.task.moving) {
-            if (c.carry) drawHeldCargo(g, s, c, x, y + (seated ? 3 : 0), facing, eating, timestamp, reduced, ink);
-            else drawCargo(g, s, { key: 'boxedFurniture' }, x + facing * 7, y - 4, false, ink);
+          if (!carry && !dining) {
+            if (pose) drawWorkPose(g,c,x,y,facing,work,pose,team,reduced);
+            else if (!track?.attack) workTool(g, c, x, y, swing, facing, work, blend, reduced, team);
+            if (c.carry && !['steam','block'].includes(work?.motion))
+              drawCargo(g,s,c.carry,x+facing*4,y+(seated ? 3 : 0)-2,false,ink);
           }
           if (c.task?.job === 'rescue' && c.task.carrying) {
             const patient = crew.find(person => person.id === c.task.patient && person.casualty);
@@ -5569,6 +7101,9 @@
         }
         g.restore();
         if (tactic?.role === 'heal' && tacticalIds.has(c.id)) drawTacticalMark(g, x + 7, y + 3, 'heal', .9);
+        else if (!lowDetail && !tactic && C.equipment[c.gear]?.role &&
+            (c.defense || c.staffCast || c.task?.job==='engage' || c.task?.job==='guard' && s.threats.active))
+          drawTacticalMark(g,x-7,y+3,C.equipment[c.gear].role,.68);
         if (combatFocus === C.personFocus(c.id)) drawTacticalMark(g, x + 7, y + 3, 'damage', .9);
         if (c.sick) drawMedicalBadge(g, x + 6, y - 13, false);
       } });
@@ -5611,7 +7146,7 @@
     if (!lowDetail && (showRoofs || C.buildLayer(placing) === 'roof')) {
       for (let row = firstRow; row < lastRow; row++) for (let col = left; col < right; col++) {
         const pos = row * W + col;
-        const plan = C.layerOrders(s, pos).find(order => C.buildLayer(order) === 'roof');
+        const plan = C.layerOrders(terrain, pos).find(order => C.buildLayer(order) === 'roof');
         if (plan) outlineCells(g, [pos], plan === 'removeRoof' ? '#efaf94' : '#b5ebd7');
       }
       if (C.buildLayer(placing) === 'roof') for (const pos of draft) {
@@ -5645,6 +7180,8 @@
       vignette.addColorStop(1, lightingPass ? '#2b1e2770' : '#2b1e27a3');
       rect(g, vignette, 0, 0, width, height);
     }
+    if (sight && !lowDetail && !placing && tilePixels>=16 && (s.gameTracks?.length || s.huntSearches?.length))
+      drawGameTracks(g,s,view,mapX,mapY,visibleTile,canSee);
     const pins = lowDetail && story() && !placing ? atlasPins(s, view) : [];
     if (lowDetail && story() && !placing) {
       const w = WIDTH * view.scale, h = HEIGHT * view.scale;
@@ -5706,7 +7243,7 @@
     drawEffectLabels(g, viewport, view, effects, timestamp, reduced, tracks);
     const workTarget = selectedAnimal != null ? animals.find(a => a.id === selectedAnimal)?.pos : target;
     if (!lowDetail && !placing && workTarget != null && visibleTile(workTarget) && canSee(workTarget)) {
-      drawWorkProgress(g, s, workTarget, view);
+      drawWorkProgress(g, s, workTarget, view, pending);
     }
   }
   function drawWalkedRoute(g, {path:cells,road}, left, top, size) {
@@ -5803,5 +7340,5 @@
     element.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="' + icons[id] + '"/></svg>')}")`);
   }
   window.ColonyArt = { render, beautyBands, beautyBand, temperatureBands, temperatureBand, portrait, itemArt, outfitPreview, perkIllustration, icon, siteLabels, buildThumb, invalidateTerrain, doorRotation, setMap, axeContacts, woodLandingPhase, T,
-    hammerContact, get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
+    hammerContact, workContacts, pendingWork, visibleWorkProgress, constructionStage, deliveryContact, get WIDTH() { return WIDTH; }, get HEIGHT() { return HEIGHT; }, MARGIN };
 })();

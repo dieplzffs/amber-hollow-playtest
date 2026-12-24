@@ -20,6 +20,9 @@
     {id:'sleepSpot', title:'Места для сна', icon:'moon', tool:'sleepSpot', action:'Выбрать места',
       text:'В «Мебели» есть бесплатные спальные места. Внутри контура поместятся три.',
       draw:'Нажмите по разу на каждую цифру. Место занимает две клетки вниз.'},
+    {id:'roof', title:'Крыша спальни', icon:'hammer', tool:'roof', action:'Выбрать крышу',
+      text:'Стены сами по себе не защищают от дождя. Закажите крышу над шестью клетками спальни. Каждая стоит 1 древесину.',
+      draw:'Протяните от 1 до 2 поверх спальных мест. Строители уложат крышу по клеткам.'},
     {id:'stockpile', title:'Склад припасов', icon:'stockpile', tool:'stockpile', action:'Выбрать склад',
       text:'В «Зонах» есть склад. Выделите три свободные клетки для еды, древесины и лекарств.',
       draw:'Протяните от 1 до 2. Жители сами принесут запасы на склад.'},
@@ -31,7 +34,7 @@
     {id:'temperature', title:'Тепло в долине', icon:'thermometer', action:'Температура',
       text:'Включите термометр справа. В мороз обогрейте спальню очагом, а в жару проветривайте ночью.'},
     {id:'camp', title:'Проверьте лагерь', icon:'camp', action:'Сводка',
-      text:'Дождитесь готовых стен и посевов. Когда контур замкнут, над спальней автоматически появится крыша.'}
+      text:'Дождитесь, пока строители накроют спальные места, а земледельцы засеют грядки.'}
   ];
   const byId = new Map(steps.map(step=>[step.id,step]));
   function restore(data) {
@@ -76,7 +79,7 @@
   // Prefer a player's unfinished room over a new site. Look only near the camp.
   function bedroom(C,s) {
     const {camp,cells,clear}=vicinity(C,s), available=new Set(cells), w=C.W;
-    const kind=p=>C.blueprint(s.tiles[p]) ?? s.tiles[p].type;
+    const kind=p=>C.buildLayer(s.tiles[p].order) ? s.tiles[p].type : C.blueprint(s.tiles[p]) ?? s.tiles[p].type;
     const barrier=p=>C.walls.includes(kind(p)) || kind(p)==='door';
     let best;
     for (const start of cells) {
@@ -102,7 +105,7 @@
       const score=missing.length*1000 - used.size*20 + distance(camp,middle,w)*2 + distance(camp,start+w+2,w);
       if (best && best.score<=score) continue;
       const beds=interior.slice(0,3).filter(p=>clear(p) && clear(p+w) && C.canPlace(s,p,'sleepSpot',0));
-      best={score, start, missing, entry, door, beds, used:used.size};
+      best={score, start, missing, entry, door, beds, interior, used:used.size};
     }
     return best;
   }
@@ -158,12 +161,16 @@
       const need=id==='stockpile'?3:plan.targetFields;
       return {met:have>=need,count:have+'/'+need,cells:have>=need ? [] : zone(C,s,step.tool,need-have)};
     }
-    if (plan.readyBeds>=Math.min(3,plan.people) && plan.people) return {met:true};
+    if (id!=='roof' && plan.readyBeds>=Math.min(3,plan.people) && plan.people) return {met:true};
     const site=bedroom(C,s);
     if (!site) return {met:false,cells:[],text:'Нет свободного участка 5 × 4 рядом с лагерем. Расчистите площадку или пропустите этот шаг.'};
     if (id==='wall') return {met:!site.missing.length,count:(14-site.missing.length)+'/14',cells:site.missing};
     if (id==='door') return {met:site.entry!==undefined && !site.missing.length,
       cells:site.missing.length ? [] : [site.door], repair:site.missing.length ? 'wall' : null};
+    if (id==='roof') {
+      const cells=site.interior.filter(p=>!s.roofs?.[p] && !C.layerOrders(s,p).includes('roof'));
+      return {met:!cells.length,count:(site.interior.length-cells.length)+'/6',cells};
+    }
     const need=Math.min(3,plan.people);
     return {met:site.used>=need && !site.missing.length && site.entry!==undefined,
       count:site.used+'/'+need, cells:site.beds.slice(0,Math.max(0,need-site.used)),

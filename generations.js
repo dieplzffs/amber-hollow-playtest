@@ -158,7 +158,7 @@
     if (pref.kind === 'friend') return pref.id === partner.id;
     return pref.kind === 'curious' && partner.skills[pref.job].level > person.skills[pref.job].level;
   }
-  const activities = { sleep:'Сон', shelter:'Укрытие', study:'Урок', play:'Игра', home:'В лагере' };
+  const activities = { sleep:'Сон', shelter:'Укрытие', study:'Урок', play:'Игра', home:'В лагере', fireside:'С семьёй у огня' };
   function routine(child, teacher, clock, danger, badWeather) {
     if (danger) return 'shelter';
     if (infant(child)) return 'sleep';
